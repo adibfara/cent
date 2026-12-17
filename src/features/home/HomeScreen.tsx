@@ -1,9 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useNavigate } from 'react-router-dom';
 import { Flame, Play, Crosshair, Zap } from 'lucide-react';
 import { useAllClips } from '../../core/clips/useClips';
 import { db, DEFAULT_USER_PROGRESS } from '../../core/db/database';
+import {
+  getSessionModePreference,
+  SESSION_MODE_STORAGE_KEY,
+  setSessionModePreference,
+  subscribePreferences,
+} from '../../core/storage/preferencesStore';
 import {
   addDaysToKey,
   computeStreakFromActivities,
@@ -14,11 +20,24 @@ import { CORE_FEATURES, FEATURE_META, type FeatureTag } from '../../core/types/t
 import { Button } from '../../shared/ui/Button';
 import { Card } from '../../shared/ui/Card';
 
+export { SESSION_MODE_STORAGE_KEY };
+
 export function HomeScreen() {
   const navigate = useNavigate();
-  const [sessionMode, setSessionMode] = useState<SessionMode>('standard');
+  const [sessionMode, setSessionModeState] = useState<SessionMode>(getSessionModePreference);
   const [sprintFeat, setSprintFeat] = useState<FeatureTag | ''>('');
   const [sprintSpeaker, setSprintSpeaker] = useState('');
+
+  useEffect(() => {
+    return subscribePreferences(({ preferences }) => {
+      setSessionModeState(preferences.sessionMode);
+    });
+  }, []);
+
+  const setSessionMode = (next: SessionMode) => {
+    setSessionModeState(next);
+    setSessionModePreference(next, 'local');
+  };
 
   const progress =
     useLiveQuery(() => db.userProgress.get('singleton'), []) ?? DEFAULT_USER_PROGRESS;

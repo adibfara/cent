@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { HashRouter, Route, Routes } from 'react-router-dom';
+import { AuthProvider, useAuth } from './core/auth/AuthProvider';
 import { db } from './core/db/database';
 import { ensureDatabaseReady } from './core/seed/seedDatabase';
 import type { FeatureTag } from './core/types/taxonomy';
+import { AccountSyncModal } from './features/account/AccountSyncModal';
 import { ClipperScreen } from './features/clipper/ClipperScreen';
 import { DictionaryScreen } from './features/dictionary/DictionaryScreen';
 import { HomeScreen } from './features/home/HomeScreen';
@@ -17,10 +19,18 @@ export function AppContent() {
   const [ready, setReady] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
   const [slipModalOpen, setSlipModalOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [slipDefaults, setSlipDefaults] = useState<{
     word: string;
     features: FeatureTag[];
   }>({ word: '', features: [] });
+  const { syncState } = useAuth();
+
+  useEffect(() => {
+    if (syncState.status === 'conflict') {
+      setAccountModalOpen(true);
+    }
+  }, [syncState.status]);
 
   useEffect(() => {
     ensureDatabaseReady()
@@ -61,6 +71,7 @@ export function AppContent() {
     <AppShell
       queuedSlipsCount={queuedSlipsCount}
       onOpenLogSlip={() => openSlipModal()}
+      onOpenAccountSync={() => setAccountModalOpen(true)}
     >
       <Routes>
         <Route path="/" element={<HomeScreen />} />
@@ -83,6 +94,11 @@ export function AppContent() {
         defaultWord={slipDefaults.word}
         defaultFeatures={slipDefaults.features}
       />
+
+      <AccountSyncModal
+        open={accountModalOpen}
+        onClose={() => setAccountModalOpen(false)}
+      />
     </AppShell>
   );
 }
@@ -90,9 +106,11 @@ export function AppContent() {
 export function App() {
   return (
     <ThemeProvider>
-      <HashRouter>
-        <AppContent />
-      </HashRouter>
+      <AuthProvider>
+        <HashRouter>
+          <AppContent />
+        </HashRouter>
+      </AuthProvider>
     </ThemeProvider>
   );
 }

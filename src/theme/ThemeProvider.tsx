@@ -1,6 +1,14 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import {
+  getThemePreference,
+  setThemePreference,
+  subscribePreferences,
+  THEME_STORAGE_KEY,
+} from '../core/storage/preferencesStore';
+import type { ThemePreference } from '../core/storage/types';
 
-export type ThemePreference = 'light' | 'dark' | 'system';
+export type { ThemePreference };
+export { THEME_STORAGE_KEY };
 
 interface ThemeContextValue {
   preference: ThemePreference;
@@ -9,10 +17,8 @@ interface ThemeContextValue {
   cycleTheme: () => void;
 }
 
-const STORAGE_KEY = 'accent-trainer-theme';
-
 const ThemeContext = createContext<ThemeContextValue>({
-  preference: 'system',
+  preference: 'light',
   resolved: 'light',
   setPreference: () => {},
   cycleTheme: () => {},
@@ -24,17 +30,15 @@ function getSystemTheme(): 'light' | 'dark' {
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [preference, setPreferenceState] = useState<ThemePreference>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
-    } catch {
-      // ignore storage failure
-    }
-    return 'system';
-  });
+  const [preference, setPreferenceState] = useState<ThemePreference>(getThemePreference);
 
   const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(getSystemTheme);
+
+  useEffect(() => {
+    return subscribePreferences(({ preferences }) => {
+      setPreferenceState(preferences.theme);
+    });
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -52,11 +56,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setPreference = (pref: ThemePreference) => {
     setPreferenceState(pref);
-    try {
-      localStorage.setItem(STORAGE_KEY, pref);
-    } catch {
-      // ignore
-    }
+    setThemePreference(pref, 'local');
   };
 
   const cycleTheme = () => {

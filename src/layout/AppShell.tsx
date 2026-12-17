@@ -9,12 +9,15 @@ import {
   Sun,
   Moon,
   Monitor,
+  LogIn,
 } from 'lucide-react';
+import { useAuth } from '../core/auth/AuthProvider';
 import { useTheme } from '../theme/ThemeProvider';
 
 interface AppShellProps {
   queuedSlipsCount: number;
   onOpenLogSlip: () => void;
+  onOpenAccountSync: () => void;
   children: React.ReactNode;
 }
 
@@ -28,12 +31,25 @@ const NAV_ITEMS = [
 export function AppShell({
   queuedSlipsCount,
   onOpenLogSlip,
+  onOpenAccountSync,
   children,
 }: AppShellProps) {
   const { preference, cycleTheme } = useTheme();
+  const { user, syncState } = useAuth();
 
   const ThemeIcon =
     preference === 'dark' ? Moon : preference === 'light' ? Sun : Monitor;
+
+  const statusDotClass =
+    syncState.status === 'conflict'
+      ? 'bg-[var(--accent-warm)]'
+      : syncState.status === 'error'
+        ? 'bg-[var(--rate-slipped)]'
+        : syncState.status === 'synced'
+          ? 'bg-[var(--rate-clean)]'
+          : syncState.status === 'syncing' || syncState.status === 'connecting'
+            ? 'bg-[var(--accent-primary)] animate-pulse'
+            : 'bg-[var(--ink-muted)]';
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
@@ -70,6 +86,30 @@ export function AppShell({
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenAccountSync}
+              title={user ? `Cloud Sync (${user.email ?? 'Signed in'})` : 'Sign In & Cloud Sync'}
+              aria-label={user ? 'Cloud sync account' : 'Sign in for cloud sync'}
+              className="relative p-2 rounded-lg border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+            >
+              {user?.photoURL ? (
+                <img
+                  src={user.photoURL}
+                  alt=""
+                  className="w-4 h-4 rounded-full object-cover"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <LogIn className="w-4 h-4" />
+              )}
+              {user && (
+                <span
+                  className={`absolute top-1 right-1 w-2 h-2 rounded-full ${statusDotClass}`}
+                  aria-hidden="true"
+                />
+              )}
+            </button>
             <button
               type="button"
               onClick={cycleTheme}

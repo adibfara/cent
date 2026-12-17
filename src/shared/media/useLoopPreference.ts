@@ -1,26 +1,26 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  getLoopPreference,
+  LOOP_STORAGE_KEY,
+  setLoopPreference,
+  subscribePreferences,
+} from '../../core/storage/preferencesStore';
 
-export const LOOP_STORAGE_KEY = 'ssb-studio:clip-loop-enabled';
-
-function readStoredLoop(): boolean {
-  try {
-    return typeof window !== 'undefined' && window.localStorage.getItem(LOOP_STORAGE_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
+export { LOOP_STORAGE_KEY };
 
 export function useLoopPreference(): [boolean, (next: boolean | ((prev: boolean) => boolean)) => void] {
-  const [loop, setLoopState] = useState<boolean>(readStoredLoop);
+  const [loop, setLoopState] = useState<boolean>(getLoopPreference);
+
+  useEffect(() => {
+    return subscribePreferences(({ preferences }) => {
+      setLoopState(preferences.clipLoopEnabled);
+    });
+  }, []);
 
   const setLoop = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
     setLoopState((prev) => {
       const resolved = typeof next === 'function' ? next(prev) : next;
-      try {
-        window.localStorage.setItem(LOOP_STORAGE_KEY, String(resolved));
-      } catch {
-        // ignore storage errors
-      }
+      setLoopPreference(resolved, 'local');
       return resolved;
     });
   }, []);

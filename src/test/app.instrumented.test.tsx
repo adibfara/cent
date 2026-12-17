@@ -13,8 +13,9 @@ import { resetBootPromiseForTests } from '../core/seed/seedDatabase';
 import { getTranscriptClips } from '../core/transcripts/transcriptLoader';
 import { createInitialSrs } from '../core/srs/scheduler';
 import { addDaysToKey, toLocalDateKey } from '../core/streak/streakEngine';
+import { SESSION_MODE_STORAGE_KEY } from '../features/home/HomeScreen';
 import { LOOP_STORAGE_KEY } from '../shared/media/useLoopPreference';
-import { ThemeProvider } from '../theme/ThemeProvider';
+import { THEME_STORAGE_KEY, ThemeProvider } from '../theme/ThemeProvider';
 
 function renderApp(initialEntries = ['/']) {
   return render(
@@ -29,6 +30,8 @@ function renderApp(initialEntries = ['/']) {
 beforeEach(async () => {
   cleanup();
   window.localStorage.removeItem(LOOP_STORAGE_KEY);
+  window.localStorage.removeItem(SESSION_MODE_STORAGE_KEY);
+  window.localStorage.removeItem(THEME_STORAGE_KEY);
   resetBootPromiseForTests();
   resetDictionaryCacheForTests();
   setDictionaryDataForTests(
@@ -450,5 +453,30 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     await user.click(logSlipButtons[0]);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Log a Slip')).toBeInTheDocument();
+  });
+
+  it('15. Defaults to light theme and remembers the last selected session length', async () => {
+    const user = userEvent.setup();
+    renderApp(['/']);
+
+    expect(await screen.findByText(/Daily Practice/i)).toBeInTheDocument();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    expect(screen.getByRole('button', { name: 'Toggle theme (light)' })).toBeInTheDocument();
+
+    const expressRadio = screen.getByRole('radio', { name: /5m Express/i });
+    const standardRadio = screen.getByRole('radio', { name: /10m Standard/i });
+    expect(standardRadio).toHaveAttribute('aria-checked', 'true');
+
+    await user.click(expressRadio);
+    expect(expressRadio).toHaveAttribute('aria-checked', 'true');
+    expect(window.localStorage.getItem(SESSION_MODE_STORAGE_KEY)).toBe('express');
+
+    // Re-mount app and confirm 5m Express is restored
+    cleanup();
+    renderApp(['/']);
+    expect(await screen.findByRole('radio', { name: /5m Express/i })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
   });
 });

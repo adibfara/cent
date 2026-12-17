@@ -1,4 +1,4 @@
-import Dexie, { type Table } from 'dexie';
+import Dexie, { type DBCore, type Table } from 'dexie';
 import { createInitialSrs } from '../srs/scheduler';
 import type {
   AudioRecording,
@@ -147,6 +147,82 @@ export class AccentTrainerDB extends Dexie {
       dailyActivity: 'date',
       userProgress: 'id',
     });
+
+    this.use({
+      stack: 'dbcore',
+      name: 'StorageSyncHook',
+      create(downlevelDatabase: DBCore): DBCore {
+        return {
+          ...downlevelDatabase,
+          table(tableName: string) {
+            const downlevelTable = downlevelDatabase.table(tableName);
+            return {
+              ...downlevelTable,
+              mutate(req) {
+                const promise = downlevelTable.mutate(req);
+                promise.then(
+                  () => {
+                    if (suppressDepth === 0) {
+                      notifyDbMutation(tableName);
+                    }
+                  },
+                  () => {
+                    // Ignore failed mutations
+                  },
+                );
+                return promise;
+              },
+            };
+          },
+        };
+      },
+    });
+  }
+}
+
+export const ALL_DB_TABLE_NAMES = [
+  'videoClips',
+  'clipSrs',
+  'hiddenClips',
+  'clipTextOverrides',
+  'loggedSlips',
+  'recordings',
+  'ratingEvents',
+  'dailyActivity',
+  'userProgress',
+] as const;
+
+export type DbTableName = (typeof ALL_DB_TABLE_NAMES)[number];
+
+type DbMutationListener = (tableName: string) => void;
+const dbMutationListeners = new Set<DbMutationListener>();
+let suppressDepth = 0;
+
+function notifyDbMutation(tableName: string): void {
+  for (const listener of dbMutationListeners) {
+    try {
+      listener(tableName);
+    } catch {
+      // Never let sync listeners break database writes
+    }
+  }
+}
+
+/** Subscribe to any committed mutation across Dexie tables. */
+export function subscribeDbMutations(listener: DbMutationListener): () => void {
+  dbMutationListeners.add(listener);
+  return () => {
+    dbMutationListeners.delete(listener);
+  };
+}
+
+/** Execute a database operation without triggering remote sync mutation hooks. */
+export async function runWithoutMutationNotifications<T>(fn: () => Promise<T>): Promise<T> {
+  suppressDepth += 1;
+  try {
+    return await fn();
+  } finally {
+    suppressDepth -= 1;
   }
 }
 
