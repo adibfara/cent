@@ -5,6 +5,8 @@ import {
   AlertCircle,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Pause,
   Play,
   Repeat,
@@ -35,8 +37,10 @@ import { FeatureLensText } from '../../shared/notation/FeatureLensText';
 import { Button } from '../../shared/ui/Button';
 import { Card } from '../../shared/ui/Card';
 import { EmptyState, TagChip } from '../../shared/ui/Primitives';
+import { YouGlishUkPlayer } from './YouGlishUkPlayer';
 
 const SPEED_OPTIONS = [0.75, 0.85, 1.0] as const;
+const INITIAL_EXAMPLES_LIMIT = 5;
 
 function formatTimestamp(sec: number): string {
   const whole = Math.max(0, Math.floor(sec));
@@ -70,6 +74,7 @@ export function DictionaryView({
 
   const [speakerFilter, setSpeakerFilter] = useState('');
   const [showInflections, setShowInflections] = useState(false);
+  const [showAllExamples, setShowAllExamples] = useState(false);
   const [activeExampleId, setActiveExampleId] = useState<string | null>(null);
 
   const queuedSlips =
@@ -102,6 +107,7 @@ export function DictionaryView({
       setSelectedWord(normalized);
       setShowSuggestions(false);
       setSpeakerFilter('');
+      setShowAllExamples(false);
       setActiveExampleId(null);
     }
   }, [initialWord]);
@@ -162,6 +168,39 @@ export function DictionaryView({
     [examples.inflections, speakerFilter],
   );
 
+  const displayedExamples = useMemo(() => {
+    const items: Array<{
+      key: string;
+      segment: ResolvedSegment;
+      inflectionLabel?: string;
+      highlightTargets: string[];
+    }> = filteredExact.map((seg) => ({
+      key: `exact-${seg.id}`,
+      segment: seg,
+      highlightTargets: [selectedWord],
+    }));
+    if (showInflections) {
+      for (const { form, segment } of filteredInflections) {
+        items.push({
+          key: `inf-${segment.id}`,
+          segment,
+          inflectionLabel: form,
+          highlightTargets: [form, selectedWord],
+        });
+      }
+    }
+    return items;
+  }, [filteredExact, filteredInflections, selectedWord, showInflections]);
+
+  const visibleExamples = useMemo(
+    () =>
+      showAllExamples
+        ? displayedExamples
+        : displayedExamples.slice(0, INITIAL_EXAMPLES_LIMIT),
+    [displayedExamples, showAllExamples],
+  );
+  const hiddenExamplesCount = displayedExamples.length - visibleExamples.length;
+
   const inSlipLog = useMemo(
     () =>
       Boolean(selectedWord) &&
@@ -176,6 +215,7 @@ export function DictionaryView({
     setSelectedWord(key);
     setShowSuggestions(false);
     setSpeakerFilter('');
+    setShowAllExamples(false);
     setActiveExampleId(null);
     onWordChange?.(key);
   };
@@ -416,7 +456,10 @@ export function DictionaryView({
             </Card>
           )}
 
-          {/* 3. SPOKEN EXAMPLES FROM YOUR VIDEOS */}
+          {/* 3. YOUGLISH UK ACCENT */}
+          <YouGlishUkPlayer word={selectedWord} />
+
+          {/* 4. SPOKEN EXAMPLES FROM YOUR VIDEOS */}
           <Card className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)]">
@@ -428,7 +471,10 @@ export function DictionaryView({
                   <select
                     aria-label="Filter examples by speaker"
                     value={speakerFilter}
-                    onChange={(e) => setSpeakerFilter(e.target.value)}
+                    onChange={(e) => {
+                      setSpeakerFilter(e.target.value);
+                      setShowAllExamples(false);
+                    }}
                     className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs text-[var(--ink-primary)]"
                   >
                     <option value="">All speakers</option>
@@ -453,7 +499,7 @@ export function DictionaryView({
               </div>
             </div>
 
-            {filteredExact.length === 0 && (!showInflections || filteredInflections.length === 0) ? (
+            {displayedExamples.length === 0 ? (
               <EmptyState
                 title="No spoken clips in your videos yet"
                 description={
@@ -464,37 +510,57 @@ export function DictionaryView({
               />
             ) : (
               <div className="space-y-2.5">
-                {filteredExact.map((seg) => (
+                {visibleExamples.map((item) => (
                   <ExampleCard
-                    key={seg.id}
-                    segment={seg}
-                    highlightTargets={[selectedWord]}
-                    active={activeExampleId === seg.id}
+                    key={item.key}
+                    segment={item.segment}
+                    inflectionLabel={item.inflectionLabel}
+                    highlightTargets={item.highlightTargets}
+                    active={activeExampleId === item.segment.id}
                     onToggleActive={() =>
-                      setActiveExampleId((cur) => (cur === seg.id ? null : seg.id))
+                      setActiveExampleId((cur) =>
+                        cur === item.segment.id ? null : item.segment.id,
+                      )
                     }
                     onWordClick={selectWord}
-                    onOpenClipper={() => openSegmentInClipper(seg)}
+                    onOpenClipper={() => openSegmentInClipper(item.segment)}
                   />
                 ))}
 
-                {showInflections &&
-                  filteredInflections.map(({ form, segment }) => (
-                    <ExampleCard
-                      key={segment.id}
-                      segment={segment}
-                      inflectionLabel={form}
-                      highlightTargets={[form, selectedWord]}
-                      active={activeExampleId === segment.id}
-                      onToggleActive={() =>
-                        setActiveExampleId((cur) =>
-                          cur === segment.id ? null : segment.id,
-                        )
+                {displayedExamples.length > INITIAL_EXAMPLES_LIMIT && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="w-full"
+                    onClick={() => {
+                      if (showAllExamples) {
+                        const topIds = new Set(
+                          displayedExamples
+                            .slice(0, INITIAL_EXAMPLES_LIMIT)
+                            .map((item) => item.segment.id),
+                        );
+                        if (activeExampleId && !topIds.has(activeExampleId)) {
+                          setActiveExampleId(null);
+                        }
+                        setShowAllExamples(false);
+                      } else {
+                        setShowAllExamples(true);
                       }
-                      onWordClick={selectWord}
-                      onOpenClipper={() => openSegmentInClipper(segment)}
-                    />
-                  ))}
+                    }}
+                  >
+                    {showAllExamples ? (
+                      <>
+                        <ChevronUp className="w-4 h-4" />
+                        Show fewer (top 5)
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="w-4 h-4" />
+                        Show all {displayedExamples.length} examples ({hiddenExamplesCount} more)
+                      </>
+                    )}
+                  </Button>
+                )}
               </div>
             )}
           </Card>
