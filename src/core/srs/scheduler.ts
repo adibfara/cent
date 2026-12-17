@@ -1,0 +1,181 @@
+import type { LoggedSlip, Rating, SrsState, VideoClip } from '../types/entities';
+import type { FeatureTag } from '../types/taxonomy';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function createInitialSrs(now = Date.now()): SrsState {
+  return {
+    interval: 0,
+    ease: 2.5,
+    repetitions: 0,
+    dueAt: now,
+    history: [],
+  };
+}
+
+export function applyRating(
+  prev: SrsState,
+  rating: Rating,
+  now = Date.now(),
+): SrsState {
+  let interval = prev.interval;
+  let ease = prev.ease;
+  let repetitions = prev.repetitions;
+
+  if (rating === 'clean') {
+    repetitions += 1;
+    if (repetitions === 1) interval = 1;
+    else if (repetitions === 2) interval = 3;
+    else interval = Math.max(4, Math.round(interval * ease));
+    ease = Math.min(2.8, Number((ease + 0.1).toFixed(2)));
+  } else if (rating === 'shaky') {
+    repetitions = Math.max(1, repetitions);
+    interval = Math.max(1, Math.round(interval * 0.5));
+    ease = Math.max(1.3, Number((ease - 0.1).toFixed(2)));
+  } else {
+    repetitions = 0;
+    interval = 0;
+    ease = Math.max(1.3, Number((ease - 0.2).toFixed(2)));
+  }
+
+  const dueAt = interval === 0 ? now + 30 * 60 * 1000 : now + interval * DAY_MS;
+
+  return {
+    interval,
+    ease,
+    repetitions,
+    dueAt,
+    history: [...prev.history.slice(-29), { at: now, rating }],
+  };
+}
+
+export interface ClipQueueItem {
+  clip: VideoClip;
+  fromSlip?: LoggedSlip;
+}
+
+export interface BuildClipQueueParams {
+  clips: VideoClip[];
+  slips: LoggedSlip[];
+  limit: number;
+  now?: number;
+  filterFeat?: FeatureTag;
+  filterSpeaker?: string;
+  onlySlips?: boolean;
+  clipId?: string;
+}
+
+function slipMatchesClip(slip: LoggedSlip, clip: VideoClip): boolean {
+  if (!clip.transcript) return false;
+  const word = slip.wordOrPhrase.trim().toLowerCase();
+  if (!word) return false;
+  return clip.transcript.toLowerCase().includes(word);
+}
+
+function clipHasSecondaryFeat(clip: VideoClip, feat: FeatureTag): boolean {
+  if ((clip.matches?.[feat]?.length ?? 0) > 0) return true;
+  return clip.secondaryFeats?.includes(feat) ?? false;
+}
+
+export function buildClipQueue(params: BuildClipQueueParams): ClipQueueItem[] {
+  const {
+    clips,
+    slips,
+    limit,
+    now = Date.now(),
+    filterFeat,
+    filterSpeaker,
+    onlySlips = false,
+    clipId,
+  } = params;
+
+  if (clipId) {
+    const exact = clips.find((c) => c.id === clipId);
+    return exact ? [{ clip: exact }] : [];
+  }
+
+  const visible = clips.filter((c) => !c.hidden);
+
+  const matchesSpeaker = (clip: VideoClip): boolean => {
+    if (filterSpeaker && clip.speaker !== filterSpeaker) return false;
+    return true;
+  };
+
+  const primaryEligible = visible.filter((clip) => {
+    if (!matchesSpeaker(clip)) return false;
+    if (filterFeat && clip.primaryFeat !== filterFeat) return false;
+    return true;
+  });
+
+  const queuedSlips = slips
+    .filter((s) => s.status === 'queued')
+    .sort((a, b) => b.createdAt - a.createdAt);
+
+  const queue: ClipQueueItem[] = [];
+  const usedIds = new Set<string>();
+
+  // 1. Prioritize clips whose transcript contains a queued slip word
+  for (const slip of queuedSlips) {
+    if (queue.length >= limit) break;
+    const match = primaryEligible
+      .filter((c) => !usedIds.has(c.id) && slipMatchesClip(slip, c))
+      .sort((a, b) => a.srs.dueAt - b.srs.dueAt)[0];
+
+    if (match) {
+      usedIds.add(match.id);
+      queue.push({ clip: match, fromSlip: slip });
+    }
+  }
+
+  // 2. For Slip Buster, also include clips matching queued slip features if needed
+  if (onlySlips) {
+    const slipFeats = new Set(queuedSlips.flatMap((s) => s.features));
+    if (slipFeats.size > 0 && queue.length < limit) {
+      const featMatches = primaryEligible
+        .filter((c) => !usedIds.has(c.id) && slipFeats.has(c.primaryFeat))
+        .sort((a, b) => a.srs.dueAt - b.srs.dueAt);
+      for (const clip of featMatches) {
+        if (queue.length >= limit) break;
+        usedIds.add(clip.id);
+        const relatedSlip = queuedSlips.find((s) => s.features.includes(clip.primaryFeat));
+        queue.push({ clip, fromSlip: relatedSlip });
+      }
+    }
+    return queue;
+  }
+
+  // 3. Fill remaining slots from primaryEligible: due clips first, then earliest dueAt
+  const sortByDue = (a: VideoClip, b: VideoClip) => {
+    const aDue = a.srs.dueAt <= now ? 1 : 0;
+    const bDue = b.srs.dueAt <= now ? 1 : 0;
+    if (aDue !== bDue) return bDue - aDue;
+    return a.srs.dueAt - b.srs.dueAt;
+  };
+
+  for (const clip of primaryEligible.filter((c) => !usedIds.has(c.id)).sort(sortByDue)) {
+    if (queue.length >= limit) break;
+    usedIds.add(clip.id);
+    queue.push({ clip });
+  }
+
+  // 4. Fallback for Focused Sprint when fewer than `limit` clips have primaryFeat === filterFeat:
+  // include clips containing `filterFeat` in `matches` / `secondaryFeats`.
+  if (filterFeat && queue.length < limit) {
+    const fallbackMatches = visible
+      .filter(
+        (c) =>
+          !usedIds.has(c.id) &&
+          matchesSpeaker(c) &&
+          clipHasSecondaryFeat(c, filterFeat),
+      )
+      .sort(sortByDue);
+
+    for (const clip of fallbackMatches) {
+      if (queue.length >= limit) break;
+      usedIds.add(clip.id);
+      queue.push({ clip });
+    }
+  }
+
+  return queue;
+}

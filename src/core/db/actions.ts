@@ -1,0 +1,177 @@
+import { getAllClipsSnapshot } from '../clips/useClips';
+import { db, DEFAULT_USER_PROGRESS } from './database';
+import { applyRating } from '../srs/scheduler';
+import {
+  applyPracticeCompletion,
+  computeStreakFromActivities,
+  toLocalDateKey,
+} from '../streak/streakEngine';
+import type { AudioRecording, LoggedSlip, Rating, VideoClip } from '../types/entities';
+import type { FeatureTag } from '../types/taxonomy';
+
+export const MAX_STORED_RECORDINGS = 20;
+
+export async function recordClipRating(params: {
+  clip: VideoClip;
+  rating: Rating;
+  fromSlip?: LoggedSlip;
+}): Promise<void> {
+  const { clip, rating, fromSlip } = params;
+  const now = Date.now();
+  const nextSrs = applyRating(clip.srs, rating, now);
+
+  await db.transaction(
+    'rw',
+    [db.videoClips, db.clipSrs, db.ratingEvents, db.loggedSlips],
+    async () => {
+      await db.clipSrs.put({
+        clipId: clip.id,
+        srs: nextSrs,
+        updatedAt: now,
+      });
+
+      if (clip.source === 'custom') {
+        await db.videoClips.update(clip.id, { srs: nextSrs, updatedAt: now });
+      }
+
+      // Strictly score ONLY primaryFeat so feature progress stays unambiguous
+      await db.ratingEvents.add({
+        clipId: clip.id,
+        feature: clip.primaryFeat,
+        mode: 'drill',
+        rating,
+        createdAt: now,
+      });
+
+      if (fromSlip && rating === 'clean') {
+        await db.loggedSlips.update(fromSlip.id, { status: 'mastered' });
+      }
+    },
+  );
+}
+
+export async function hideClip(clipId: string): Promise<void> {
+  await db.hiddenClips.put({ clipId, hiddenAt: Date.now() });
+}
+
+export async function unhideClip(clipId: string): Promise<void> {
+  await db.hiddenClips.delete(clipId);
+}
+
+export async function saveClipTranscriptOverride(
+  clip: VideoClip,
+  transcript: string,
+): Promise<void> {
+  const now = Date.now();
+  await db.transaction('rw', [db.clipTextOverrides, db.videoClips], async () => {
+    await db.clipTextOverrides.put({
+      clipId: clip.id,
+      transcript,
+      updatedAt: now,
+    });
+    if (clip.source === 'custom') {
+      await db.videoClips.update(clip.id, {
+        transcript: transcript || undefined,
+        updatedAt: now,
+      });
+    }
+  });
+}
+
+export async function recordLiveAuditRatings(
+  ratings: Array<{ feature: FeatureTag; rating: Rating }>,
+): Promise<void> {
+  if (ratings.length === 0) return;
+  const now = Date.now();
+  await db.ratingEvents.bulkAdd(
+    ratings.map((r) => ({
+      feature: r.feature,
+      mode: 'live',
+      rating: r.rating,
+      createdAt: now,
+    })),
+  );
+}
+
+export async function saveLiveRecording(recording: AudioRecording): Promise<void> {
+  await db.transaction('rw', db.recordings, async () => {
+    await db.recordings.put(recording);
+    const ordered = await db.recordings.orderBy('createdAt').toArray();
+    if (ordered.length > MAX_STORED_RECORDINGS) {
+      const excess = ordered.slice(0, ordered.length - MAX_STORED_RECORDINGS);
+      await db.recordings.bulkDelete(excess.map((r) => r.id));
+    }
+  });
+}
+
+export async function completePracticeInDb(
+  kind: 'session' | 'sprint',
+  activeSeconds = 0,
+): Promise<{ sessionCounter: number; streakCount: number }> {
+  const todayKey = toLocalDateKey();
+  let sessionCounter = 0;
+  let streakCount = 0;
+
+  await db.transaction('rw', [db.userProgress, db.dailyActivity], async () => {
+    const existing = (await db.dailyActivity.get(todayKey)) ?? {
+      date: todayKey,
+      sessionsCompleted: 0,
+      sprintsCompleted: 0,
+      activeSeconds: 0,
+    };
+
+    await db.dailyActivity.put({
+      date: todayKey,
+      sessionsCompleted: existing.sessionsCompleted + (kind === 'session' ? 1 : 0),
+      sprintsCompleted: existing.sprintsCompleted + (kind === 'sprint' ? 1 : 0),
+      activeSeconds: existing.activeSeconds + Math.max(0, Math.round(activeSeconds)),
+    });
+
+    const allActivities = await db.dailyActivity.toArray();
+    const computedStreak = computeStreakFromActivities(allActivities, todayKey);
+
+    const progress = (await db.userProgress.get('singleton')) ?? { ...DEFAULT_USER_PROGRESS };
+    const updatedProgress = applyPracticeCompletion(progress, kind, todayKey);
+    updatedProgress.streakCount = Math.max(1, computedStreak);
+    sessionCounter = updatedProgress.sessionCounter;
+    streakCount = updatedProgress.streakCount;
+    await db.userProgress.put(updatedProgress);
+  });
+
+  return { sessionCounter, streakCount };
+}
+
+export async function findMatchingClipsForText(
+  query: string,
+  limit = 4,
+): Promise<VideoClip[]> {
+  const words = query
+    .toLowerCase()
+    .replace(/[^a-z0-9'\s-]/g, ' ')
+    .split(/\s+/)
+    .filter(
+      (w) =>
+        w.length >= 3 &&
+        !['the', 'and', 'for', 'are', 'you', 'that', 'this', 'with', 'was', 'not'].includes(w),
+    );
+
+  if (words.length === 0) return [];
+
+  const allClips = (await getAllClipsSnapshot()).filter((c) => !c.hidden);
+  const matches: Array<{ score: number; clip: VideoClip }> = [];
+
+  for (const clip of allClips) {
+    if (!clip.transcript) continue;
+    const lower = clip.transcript.toLowerCase();
+    let score = 0;
+    for (const w of words) {
+      if (lower.includes(w)) score += 1;
+    }
+    if (score > 0) {
+      matches.push({ score, clip });
+    }
+  }
+
+  matches.sort((a, b) => b.score - a.score);
+  return matches.slice(0, limit).map((m) => m.clip);
+}

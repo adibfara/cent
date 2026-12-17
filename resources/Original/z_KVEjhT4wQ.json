@@ -1,0 +1,514 @@
+{
+  "videoId": "z_KVEjhT4wQ",
+  "youtubeUrl": "https://www.youtube.com/watch?v=z_KVEjhT4wQ",
+  "name": "Mark",
+  "chapters": [
+    {
+      "title": "Chapter 1: Intro",
+      "timestamp": "0:00",
+      "startSec": 0
+    },
+    {
+      "title": "Chapter 2: Putting Play First",
+      "timestamp": "0:38",
+      "startSec": 38
+    },
+    {
+      "title": "Chapter 3: Four Step Level Design",
+      "timestamp": "3:13",
+      "startSec": 193
+    },
+    {
+      "title": "Chapter 4: Versatile Verbs",
+      "timestamp": "4:20",
+      "startSec": 260
+    },
+    {
+      "title": "Chapter 5: Making a Mechanic the Core of the Game",
+      "timestamp": "6:46",
+      "startSec": 406
+    },
+    {
+      "title": "Chapter 6: Mario: Breath of the Wild",
+      "timestamp": "10:19",
+      "startSec": 619
+    },
+    {
+      "title": "Chapter 7: Removing the Hat",
+      "timestamp": "10:49",
+      "startSec": 649
+    },
+    {
+      "title": "Chapter 8: Conclusion",
+      "timestamp": "11:28",
+      "startSec": 688
+    },
+    {
+      "title": "Chapter 9: Patreon Credits",
+      "timestamp": "12:08",
+      "startSec": 728
+    }
+  ],
+  "transcription": [
+    {
+      "timestamp": "0:00",
+      "startSec": 0,
+      "text": "If there’s one company I’ve talked about more than any other on this channel - it’s Nintendo."
+    },
+    {
+      "timestamp": "0:05",
+      "startSec": 5,
+      "text": "Their games are fun, wildly inventive, always accessible, and - most importantly - precision designed, giving us a wealth of awesome game design lessons that can be used by anyone."
+    },
+    {
+      "timestamp": "0:17",
+      "startSec": 17,
+      "text": "And so, with the recent release of Super Mario Odyssey, I thought this would be a good opportunity to recap everything we’ve learned about the company so far - to see how Nintendo’s design lessons have been applied to Mario’s latest adventure."
+    },
+    {
+      "timestamp": "0:30",
+      "startSec": 30,
+      "text": "So, Mario Odyssey is the latest game to adhere to Nintendo’s most fundamental design philosophy, which I explored in this video."
+    },
+    {
+      "timestamp": "0:38",
+      "startSec": 38,
+      "text": "In short - Nintendo often starts making a game by coming up with some interesting new way to play, like shooting ink in Splatoon, or using the vacuum cleaner in Luigi’s Mansion."
+    },
+    {
+      "timestamp": "0:49",
+      "startSec": 49,
+      "text": "This gimmick then becomes the core of the game, with pretty much everything else being used to support and frame that delicious nugget of interactivity."
+    },
+    {
+      "timestamp": "0:58",
+      "startSec": 58,
+      "text": "What’s the core of Odyssey? Well, ultimately, it’s this... The hat throw."
+    },
+    {
+      "timestamp": "1:07",
+      "startSec": 67,
+      "text": "In the game, you can press a button to make Mario throw his hat in the direction you’re facing. And you can also hold down that same button to make the hat spin in place."
+    },
+    {
+      "timestamp": "1:15",
+      "startSec": 75,
+      "text": "This basic move, according to director Kenta Motokura, was “part of the game right from the beginning” - and it went on to inform almost every other piece of design in the game."
+    },
+    {
+      "timestamp": "1:25",
+      "startSec": 85,
+      "text": "For one, the hat throw is Mario’s new attack."
+    },
+    {
+      "timestamp": "1:28",
+      "startSec": 88,
+      "text": "Nintendo has always known that jumping on a tiny target like a Goomba is tough to pull off in 3D, so Mario has different ways to attack his enemies in these games like the"
+    },
+    {
+      "timestamp": "1:38",
+      "startSec": 98,
+      "text": "kick in Super Mario 64, the FLUDD in Sunshine, the spin in Mario Galaxy, and now the hat throw in Odyssey."
+    },
+    {
+      "timestamp": "1:46",
+      "startSec": 106,
+      "text": "Of course, most creatures in Odyssey aren’t there to be defeated - but to be captured. This lets Mario take over an enemy, or a taxi or a dinosaur, and use their unique abilities."
+    },
+    {
+      "timestamp": "1:56",
+      "startSec": 116,
+      "text": "It’s essentially Odyssey’s version of the power-up, but this allows for entirely new mechanics and ways of playing - instead of adding to Mario’s existing move set."
+    },
+    {
+      "timestamp": "2:04",
+      "startSec": 124,
+      "text": "Now, some of these things are brilliant. The Tropical Wiggler and the Gushen and the Pokio are so much fun to control that each one could sustain an entire Snake Pass-style indie game."
+    },
+    {
+      "timestamp": "2:15",
+      "startSec": 135,
+      "text": "But Odyssey has a whole cast of different capture targets, because this mechanic needs to impact every element of the game."
+    },
+    {
+      "timestamp": "2:22",
+      "startSec": 142,
+      "text": "So there are things that you capture to increase Mario’s platforming abilities, things you capture for combat purposes, and all sorts of things you capture to solve puzzles - like guiding Goombas to shy lady Goombas."
+    },
+    {
+      "timestamp": "2:33",
+      "startSec": 153,
+      "text": "Goombettes. Now, this does slightly break the simplicity of the game - because each target can completely"
+    },
+    {
+      "timestamp": "2:39",
+      "startSec": 159,
+      "text": "change the way the game works and Odyssey needs to pop up a tutorial at the bottom of the screen to detail the new controls. But there’s a couple things to keep in mind."
+    },
+    {
+      "timestamp": "2:48",
+      "startSec": 168,
+      "text": "One, is that Mario often has loads of things he can do in his games, except, they almost always exist as distinct and separate states."
+    },
+    {
+      "timestamp": "2:56",
+      "startSec": 176,
+      "text": "You can’t be a fire flower Mario in a half bee suit, half squirrel suit, throwing boomerangs. And, likewise, you can only capture one thing at a time, in Odyssey."
+    },
+    {
+      "timestamp": "3:05",
+      "startSec": 185,
+      "text": "This means the game has lots of ways of playing, but without the complexity of controlling a character who is capable of performing 20 different actions with different button presses."
+    },
+    {
+      "timestamp": "3:13",
+      "startSec": 193,
+      "text": "But also, Nintendo is careful to reveal these mechanics with its usual step-by-step introduction."
+    },
+    {
+      "timestamp": "3:19",
+      "startSec": 199,
+      "text": "Take the Uproots - a sort of cabbage on telescopic silts - found in Steam Gardens."
+    },
+    {
+      "timestamp": "3:24",
+      "startSec": 204,
+      "text": "When you first find these guys, you’ll use them for very simple platforming tasks - before using them for more complex challenges later in the stage."
+    },
+    {
+      "timestamp": "3:32",
+      "startSec": 212,
+      "text": "And finally - a boss."
+    },
+    {
+      "timestamp": "3:34",
+      "startSec": 214,
+      "text": "You see, even though Mario Odyssey has an open, sandbox design, each level still has a critical path that lets Nintendo slowly ramp up a challenge from beginning to end."
+    },
+    {
+      "timestamp": "3:45",
+      "startSec": 225,
+      "text": "In Tostarena, you’ll start by messing around with capturing bullet bills down here in the ruins, before guiding them through more difficult sections later in the stage, and then using them - in spirit, at least - against the boss."
+    },
+    {
+      "timestamp": "3:58",
+      "startSec": 238,
+      "text": "You’ll also notice this sort of design in the game’s sub areas, where a single idea is introduced and then remixed over and over again in more complicated and difficult variations."
+    },
+    {
+      "timestamp": "4:10",
+      "startSec": 250,
+      "text": "After you’ve finished a level, new elements and shortcuts are added to let you explore freely and without needing to follow the same linear path that you took at the beginning of the stage."
+    },
+    {
+      "timestamp": "4:20",
+      "startSec": 260,
+      "text": "Now, in any other game, I feel like that would be it for the hat. It’s simply your way of capturing enemies."
+    },
+    {
+      "timestamp": "4:26",
+      "startSec": 266,
+      "text": "But we should never forget that classic Miyamoto quote, “A good idea is something that does not solve just one single problem, but rather can solve multiple problems at once.” Proper dual purpose design stuff."
+    },
+    {
+      "timestamp": "4:37",
+      "startSec": 277,
+      "text": "So, in this game, the hat throw is also linked to your platforming. Now I’ve spoken before about the expressive and versatile nature of Mario’s jump."
+    },
+    {
+      "timestamp": "4:46",
+      "startSec": 286,
+      "text": "Because this isn’t just a jump but a rich toolbox of moves that can be used and combined - letting the player put together the perfect sequence of leaps for any situation - whether that’s covering a huge gap, dodging a difficult enemy, or quickly saving yourself from danger."
+    },
+    {
+      "timestamp": "4:59",
+      "startSec": 299,
+      "text": "And in Mario Odyssey, that toolbox includes the long jump, triple jump, wall jump, ground pound jump, backward somersault, sideways somersault, and dive."
+    },
+    {
+      "timestamp": "5:08",
+      "startSec": 308,
+      "text": "It’s one of Mario's most extensive move lists in his history."
+    },
+    {
+      "timestamp": "5:11",
+      "startSec": 311,
+      "text": "But the hat expands your options even further - for one, it works a bit like the spin move in Mario Galaxy, because throwing the hat pushes Mario up a tiny bit, and keeps him in the air for a bit longer, giving you a tiny bit of leeway on tricky jumps."
+    },
+    {
+      "timestamp": "5:24",
+      "startSec": 324,
+      "text": "It also immediately reorients Mario in mid-air, so you can bounce away from a wall, then throw your hat backwards, and dive on top of the wall - similar to Sunshine, where you can use FLUDD to swing back onto a wall you just bounced away from."
+    },
+    {
+      "timestamp": "5:36",
+      "startSec": 336,
+      "text": "And, finally, Mario can also step, jump or dive onto his hat, to spring off - again, increasing the height and distance of his leap."
+    },
+    {
+      "timestamp": "5:43",
+      "startSec": 343,
+      "text": "But, even better is that this move can be chained into Mario’s already bursting move set."
+    },
+    {
+      "timestamp": "5:49",
+      "startSec": 349,
+      "text": "So, you can cover an enormous distance by doing a long jump, then throwing out your hat, and diving onto it."
+    },
+    {
+      "timestamp": "5:53",
+      "startSec": 353,
+      "text": "You can even do another throw and another dive after that, letting you leap all the way between buildings in New Donk City."
+    },
+    {
+      "timestamp": "6:00",
+      "startSec": 360,
+      "text": "This stuff gives you an enormous set of options for tackling each part of the game, as you decide whether to find some safe way to access an area - or try to use your moveset to get to the same place quicker and with more style."
+    },
+    {
+      "timestamp": "6:16",
+      "startSec": 376,
+      "text": "There are even areas that are only accessible to those with real mastery of the controls, and Nintendo is careful to reward anyone who gets up there."
+    },
+    {
+      "timestamp": "6:23",
+      "startSec": 383,
+      "text": "You’ll also need to be masterful with the controls when doing certain late-game challenges, like these Koopa races."
+    },
+    {
+      "timestamp": "6:28",
+      "startSec": 388,
+      "text": "Here, I’m completely going off the main track and using a whole bunch of different jumps to get to the goal before the other racers."
+    },
+    {
+      "timestamp": "6:35",
+      "startSec": 395,
+      "text": "The company’s current take on difficulty, after all, seems to be to make the main game pretty easy and accessible - and then add additional challenges, after the credits roll, for more dedicated players to tackle."
+    },
+    {
+      "timestamp": "6:46",
+      "startSec": 406,
+      "text": "Beyond combat, capturing, and platforming, Mario also interacts with the world in different ways by throwing his hat."
+    },
+    {
+      "timestamp": "6:52",
+      "startSec": 412,
+      "text": "You can open doors, collect coins, and pull switches by chucking your hat."
+    },
+    {
+      "timestamp": "6:56",
+      "startSec": 416,
+      "text": "And you’ll notice that many coin blocks are now on the ground, instead of in the air, further establishing that this isn’t a game about jumping - but about throwing your hat."
+    },
+    {
+      "timestamp": "7:04",
+      "startSec": 424,
+      "text": "Oh, but in general, anything that would take control of the game away for a transition or a dialogue screen, like taking to a character or calling a Jaxi, is done through the A button to make sure you don’t accidentally throw your hat at something that would halt the game."
+    },
+    {
+      "timestamp": "7:17",
+      "startSec": 437,
+      "text": "So, what’s the benefit of making one mechanic so central to the entire game?"
+    },
+    {
+      "timestamp": "7:21",
+      "startSec": 441,
+      "text": "Well, for one it means Mario Odyssey can provide depth and complexity, with only three buttons and a control stick."
+    },
+    {
+      "timestamp": "7:27",
+      "startSec": 447,
+      "text": "You don’t need separate inputs for producing a trampoline, attacking enemies, pulling switches, and possessing characters if they’re all the same action."
+    },
+    {
+      "timestamp": "7:35",
+      "startSec": 455,
+      "text": "And yeah, there’s also some motion-controlled moves, which you can’t really do when the Switch is in portable mode and, well, let’s just pretend those don’t exist. At least they’re almost entirely optional."
+    },
+    {
+      "timestamp": "7:43",
+      "startSec": 463,
+      "text": "There’s also hardly any confusion about how to interact with something in the world. If in doubt, just throw your hat. There’s not much else you can do, after all."
+    },
+    {
+      "timestamp": "7:51",
+      "startSec": 471,
+      "text": "This removes what Anna Anthropy calls “orphaned verbs” which are so specific and unique that “the player has forgotten about it by the time they reach the one situation that demands it”."
+    },
+    {
+      "timestamp": "8:01",
+      "startSec": 481,
+      "text": "And really, it just gives the game an amazing sense of cohesion."
+    },
+    {
+      "timestamp": "8:04",
+      "startSec": 484,
+      "text": "Nintendo games might be weird and unpredictable, but they’re not just a messy hodgepodge of random ideas and mechanics. There’s always a certain unity to the entire package."
+    },
+    {
+      "timestamp": "8:13",
+      "startSec": 493,
+      "text": "And, to tie this all together, the unique gameplay is often reflected in the game’s presentation. Take Splatoon’s punky aesthetic, which came from the graffiti-style ink mechanic."
+    },
+    {
+      "timestamp": "8:23",
+      "startSec": 503,
+      "text": "Or Mario Sunshine’s tropical groove, which was inspired by the super soaker gameplay."
+    },
+    {
+      "timestamp": "8:27",
+      "startSec": 507,
+      "text": "There’s certainly some of that in Mario Odyssey, with a race of hat-like creatures, living in a hat-based kingdom, flying hat-shaped crafts around the world."
+    },
+    {
+      "timestamp": "8:35",
+      "startSec": 515,
+      "text": "And everyone in the game is wearing hats, from this tiny dog’s fedora to Princess Peach’s tiara."
+    },
+    {
+      "timestamp": "8:40",
+      "startSec": 520,
+      "text": "Enemies wear hats too - and that’s not just an aesthetic thing, but a way of signalling that you’ll need to hit an enemy twice to capture them. In fact, the more hats a boss character is wearing, the harder they’ll be."
+    },
+    {
+      "timestamp": "8:50",
+      "startSec": 530,
+      "text": "And that’s ridiculous. But it’s also amazing how much sense it intuitively makes. And then, of course, there’s Cappy."
+    },
+    {
+      "timestamp": "8:56",
+      "startSec": 536,
+      "text": "Because, you’re not just throwing a hat, but a cheeky chap who transforms into Mario’s cap."
+    },
+    {
+      "timestamp": "9:02",
+      "startSec": 542,
+      "text": "And, Nintendo has a long tradition of turning its more outlandish gameplay mechanics into characters - I mean, this isn’t even the first talking hat in Nintendo’s history."
+    },
+    {
+      "timestamp": "9:11",
+      "startSec": 551,
+      "text": "So, Mario’s water gun in Sunshine was a talking robot called FLUDD, and in Mario 64, this wild, new-fangled invention called the camera, was given character in the form of a Lakitu camera man."
+    },
+    {
+      "timestamp": "9:23",
+      "startSec": 563,
+      "text": "This helps to ground these ideas in the game world, and make them feel organic instead of cold, mechanical, gameplay entities."
+    },
+    {
+      "timestamp": "9:30",
+      "startSec": 570,
+      "text": "In Mario Galaxy, instead of having a user interface tell you when Mario’s spin move has recharged, you simply see the Luma under Mario’s hat pop up."
+    },
+    {
+      "timestamp": "9:38",
+      "startSec": 578,
+      "text": "Oh, and while we’re talking about game design impacting aesthetics, I should point out that many of the game’s kingdoms were designed specifically to house the new gameplay mechanics that Nintendo’s designers came up with."
+    },
+    {
+      "timestamp": "9:49",
+      "startSec": 589,
+      "text": "Motokura told The Verge, “when we had all of those different prototypes, those different play ideas, we also started thinking, ‘Well what kind of location can this fit into?"
+    },
+    {
+      "timestamp": "9:57",
+      "startSec": 597,
+      "text": "What kind of location would be fun for this play idea?’ For example, if we came up with a gameplay idea that kind of required ice or snow, maybe"
+    },
+    {
+      "timestamp": "10:05",
+      "startSec": 605,
+      "text": "a slippery surface, we would have to think that would be fun to use in a place that had ice or snow.” Now these kingdoms work like the sandbox levels in Mario 64 and Sunshine, but at times the game feels closer to a very different Nintendo game - Zelda: Breath of the Wild."
+    },
+    {
+      "timestamp": "10:19",
+      "startSec": 619,
+      "text": "These two games are dotted with intriguing sights and shapes, teasing you to explore every nook and cranny as you satisfy your curiosity about what’s over the horizon, or around the corner."
+    },
+    {
+      "timestamp": "10:29",
+      "startSec": 629,
+      "text": "Still, Mario’s stages are definitely more densely packed than Zelda’s sprawling Hyrule."
+    },
+    {
+      "timestamp": "10:34",
+      "startSec": 634,
+      "text": "Probably the biggest change from 64 and Sunshine to Odyssey though, other than the frankly ludicrous increase in the number of collectibles, is that collecting a moon doesn’t shunt you out of the level and back to a hub world."
+    },
+    {
+      "timestamp": "10:44",
+      "startSec": 644,
+      "text": "You just keep going, letting you bounce around the level, sniffing out more collectibles and secrets."
+    },
+    {
+      "timestamp": "10:49",
+      "startSec": 649,
+      "text": "Now, there’s one final thing that Nintendo likes to do in a game that’s so heavily built around a single mechanic. And that’s to take it away."
+    },
+    {
+      "timestamp": "10:56",
+      "startSec": 656,
+      "text": "They give you a wonderful new gameplay tool that’s powerful and adaptable - and then suddenly remove it and see how you get on without it."
+    },
+    {
+      "timestamp": "11:03",
+      "startSec": 663,
+      "text": "The same thing happens in Odyssey, when you have to hang up your hat to explore certain areas."
+    },
+    {
+      "timestamp": "11:07",
+      "startSec": 667,
+      "text": "And there are also enemies who don’t take kindly to being captured, like these explosive enemies who grab your hat and then fly back at Mario, or piranha plants that eat Cappy and you must stomp on the plant’s head to let your hat free."
+    },
+    {
+      "timestamp": "11:18",
+      "startSec": 678,
+      "text": "These might force you to use Mario’s other abilities, or just add a surprising new wrinkle to the way the game has worked up until this point."
+    },
+    {
+      "timestamp": "11:24",
+      "startSec": 684,
+      "text": "So, I think that’s Mario Odyssey in a nut shell."
+    },
+    {
+      "timestamp": "11:28",
+      "startSec": 688,
+      "text": "A game this good doesn’t just come out of nowhere, but it’s the product of applying Nintendo’s most treasured design philosophies when it comes to level design, difficulty, game mechanics, and more."
+    },
+    {
+      "timestamp": "11:38",
+      "startSec": 698,
+      "text": "Stick them altogether and you get a game filled with endless curiosity, clever mechanics that are explored to their full extent, an incredibly fun and versatile movement system, and a certain"
+    },
+    {
+      "timestamp": "11:46",
+      "startSec": 706,
+      "text": "sense of cohesion that ties everything together and makes even the most weird and disparate elements feel like part of a greater whole."
+    },
+    {
+      "timestamp": "11:53",
+      "startSec": 713,
+      "text": "Mario Odyssey ain’t perfect, but it’s certainly one the very best games of the year and anyone interested in Nintendo’s design would be smart to dive deep into this game’s many treasures."
+    },
+    {
+      "timestamp": "12:08",
+      "startSec": 728,
+      "text": "Hey thanks for watching! GMTK is Patreon-powered and these are my top tier supporters. Just a reminder that every week, on a Wednesday, I’m live-streaming games here on YouTube."
+    },
+    {
+      "timestamp": "12:17",
+      "startSec": 737,
+      "text": "We’ve played Mario Odyssey, Shadow of War, Heat Signature, Cuphead, and more."
+    },
+    {
+      "timestamp": "12:22",
+      "startSec": 742,
+      "text": "It’s a good time with a nice group of viewers watching and chatting about the game so make sure you’re subscribed to the channel so you get a notification when I go live."
+    },
+    {
+      "timestamp": "12:30",
+      "startSec": 750,
+      "text": "Cheers."
+    }
+  ]
+}

@@ -1,0 +1,1094 @@
+{
+  "videoId": "0m60QbT85Tc",
+  "youtubeUrl": "https://www.youtube.com/watch?v=0m60QbT85Tc&t=10s",
+  "name": "Mark",
+  "chapters": [
+    {
+      "title": "Chapter 1: Intro",
+      "timestamp": "0:00",
+      "startSec": 0
+    },
+    {
+      "title": "Chapter 2: Other Games",
+      "timestamp": "2:15",
+      "startSec": 135
+    },
+    {
+      "title": "Chapter 3: Using Genres",
+      "timestamp": "5:09",
+      "startSec": 309
+    },
+    {
+      "title": "Chapter 4: Making Mechanics",
+      "timestamp": "8:00",
+      "startSec": 480
+    },
+    {
+      "title": "Chapter 5: The Experience",
+      "timestamp": "12:02",
+      "startSec": 722
+    },
+    {
+      "title": "Chapter 6: 10 Tips",
+      "timestamp": "15:05",
+      "startSec": 905
+    },
+    {
+      "title": "Chapter 7: Can you make it?",
+      "timestamp": "19:13",
+      "startSec": 1153
+    },
+    {
+      "title": "Chapter 8: Will it stand out?",
+      "timestamp": "21:03",
+      "startSec": 1263
+    },
+    {
+      "title": "Chapter 9: How would you market it?",
+      "timestamp": "25:25",
+      "startSec": 1525
+    },
+    {
+      "title": "Chapter 10: Conclusion",
+      "timestamp": "26:22",
+      "startSec": 1582
+    }
+  ],
+  "transcription": [
+    {
+      "timestamp": "0:00",
+      "startSec": 0,
+      "text": "Hey, my name's Mark. Last year I released Mind Over Magnet on Steam."
+    },
+    {
+      "timestamp": "0:05",
+      "startSec": 5,
+      "text": "After years of wanting to make and release  my very own video game - I finally did it."
+    },
+    {
+      "timestamp": "0:12",
+      "startSec": 12,
+      "text": "But, I'll admit, I made a  few mistakes along the way."
+    },
+    {
+      "timestamp": "0:15",
+      "startSec": 15,
+      "text": "And my biggest screw up was not having a firm   understanding of the indie  game production pipeline."
+    },
+    {
+      "timestamp": "0:22",
+      "startSec": 22,
+      "text": "Basically - what you should do, and when. This meant that development took  way longer than it should have."
+    },
+    {
+      "timestamp": "0:29",
+      "startSec": 29,
+      "text": "It caused me to have to re-do loads of content. And it ultimately meant that the game  just wasn't as good as it could have been."
+    },
+    {
+      "timestamp": "0:36",
+      "startSec": 36,
+      "text": "So it's time to learn from my mistakes."
+    },
+    {
+      "timestamp": "0:39",
+      "startSec": 39,
+      "text": "This is a new series where I'll be  taking you through the entire indie   game development process - from the initial  concept, through prototyping, planning,"
+    },
+    {
+      "timestamp": "0:49",
+      "startSec": 49,
+      "text": "production, and playtesting - and all the way to  releasing your game on a storefront like Steam."
+    },
+    {
+      "timestamp": "0:55",
+      "startSec": 55,
+      "text": "I'll be taking on board what  I got right when making Mind   Over Magnet - as well as what I totally messed up."
+    },
+    {
+      "timestamp": "1:00",
+      "startSec": 60,
+      "text": "I'll share the process used  by other, much better games. And I'll invite on expert guests who can add  their own perspective to the conversation."
+    },
+    {
+      "timestamp": "1:10",
+      "startSec": 70,
+      "text": "So you won't learn how how to  code, or how to tune a good jump,   or how to design a level - but you  will learn the underlying structure   that you should follow if you want to actually  finish a game, sometime within your lifetime."
+    },
+    {
+      "timestamp": "1:23",
+      "startSec": 83,
+      "text": "So this is Game Dev 101. And this is episode one - the idea."
+    },
+    {
+      "timestamp": "1:30",
+      "startSec": 90,
+      "text": "Okay. So every game starts with an idea."
+    },
+    {
+      "timestamp": "1:33",
+      "startSec": 93,
+      "text": "An initial spark of inspiration that   will eventually lead to the  creation of a finished game. But where do game ideas come from?"
+    },
+    {
+      "timestamp": "1:41",
+      "startSec": 101,
+      "text": "Well - for this video I investigated the origin  story of some of the world's greatest indie games   to find the source of that inspiration,  and give you some solid starting points."
+    },
+    {
+      "timestamp": "1:52",
+      "startSec": 112,
+      "text": "But that's only half the story. Because we also need to make sure  that the idea is worth pursuing."
+    },
+    {
+      "timestamp": "1:58",
+      "startSec": 118,
+      "text": "So I also spoke to an expert  game designer behind three   successful indie games to find  out how he evaluates game ideas."
+    },
+    {
+      "timestamp": "2:06",
+      "startSec": 126,
+      "text": "Sound good? Okay. Then let's get started. So, I think there are four main  ways to come up with game ideas."
+    },
+    {
+      "timestamp": "2:15",
+      "startSec": 135,
+      "text": "And we'll start with this one... yeah, that's right. We can take an existing game and use that as  a jumping off point to make something new."
+    },
+    {
+      "timestamp": "2:24",
+      "startSec": 144,
+      "text": "For instance, we could take a game and  move it into another perspective - like   how Satisfactory began with the idea  to move Factorio into first-person."
+    },
+    {
+      "timestamp": "2:33",
+      "startSec": 153,
+      "text": "Or we could shift a game into a  different theme or context - like   how Subnautica's initial pitch  was Minecraft, but underwater."
+    },
+    {
+      "timestamp": "2:42",
+      "startSec": 162,
+      "text": "We could move a game into a  different medium - Among Us,   famously, is based on real-world  social games like Werewolf."
+    },
+    {
+      "timestamp": "2:49",
+      "startSec": 169,
+      "text": "Or we could bring a game back from  the dead - Stardew Valley was made   simply because designer Eric Barone  thought the Harvest Moon series had"
+    },
+    {
+      "timestamp": "2:57",
+      "startSec": 177,
+      "text": "gotten \"progressively worse\" since the PS1,  and was in desperate need of a better game."
+    },
+    {
+      "timestamp": "3:03",
+      "startSec": 183,
+      "text": "Of course, none of these games are simply  reskinned clones of those existing titles."
+    },
+    {
+      "timestamp": "3:09",
+      "startSec": 189,
+      "text": "They might use an existing game as a jumping  off point, but then they'll get to explore the   unique design space that comes from changing  the perspective, world, medium, or whatever."
+    },
+    {
+      "timestamp": "3:20",
+      "startSec": 200,
+      "text": "A game will also change when fed through your  unique perspective and set of influences. So, check this out: these are games made  by the Japanese indie developer Ikiki."
+    },
+    {
+      "timestamp": "3:30",
+      "startSec": 210,
+      "text": "And they were particularly influential on  the designer Jonatan Söderström - who made,   basically, his own version of  Hakaiman - and never released it."
+    },
+    {
+      "timestamp": "3:39",
+      "startSec": 219,
+      "text": "But when Jonatan teamed up with the  musician and artist Dennis Wedin,   Wedin saw that unfinished prototype  and wanted to make it into a full game."
+    },
+    {
+      "timestamp": "3:48",
+      "startSec": 228,
+      "text": "And he was able to filter  it through his unique vibe,   vision, and set of influences  - which lead to Hotline Miami."
+    },
+    {
+      "timestamp": "3:56",
+      "startSec": 236,
+      "text": "And look - Hotline Miami is  obviously inspired by Ikiki's games. But it also feels completely  separate, thanks to that unique style."
+    },
+    {
+      "timestamp": "4:04",
+      "startSec": 244,
+      "text": "And then, in turn, Hotline Miami went on  to inspire a whole generation of angry,   violent, lightning-fast indie games."
+    },
+    {
+      "timestamp": "4:13",
+      "startSec": 253,
+      "text": "Because that's the thing - every  game is based on what came before. Minecraft is based on Zach Barth's  blocky sandbox game Infiniminer."
+    },
+    {
+      "timestamp": "4:22",
+      "startSec": 262,
+      "text": "Vampire Survivors is heavily inspired  by the Android game Magic Survival. And Fortnite would be nothing without  the battle royale mode from PUBG."
+    },
+    {
+      "timestamp": "4:32",
+      "startSec": 272,
+      "text": "So if the world's most successful  games are based on existing stuff,   then don't be afraid or embarrassed to  take influence from the games you love."
+    },
+    {
+      "timestamp": "4:40",
+      "startSec": 280,
+      "text": "Dicey Dungeons creator Terry Cavanagh - who was  heavily inspired by the game Dream Quest - says \"Everything anyone *ever* makes  is inspired by what’s in their   head – what they’ve played or read or  encountered or thought a lot about."
+    },
+    {
+      "timestamp": "4:54",
+      "startSec": 294,
+      "text": "Creation doesn’t happen in a vacuum –  everything is a remix! You start with   the ideas you love and obsess about, and go from  there to make something that’s uniquely your own.\" Okay, so another good starting point is genre."
+    },
+    {
+      "timestamp": "5:09",
+      "startSec": 309,
+      "text": "A genre is great because it can  act like a template or a recipe."
+    },
+    {
+      "timestamp": "5:12",
+      "startSec": 312,
+      "text": "You basically get a set of ready-made mechanics   and conventions, and then you  can put your own spin on it. But we can also go further than that."
+    },
+    {
+      "timestamp": "5:20",
+      "startSec": 320,
+      "text": "For instance, a potent source  of inspiration is to find a   problem with a certain genre, and try to fix it."
+    },
+    {
+      "timestamp": "5:27",
+      "startSec": 327,
+      "text": "Designer Ryan Clark felt like traditional   roguelikes were often unfair due  to a heavy reliance on randomness."
+    },
+    {
+      "timestamp": "5:34",
+      "startSec": 334,
+      "text": "So he wanted to make a dungeon  crawler that was more about the   player's skill than the computer's RNG."
+    },
+    {
+      "timestamp": "5:40",
+      "startSec": 340,
+      "text": "And that eventually led to the creation of the  catchy rhythm roguelike, Crypt of the Necrodancer."
+    },
+    {
+      "timestamp": "5:46",
+      "startSec": 346,
+      "text": "That's also how my guest - game designer  and fellow YouTuber Jonas Tyroller,   invented the game Islanders,  alongside his university pals."
+    },
+    {
+      "timestamp": "5:54",
+      "startSec": 354,
+      "text": "JONAS: I think for Islanders, it was very much   like a problem and solution kind  of way to think about it, right?"
+    },
+    {
+      "timestamp": "6:00",
+      "startSec": 360,
+      "text": "There was a problem that we identified  with city builders, which was like,   we just want to build beautiful cities, but  we don't want this ever increasing complexity."
+    },
+    {
+      "timestamp": "6:08",
+      "startSec": 368,
+      "text": "And then basically Islanders was just our  solution to that problem that we spotted. MARK: Another avenue to explore  is combining multiple genres."
+    },
+    {
+      "timestamp": "6:18",
+      "startSec": 378,
+      "text": "As I showed in this video, Spelunky  designer Derek Yu loved platformers like   Super Mario - but didn't like repeating  the same levels over and over again."
+    },
+    {
+      "timestamp": "6:27",
+      "startSec": 387,
+      "text": "And he loved roguelikes such as Nethack - but,  like with Ryan Clark, didn't dig the randomness."
+    },
+    {
+      "timestamp": "6:34",
+      "startSec": 394,
+      "text": "So by taking elements from two different genres,   he could make something that would solve the  perceived problems of both types of game."
+    },
+    {
+      "timestamp": "6:41",
+      "startSec": 401,
+      "text": "You could also add something brand new  to a genre - but there's just as much   design space to explore by taking something away."
+    },
+    {
+      "timestamp": "6:48",
+      "startSec": 408,
+      "text": "Look at the Captain Toad levels in Super Mario  3D World - the character can't jump thanks to"
+    },
+    {
+      "timestamp": "6:54",
+      "startSec": 414,
+      "text": "his heavy backpack, so the traditional bouncy  platformer is transformed into something slower   and more methodical as a result."
+    },
+    {
+      "timestamp": "7:02",
+      "startSec": 422,
+      "text": "In fact - we held an entire game jam around the   concept of picking a genre and then  taking out one of its core mechanics."
+    },
+    {
+      "timestamp": "7:09",
+      "startSec": 429,
+      "text": "Though, more on game jams in a bit."
+    },
+    {
+      "timestamp": "7:12",
+      "startSec": 432,
+      "text": "You could also take the  mechanics of an existing genre,   but swap out the metaphor, to  make something completely new."
+    },
+    {
+      "timestamp": "7:18",
+      "startSec": 438,
+      "text": "For example, first-person shooters are basically  about lining up your crosshair with a target."
+    },
+    {
+      "timestamp": "7:24",
+      "startSec": 444,
+      "text": "And for most of gaming's history we've used  the exact same metaphor - guns and enemies."
+    },
+    {
+      "timestamp": "7:30",
+      "startSec": 450,
+      "text": "But what if you swapped the gun for  a camera? Well, you get Pokemon Snap. Or changed the gun for a heavy duty pressure  washer? You get PowerWash Simulator."
+    },
+    {
+      "timestamp": "7:40",
+      "startSec": 460,
+      "text": "The most important thing is to consider  genres in the loosest possible terms."
+    },
+    {
+      "timestamp": "7:45",
+      "startSec": 465,
+      "text": "Don't get fixated on all of  the specific things a game   needs to have to \"count\" as a member of the genre."
+    },
+    {
+      "timestamp": "7:52",
+      "startSec": 472,
+      "text": "Instead, boil the genre down to the absolute  DNA - and then build outwards from there."
+    },
+    {
+      "timestamp": "8:00",
+      "startSec": 480,
+      "text": "Okay. So we've talked about getting ideas  from games and genres that already exist. But maybe we want to make  something even more original."
+    },
+    {
+      "timestamp": "8:09",
+      "startSec": 489,
+      "text": "Well, in this category let's talk about how  to make entirely new mechanics and systems."
+    },
+    {
+      "timestamp": "8:15",
+      "startSec": 495,
+      "text": "Now, when it comes to making new gameplay,   one of the most fruitful sources of inspiration  is real world activities and experiences."
+    },
+    {
+      "timestamp": "8:25",
+      "startSec": 505,
+      "text": "Like, game designer Lucas Pope had to travel a lot  between his home in Japan and his family in the   United States, and so had to go through passport  control more often than anyone would like to."
+    },
+    {
+      "timestamp": "8:37",
+      "startSec": 517,
+      "text": "But as he watched the staff check his  passport he was inspired to make a game."
+    },
+    {
+      "timestamp": "8:42",
+      "startSec": 522,
+      "text": "And so we get Papers, Please - a game  about checking for discrepancies between   different documents, and then choosing  whether to permit or reject a visitor."
+    },
+    {
+      "timestamp": "8:51",
+      "startSec": 531,
+      "text": "And that's why it's important to have  experiences and interests outside of games. Shigeru Miyamoto famously made Pikmin  after he got interested in gardening."
+    },
+    {
+      "timestamp": "9:00",
+      "startSec": 540,
+      "text": "And Will Wright's games like SimCity and The Sims  are inspired by what he reads and learns about."
+    },
+    {
+      "timestamp": "9:07",
+      "startSec": 547,
+      "text": "He says \"I read a lot, I like learning  new things, and at some point I'll just   trip over a subject or some material  that I find particularly fascinating."
+    },
+    {
+      "timestamp": "9:15",
+      "startSec": 555,
+      "text": "So it's not like I sit down and say, okay,  I'm going to come up with a new game idea."
+    },
+    {
+      "timestamp": "9:20",
+      "startSec": 560,
+      "text": "It's more like I'm kind of just exploring,   browsing the world, then it's like oh,  maybe I can make a game out of this\"."
+    },
+    {
+      "timestamp": "9:27",
+      "startSec": 567,
+      "text": "Another place to look for inspiration  is through the way we control games."
+    },
+    {
+      "timestamp": "9:31",
+      "startSec": 571,
+      "text": "Designer Luke Muscat was thinking about  the different ways to interact with a   touchscreen and realised that a swipe with  a finger felt akin to slicing with a sword."
+    },
+    {
+      "timestamp": "9:40",
+      "startSec": 580,
+      "text": "Combine that with a knife commercial  about chopping up pineapples and we   get the addictive iPhone time waster Fruit Ninja."
+    },
+    {
+      "timestamp": "9:47",
+      "startSec": 587,
+      "text": "And when Nintendo added those squidgy analogue  shoulder buttons to the GameCube controller,   it immediately gave designer  Yoshiaki Koizumi an idea."
+    },
+    {
+      "timestamp": "9:56",
+      "startSec": 596,
+      "text": "He said \"Pressing them in, the sensation I was  most reminded of was the water pistols I used   to play with as a kid\" - which, naturally,  led to the creation of Super Mario Sunshine."
+    },
+    {
+      "timestamp": "10:06",
+      "startSec": 606,
+      "text": "You could also isolate one specific  mechanic or system from another game   and spin that off into something completely new."
+    },
+    {
+      "timestamp": "10:14",
+      "startSec": 614,
+      "text": "Like how Braid began from the rewind  mechanic in Prince of Persia: Sands of Time."
+    },
+    {
+      "timestamp": "10:19",
+      "startSec": 619,
+      "text": "Or how the developers at Yacht Club  Games loved the down thrust sword   attack from Zelda 2 on the NES, and  so decided to take that and spin an   entire game from it - leading to a game  about a knight with a powerful shovel."
+    },
+    {
+      "timestamp": "10:32",
+      "startSec": 632,
+      "text": "In fact, this is exactly how I found the  concept for my game, Mind Over Magnet."
+    },
+    {
+      "timestamp": "10:37",
+      "startSec": 637,
+      "text": "I really liked the magnetic glove power-up  in Zelda: Oracle of Seasons and thought that   would make for an interesting way to get  around a side-scrolling platforming level."
+    },
+    {
+      "timestamp": "10:46",
+      "startSec": 646,
+      "text": "Now this type of game development - where you  start by looking for interesting ways to play,   is often referred to as bottom up."
+    },
+    {
+      "timestamp": "10:54",
+      "startSec": 654,
+      "text": "You start with the mechanics - the rules,  the verbs, the what you dos - and then   add a story, theme, or aesthetic that makes sense."
+    },
+    {
+      "timestamp": "11:03",
+      "startSec": 663,
+      "text": "It's a type of game development that's  often used at places like Nintendo."
+    },
+    {
+      "timestamp": "11:07",
+      "startSec": 667,
+      "text": "Splatoon, for instance, was  invented as a game about big   tofu-like blocks who could hide in blobs of ink."
+    },
+    {
+      "timestamp": "11:13",
+      "startSec": 673,
+      "text": "And it was only later that the  team started to think about the   design of the Inkling characters,  and the punky urban aesthetic."
+    },
+    {
+      "timestamp": "11:21",
+      "startSec": 681,
+      "text": "But if there's bottom up,  there must also be top-down."
+    },
+    {
+      "timestamp": "11:26",
+      "startSec": 686,
+      "text": "And so, yeah, that's also a way  to make a game - to start with   the experience and then pick  game mechanics that will fit."
+    },
+    {
+      "timestamp": "11:33",
+      "startSec": 693,
+      "text": "It's an approach often - though  not always - taken by Hideo Kojima."
+    },
+    {
+      "timestamp": "11:38",
+      "startSec": 698,
+      "text": "For instance, the starting point  of Death Stranding was merely a   mental image- of a beach lined with dead whales."
+    },
+    {
+      "timestamp": "11:46",
+      "startSec": 706,
+      "text": "And also Norman Reedus is there. And he's naked. Look, who's to judge what  happens in this man's head. He's a genius!"
+    },
+    {
+      "timestamp": "11:53",
+      "startSec": 713,
+      "text": "But once Kojima has settled on the concept,  the characters, the music, and the vibe,   he can start to find game mechanics  that would make sense in this world."
+    },
+    {
+      "timestamp": "12:02",
+      "startSec": 722,
+      "text": "So that's our fourth and final category for coming  up with game ideas - to start with the experience."
+    },
+    {
+      "timestamp": "12:09",
+      "startSec": 729,
+      "text": "A excellent source of inspiration is the fantasy."
+    },
+    {
+      "timestamp": "12:12",
+      "startSec": 732,
+      "text": "What sort of role do you want the player  to inhabit? The game FTL, for instance,   was all about making the player feel like the  commander of a spaceship in a hostile galaxy."
+    },
+    {
+      "timestamp": "12:21",
+      "startSec": 741,
+      "text": "The game should capture the  thrill of exploring the universe,   and the panic of everything going wrong."
+    },
+    {
+      "timestamp": "12:26",
+      "startSec": 746,
+      "text": "\"All we cared about was making the  player feel like they were Captain   Picard yelling at engineers to get the  shields back online,\" says designer Jay Ma."
+    },
+    {
+      "timestamp": "12:34",
+      "startSec": 754,
+      "text": "The rest of the game flowed from there. Jonas's latest game - the smash hit  Thronefall - had a similar inception."
+    },
+    {
+      "timestamp": "12:40",
+      "startSec": 760,
+      "text": "JONAS: So we settled on a fantasy, which was   making a game about building  and defending a tiny kingdom."
+    },
+    {
+      "timestamp": "12:49",
+      "startSec": 769,
+      "text": "This power fantasy of being a ruler and building  your own little realm there, that works very well."
+    },
+    {
+      "timestamp": "12:55",
+      "startSec": 775,
+      "text": "MARK: You can also start with a theme -  the game Spiritfarer came from a desire to   talk about the grave subject matter of death  and dying, but in a cozy and wholesome way."
+    },
+    {
+      "timestamp": "13:06",
+      "startSec": 786,
+      "text": "Whereas Into the Breach was inspired by  superhero movies where the characters   cause untold destruction to the city  while fighting monsters and aliens."
+    },
+    {
+      "timestamp": "13:14",
+      "startSec": 794,
+      "text": "Could they make a game about collateral damage?"
+    },
+    {
+      "timestamp": "13:18",
+      "startSec": 798,
+      "text": "Or maybe you could begin with a highly  personal experience - like That Dragon,   Cancer, which is an autobiographical game about  a couple grappling with the death of their son."
+    },
+    {
+      "timestamp": "13:28",
+      "startSec": 808,
+      "text": "But note - a story isn't a game idea. In fact, neither is a single game mechanic."
+    },
+    {
+      "timestamp": "13:35",
+      "startSec": 815,
+      "text": "That's a fine starting point,   but you'll need to turn it into  something that can actually be played."
+    },
+    {
+      "timestamp": "13:40",
+      "startSec": 820,
+      "text": "Now there are a few ways to think about this,   but here's one commonly used  structure to get you started. Ask yourself..."
+    },
+    {
+      "timestamp": "13:48",
+      "startSec": 828,
+      "text": "in an individual level or scene, what is  the player's goal? What is the win state?"
+    },
+    {
+      "timestamp": "13:54",
+      "startSec": 834,
+      "text": "Then, what is pushing the player away from that  win state? What's getting in the way and stopping   them from succeeding? What is the obstacle?"
+    },
+    {
+      "timestamp": "14:02",
+      "startSec": 842,
+      "text": "What are those obstacles pushing the  player towards? What is the fail state?"
+    },
+    {
+      "timestamp": "14:06",
+      "startSec": 846,
+      "text": "And then - finally - what is the player doing   to overcome those obstacles and reach the  win state? What are the player's actions?"
+    },
+    {
+      "timestamp": "14:15",
+      "startSec": 855,
+      "text": "So if we consider, say, Crazy Taxi. The win state is to make a certain amount of money  by delivering passengers to their destination."
+    },
+    {
+      "timestamp": "14:22",
+      "startSec": 862,
+      "text": "The obstacle is a persistent ticking timer,   as well as other cars and scenery  that's getting in the way."
+    },
+    {
+      "timestamp": "14:28",
+      "startSec": 868,
+      "text": "The fail state is running out of  time before making that money. And so the actions are all about driving your taxi  - often in a fast, exciting, and reckless fashion."
+    },
+    {
+      "timestamp": "14:38",
+      "startSec": 878,
+      "text": "Now that's a game idea we can work with. Okay, so those are some of the most popular  and successful ways to find game ideas."
+    },
+    {
+      "timestamp": "14:47",
+      "startSec": 887,
+      "text": "You can take an existing game and modify  it in some way to make it your own. You can work in an established genre, and  then bend the rules to make something fresh."
+    },
+    {
+      "timestamp": "14:56",
+      "startSec": 896,
+      "text": "You can find new gameplay mechanics and  then find an aesthetic that will match. Or you start with the player's experience,  and pick game mechanics to suit."
+    },
+    {
+      "timestamp": "15:05",
+      "startSec": 905,
+      "text": "But if you’re still feeling stuck, well, here are  10 rapid fire tips for coming up with game ideas."
+    },
+    {
+      "timestamp": "15:13",
+      "startSec": 913,
+      "text": "Tip number one is to break games  down into their smallest elements. Almost to the atomic level. Create a periodic table of game  mechanics and systems in your mind."
+    },
+    {
+      "timestamp": "15:22",
+      "startSec": 922,
+      "text": "This will make it easier to pick  and choose the ones you want,   and will help you mash up, change, and  remix these elements into new forms."
+    },
+    {
+      "timestamp": "15:30",
+      "startSec": 930,
+      "text": "Tip two is to really  interrogate the games you play. Implement a critic's mentality  and consider their pros and cons."
+    },
+    {
+      "timestamp": "15:38",
+      "startSec": 938,
+      "text": "Because those flaws may be  opportunities for new games. Tip three is to always challenge conventions."
+    },
+    {
+      "timestamp": "15:45",
+      "startSec": 945,
+      "text": "Take everything that is expected of a game or a   genre and ask what would happen  if you flipped it on its head."
+    },
+    {
+      "timestamp": "15:50",
+      "startSec": 950,
+      "text": "Designer Rob Daviau had the  realisation that every time you   played a board game you started afresh,  with no memory of the previous session."
+    },
+    {
+      "timestamp": "15:58",
+      "startSec": 958,
+      "text": "Like the visitors in Cluedo were stuck  in a violent time loop of endless murder. So what would happen if one game  actually did influence the next..."
+    },
+    {
+      "timestamp": "16:07",
+      "startSec": 967,
+      "text": "an idea which led to Risk Legacy, a  board game where you tear up cards   and permanently write on the board  to impact future play sessions."
+    },
+    {
+      "timestamp": "16:15",
+      "startSec": 975,
+      "text": "Tip four is to play everything! Don't  get stuck playing games in a single   genre or medium because game ideas can  come from the most unlikely places."
+    },
+    {
+      "timestamp": "16:24",
+      "startSec": 984,
+      "text": "If Toby Fox had only ever played JRPGs to  get ideas for Undertale, he would never   have made dodging enemy attacks into a madcap  bullet hell segment straight out of Touhou."
+    },
+    {
+      "timestamp": "16:35",
+      "startSec": 995,
+      "text": "Tip five is to impose a limitation  or restriction on yourself. Get away from that scary blank white page  and give yourself some boundaries to work in."
+    },
+    {
+      "timestamp": "16:44",
+      "startSec": 1004,
+      "text": "After making Sayonara Wild Hearts - a fast-paced,  rainbow-coloured music video of a game,   Simogo decided that the next game would be  slow, thoughtful, and, well, black and white."
+    },
+    {
+      "timestamp": "16:56",
+      "startSec": 1016,
+      "text": "Tip six is to enter game jams,  especially those with good themes. Like this one! Or this one!  Not that one! This one!"
+    },
+    {
+      "timestamp": "17:04",
+      "startSec": 1024,
+      "text": "These themes are both a limitation, and also  an interesting way to spark your imagination. So take the Ludum Dare 54 theme \"Limited Space\"."
+    },
+    {
+      "timestamp": "17:14",
+      "startSec": 1034,
+      "text": "Designer Tim Fitzrandolph asked himself  \"What's something that normally takes a   lot of space that would be interesting  or unique if you gave it less space?\"."
+    },
+    {
+      "timestamp": "17:23",
+      "startSec": 1043,
+      "text": "This inspired him to take a racing game and  squish it down into the claustrophobic lanes of   a multistory car park - and led to the  creation of Parking Garage Rally Circuit."
+    },
+    {
+      "timestamp": "17:34",
+      "startSec": 1054,
+      "text": "Tip seven is to open your editor  and start noodling around."
+    },
+    {
+      "timestamp": "17:38",
+      "startSec": 1058,
+      "text": "Some of the best game ideas come out  of the development process itself,   as I explored in this video about  The Games That Designed Themselves."
+    },
+    {
+      "timestamp": "17:47",
+      "startSec": 1067,
+      "text": "As an example, A Short Hike started with  Adam Robinson-Yu just making a cute and   cozy little scene in Unity - and he liked  it so much he expanded it into a full game."
+    },
+    {
+      "timestamp": "17:58",
+      "startSec": 1078,
+      "text": "Tip eight is to surround  yourself with music and art. A song may trigger neural pathways  in weird and wonderful ways."
+    },
+    {
+      "timestamp": "18:06",
+      "startSec": 1086,
+      "text": "Kyle Gabler was listening to the song  Tango Apasionado which gave him \"this   drizzly vision of a town at sunset where everyone  was leaving their houses, carrying out chairs,"
+    },
+    {
+      "timestamp": "18:16",
+      "startSec": 1096,
+      "text": "tables, and anything they could to build a  giant tower in the center of their city.\" An idea which eventually turned into World of Goo."
+    },
+    {
+      "timestamp": "18:24",
+      "startSec": 1104,
+      "text": "Tip nine is to do literally anything else."
+    },
+    {
+      "timestamp": "18:27",
+      "startSec": 1107,
+      "text": "Sitting down with a pad of paper titled \"game  ideas\", or getting everyone together with a   whiteboard for a brainstorming session  is actually terrible for idea generation."
+    },
+    {
+      "timestamp": "18:37",
+      "startSec": 1117,
+      "text": "The science says you're much more  likely to have good ideas in the shower,   when your mind is left to wander, and  make interesting new neural connections."
+    },
+    {
+      "timestamp": "18:45",
+      "startSec": 1125,
+      "text": "So don't force it - just live your life. And tip ten is to keep your idea small."
+    },
+    {
+      "timestamp": "18:53",
+      "startSec": 1133,
+      "text": "It might be tempting to try and  plan out the entire game on paper,   but that's usually a waste of time."
+    },
+    {
+      "timestamp": "18:58",
+      "startSec": 1138,
+      "text": "Think of a game idea as a seed  - something that you will grow   and cultivate throughout the  entire development process."
+    },
+    {
+      "timestamp": "19:05",
+      "startSec": 1145,
+      "text": "And besides, there's no point spending a tonne of   time on this idea when you might  not even make the game at all. And that's because we need to ask..."
+    },
+    {
+      "timestamp": "19:13",
+      "startSec": 1153,
+      "text": "Is this idea actually any good? Okay, so you have an idea for a game. In fact, you hopefully have many ideas for games!"
+    },
+    {
+      "timestamp": "19:22",
+      "startSec": 1162,
+      "text": "But before you jump in and make one  of them your next multi-year project,   you should probably figure out  if this idea is worth pursuing."
+    },
+    {
+      "timestamp": "19:30",
+      "startSec": 1170,
+      "text": "I mean, you don't want to just make  the first idea you think of, right? JONAS: For Will You Snail, I had  one idea and I just made the game."
+    },
+    {
+      "timestamp": "19:39",
+      "startSec": 1179,
+      "text": "And that was, I think a stupid thing to do. And it was like playing Russian roulette, you  know, it's like, it can turn out okay, but you   don't really know because you haven't really  spent the time on properly testing the idea."
+    },
+    {
+      "timestamp": "19:50",
+      "startSec": 1190,
+      "text": "MARK: So instead, we need to  ask ourselves a few questions. Starting with... Can you make it? And I mean you, specifically."
+    },
+    {
+      "timestamp": "19:59",
+      "startSec": 1199,
+      "text": "Every developer has different resources  - the main ones being time, staff,   budget, and expertise, or experience."
+    },
+    {
+      "timestamp": "20:07",
+      "startSec": 1207,
+      "text": "So the idea must be viable  with your unique set-up. This can be hard to predict when you're a new  developer but Jonas does have some advice on this."
+    },
+    {
+      "timestamp": "20:17",
+      "startSec": 1217,
+      "text": "JONAS: If you can make the gameplay  prototype in one or two days,   then you can make the game in one or two years. Sort of rough rule of thumb."
+    },
+    {
+      "timestamp": "20:25",
+      "startSec": 1225,
+      "text": "If the gameplay prototype alone  takes you two weeks to make,   then it's going to be a very long  project to actually finish the game."
+    },
+    {
+      "timestamp": "20:32",
+      "startSec": 1232,
+      "text": "MARK: You can also find ways to  reduce the scope of a game idea. Firewatch was initially going to feature  other characters, like hikers on the trail."
+    },
+    {
+      "timestamp": "20:41",
+      "startSec": 1241,
+      "text": "But modelling, texturing, and animating 3D  characters was beyond the scope of a tiny indie   team like Campo Santo, and so the story was pushed  to happen exclusively over the walkie-talkie."
+    },
+    {
+      "timestamp": "20:52",
+      "startSec": 1252,
+      "text": "But beyond that, you should ask if you're  personally passionate about this idea. You'll have to work on this idea for many  months or years so you better love it!"
+    },
+    {
+      "timestamp": "21:03",
+      "startSec": 1263,
+      "text": "The next question is... will this game stand out? Because, look - this game idea will lead to a game  that will launch into an ocean of other games."
+    },
+    {
+      "timestamp": "21:12",
+      "startSec": 1272,
+      "text": "Now if you just want to make a game for fun,  then you don't really have to worry about this."
+    },
+    {
+      "timestamp": "21:16",
+      "startSec": 1276,
+      "text": "But if you have any intention  of making money from this thing,   you should ask yourself if it has any  chance of standing out from the crowd."
+    },
+    {
+      "timestamp": "21:24",
+      "startSec": 1284,
+      "text": "One way to think about this is to  ask... does your game idea have a hook? What's a hook?"
+    },
+    {
+      "timestamp": "21:30",
+      "startSec": 1290,
+      "text": "Well, Ryan Clark - the Crypt of the NecroDancer  guy - defines a hook as \"some interesting bit of   information about the game that compels  people to try it, or to discuss it\"."
+    },
+    {
+      "timestamp": "21:40",
+      "startSec": 1300,
+      "text": "And he gives the example of  Darkest Dungeon, which is a   game about managing the psychological  wellbeing of a dungeon crawling party."
+    },
+    {
+      "timestamp": "21:47",
+      "startSec": 1307,
+      "text": "That single sentence makes the  game sound interesting and unique. To help with this, you can try to imagine..."
+    },
+    {
+      "timestamp": "21:54",
+      "startSec": 1314,
+      "text": "if a website covered your game with a  news article, what would the headline be? \"Darkest Dungeon is a new dungeon crawler\"."
+    },
+    {
+      "timestamp": "22:02",
+      "startSec": 1322,
+      "text": "That's not going to get clicks. \"Darkest Dungeon is a dungeon  crawler inspired by Lovecraft\". Booooring."
+    },
+    {
+      "timestamp": "22:09",
+      "startSec": 1329,
+      "text": "\"Darkest Dungeon is a Lovecraftian dungeon crawler  about the psychological toll of adventuring\". Woah, tell me more!"
+    },
+    {
+      "timestamp": "22:17",
+      "startSec": 1337,
+      "text": "If you can't write a catchy headline for your  game idea, it probably doesn't have a hook. But don't get too hung up on hooks."
+    },
+    {
+      "timestamp": "22:26",
+      "startSec": 1346,
+      "text": "For one thing, while it's great to focus  on finding something fresh and innovative,   there is such a thing as being too innovative."
+    },
+    {
+      "timestamp": "22:35",
+      "startSec": 1355,
+      "text": "Chris Zukowski from How to Market  a Game dot com says \"You can’t go   overboard and wow them with a hook  that is so out there, so original,   so revolutionary that potential buyers  have no idea what your game even is."
+    },
+    {
+      "timestamp": "22:47",
+      "startSec": 1367,
+      "text": "If it sounds too risky to  them, they are going to pause,   say “looks cool but I don’t  trust it.” Then move on.\""
+    },
+    {
+      "timestamp": "22:54",
+      "startSec": 1374,
+      "text": "As way of example, check out the game  Arco - a Mesoamerican fantasy RPG with   bullet-hell...ish real-time turn-based combat."
+    },
+    {
+      "timestamp": "23:06",
+      "startSec": 1386,
+      "text": "Uh... did you get all that? Sadly, the game flopped and developer  Franek says \"Make New Stuff is fun advice   until you have to sell your game without  a target audience and you got rent to pay."
+    },
+    {
+      "timestamp": "23:19",
+      "startSec": 1399,
+      "text": "We made something new. Our game has been well rated by  critics and players but it sold badly."
+    },
+    {
+      "timestamp": "23:24",
+      "startSec": 1404,
+      "text": "We'd get more sales copying an  already well established genre.\" Oof. That's why Chris Z recommends  you also think about an anchor."
+    },
+    {
+      "timestamp": "23:33",
+      "startSec": 1413,
+      "text": "If a hook is something new and different,   an anchor is the factor that makes  your game feel familiar or safe."
+    },
+    {
+      "timestamp": "23:40",
+      "startSec": 1420,
+      "text": "That could be a well-known brand or a streamer's  recommendation - but in our case, it's a familiar   set of mechanics that help potential players  understand how your game will even be played."
+    },
+    {
+      "timestamp": "23:51",
+      "startSec": 1431,
+      "text": "I like the formula proposed by  Zachary Richman - a designer   who has won the GMTK Game Jam more than  once, thanks to his smart game concepts."
+    },
+    {
+      "timestamp": "23:59",
+      "startSec": 1439,
+      "text": "He suggests making a game that is  simple, with something unexpected. A tower defence game... where you  can be hurt by your own bullets."
+    },
+    {
+      "timestamp": "24:07",
+      "startSec": 1447,
+      "text": "He says simple gets people in the  door, unexpected gets them hooked. But also... there are simply other ways  to make people want to play your game."
+    },
+    {
+      "timestamp": "24:16",
+      "startSec": 1456,
+      "text": "And there are tonnes of highly successful games   that can't be boiled down to a  single catchy elevator pitch."
+    },
+    {
+      "timestamp": "24:22",
+      "startSec": 1462,
+      "text": "So this is why Jonas prefers to focus less  on hooks, and more on what he calls \"appeal\"."
+    },
+    {
+      "timestamp": "24:29",
+      "startSec": 1469,
+      "text": "JONAS: So appeal is everything that draws  you into the game before you play the game."
+    },
+    {
+      "timestamp": "24:34",
+      "startSec": 1474,
+      "text": "So it's like the attraction force that  you feel when you see a screenshot,   when you see a short clip, when  you read the short description."
+    },
+    {
+      "timestamp": "24:42",
+      "startSec": 1482,
+      "text": "And all of the qualities from that that draw you  into the game is what I would define as appeal. And I think there are different kinds of appeal."
+    },
+    {
+      "timestamp": "24:49",
+      "startSec": 1489,
+      "text": "There’s, for example, fantasy appeal. Fantasy appeal makes you go “I want to be this”."
+    },
+    {
+      "timestamp": "24:56",
+      "startSec": 1496,
+      "text": "Whereas exploration appeal makes you go “I want to explore this”. Whereas toy appeal makes you go “I want to touch this, I want to interact with this”."
+    },
+    {
+      "timestamp": "25:04",
+      "startSec": 1504,
+      "text": "And you can see that different games  have different appeal strategies. MARK: So, what other kinds  of appeal can you think of?"
+    },
+    {
+      "timestamp": "25:12",
+      "startSec": 1512,
+      "text": "Perhaps... challenge appeal? Comedic  appeal? Or how about nostalgic appeal?"
+    },
+    {
+      "timestamp": "25:18",
+      "startSec": 1518,
+      "text": "To help answer this, this question of does  your game have appeal, ask yourself... how would you market it?"
+    },
+    {
+      "timestamp": "25:25",
+      "startSec": 1525,
+      "text": "I know, I know - you haven't even  written a single line of code and   I want you to think about the Steam store page. But that's not actually as dumb as it sounds."
+    },
+    {
+      "timestamp": "25:33",
+      "startSec": 1533,
+      "text": "For instance, here's Lucas  Pope, talking about game ideas."
+    },
+    {
+      "timestamp": "25:37",
+      "startSec": 1537,
+      "text": "LUCAS: So, something like Papers, Please  or even Obra Dinn, when I'm even thinking   about the idea, I'm thinking, how  could I express this in a trailer?"
+    },
+    {
+      "timestamp": "25:45",
+      "startSec": 1545,
+      "text": "If it can't be expressed in a, if I can't  imagine right now a cool trailer for this,   then it's probably not worth pursuing."
+    },
+    {
+      "timestamp": "25:49",
+      "startSec": 1549,
+      "text": "MARK: Thinking about the trailer  forces you to ask... can I show the   world what makes this game idea  interesting and worth playing?"
+    },
+    {
+      "timestamp": "25:57",
+      "startSec": 1557,
+      "text": "And Tom Francis, who just  launched Tactical Breach Wizards,   says \"when you start a project you don't  necessarily spend a lot of time thinking"
+    },
+    {
+      "timestamp": "26:04",
+      "startSec": 1564,
+      "text": "about the steam store assets you're going  to end up with, and maybe you should\", arguing that trying to figure out the game's name  and Steam capsule art is a great way of figuring"
+    },
+    {
+      "timestamp": "26:13",
+      "startSec": 1573,
+      "text": "out if this game idea has a marketable proposition  before you start spending resources on it. And then the final question to answer is..."
+    },
+    {
+      "timestamp": "26:22",
+      "startSec": 1582,
+      "text": "is the game idea actually fun? Because the truth is... our brains are terrible video game simulators."
+    },
+    {
+      "timestamp": "26:30",
+      "startSec": 1590,
+      "text": "Almost every idea seems fun in our heads."
+    },
+    {
+      "timestamp": "26:33",
+      "startSec": 1593,
+      "text": "But once we actually make it we'll realise  that it's boring, that it's too complicated,   and that it has disastrous  unforeseen design problems."
+    },
+    {
+      "timestamp": "26:42",
+      "startSec": 1602,
+      "text": "So the only way to know for sure... is to build a prototype. So click here to watch a  video all about prototyping."
+    }
+  ]
+}

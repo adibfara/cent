@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  --bg-canvas: #f6f4ef;
+  --bg-surface: #ffffff;
+  --bg-elevated: #fcfbf8;
+  --bg-subtle: #ebe7de;
+  --border-subtle: #e0dad0;
+  --border-strong: #c8bfb0;
+
+  --ink-primary: #191c20;
+  --ink-secondary: #4a515a;
+  --ink-muted: #707782;
+
+  --accent-primary: #1b5e55;
+  --accent-primary-hover: #144942;
+  --accent-primary-ink: #ffffff;
+  --accent-soft: #e3f0ed;
+  --accent-warm: #c45d2c;
+  --accent-warm-soft: #faeae2;
+
+  /* Speech Tab (Layer 1 live sight-reading) */
+  --st-stress-bg: #fae8dc;
+  --st-stress-ink: #9c3d13;
+  --st-weak-opacity: 0.56;
+  --st-cue-ink: #1b5e55;
+  --st-contour-ink: #6a4c93;
+
+  /* Ratings */
+  --rate-clean: #1f7a4d;
+  --rate-clean-soft: #e4f4eb;
+  --rate-shaky: #b4690e;
+  --rate-shaky-soft: #fdf2dc;
+  --rate-slipped: #b93838;
+  --rate-slipped-soft: #fce8e8;
+
+  /* Heatmaps */
+  --heat-empty: #e8e3d9;
+  --heat-floor: #9fd3c7;
+  --heat-target: #1b5e55;
+  --heat-freeze: #5b8fd9;
+
+  --shadow-sm: 0 1px 2px rgba(25, 28, 32, 0.06);
+  --shadow-md: 0 6px 20px rgba(25, 28, 32, 0.08);
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #111418;
+  --bg-surface: #191e24;
+  --bg-elevated: #212730;
+  --bg-subtle: #272e38;
+  --border-subtle: #2e3642;
+  --border-strong: #414c5c;
+
+  --ink-primary: #f1efea;
+  --ink-secondary: #c1c7d0;
+  --ink-muted: #8b94a3;
+
+  --accent-primary: #47b8a4;
+  --accent-primary-hover: #5ac8b5;
+  --accent-primary-ink: #0c1715;
+  --accent-soft: rgba(71, 184, 164, 0.16);
+  --accent-warm: #e89a56;
+  --accent-warm-soft: rgba(232, 154, 86, 0.16);
+
+  /* Speech Tab (Layer 1 live sight-reading) */
+  --st-stress-bg: rgba(232, 154, 86, 0.2);
+  --st-stress-ink: #f6b67d;
+  --st-weak-opacity: 0.5;
+  --st-cue-ink: #63d1bd;
+  --st-contour-ink: #b99ef0;
+
+  /* Ratings */
+  --rate-clean: #45c486;
+  --rate-clean-soft: rgba(69, 196, 134, 0.16);
+  --rate-shaky: #f0b354;
+  --rate-shaky-soft: rgba(240, 179, 84, 0.16);
+  --rate-slipped: #f06e6e;
+  --rate-slipped-soft: rgba(240, 110, 110, 0.16);
+
+  /* Heatmaps */
+  --heat-empty: #242b35;
+  --heat-floor: #2d6f64;
+  --heat-target: #47b8a4;
+  --heat-freeze: #689ef0;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 10px 26px rgba(0, 0, 0, 0.35);
+}

@@ -1,0 +1,93 @@
+import type { FeatureTag, PracticeMode } from './taxonomy';
+
+export type Rating = 'clean' | 'shaky' | 'slipped';
+
+export type ClipSource = 'transcript' | 'custom';
+
+export type FeatureMatches = Partial<Record<FeatureTag, string[]>>;
+
+export interface SrsHistoryEntry {
+  at: number;
+  rating: Rating;
+}
+
+export interface SrsState {
+  interval: number; // days
+  ease: number;
+  repetitions: number;
+  dueAt: number; // epoch ms
+  history: SrsHistoryEntry[];
+}
+
+export interface VideoClip {
+  id: string;
+  source: ClipSource;
+  videoUrl: string;
+  videoId?: string;
+  startSec: number;
+  endSec: number;
+  speaker?: string;
+  chapter?: string;
+  transcript?: string;
+  primaryFeat: FeatureTag;
+  secondaryFeats?: FeatureTag[];
+  matches?: FeatureMatches;
+  listenFor?: string;
+  triggerWords?: string[];
+  hidden?: boolean;
+  srs: SrsState;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ClipSrsRecord {
+  clipId: string;
+  srs: SrsState;
+  updatedAt: number;
+}
+
+export interface HiddenClipRecord {
+  clipId: string;
+  hiddenAt: number;
+}
+
+export interface ClipTextOverrideRecord {
+  clipId: string;
+  transcript: string;
+  updatedAt: number;
+}
+
+export type SlipStatus = 'queued' | 'mastered';
+
+export interface LoggedSlip {
+  id: string;
+  wordOrPhrase: string;
+  contextNote?: string;
+  features: FeatureTag[];
+  createdAt: number;
+  status: SlipStatus;
+}
+
+export interface AudioRecording {
+  id: string;
+  promptText?: string;
+  sessionNumber?: number;
+  features: FeatureTag[];
+  triggers?: string[];
+  usedTriggers?: string[];
+  durationSec: number;
+  mimeType: string;
+  blob: Blob;
+  createdAt: number;
+  auditedAt?: number;
+  auditRatings?: Partial<Record<FeatureTag, Rating>>;
+}
+
+export interface RatingEvent {
+  id?: number;
+  clipId?: string;
+  feature: FeatureTag;
+  mode: PracticeMode;
+  rating: Rating;
+  createdAt: number;
+}

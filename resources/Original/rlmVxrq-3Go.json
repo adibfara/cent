@@ -1,0 +1,579 @@
+{
+  "videoId": "rlmVxrq-3Go",
+  "youtubeUrl": "https://www.youtube.com/watch?v=rlmVxrq-3Go",
+  "name": "Mark",
+  "chapters": [
+    {
+      "title": "Chapter 1: Introduction to flow",
+      "timestamp": "0:00",
+      "startSec": 0
+    },
+    {
+      "title": "Chapter 2: Chaining moves",
+      "timestamp": "1:03",
+      "startSec": 63
+    },
+    {
+      "title": "Chapter 3: Environmental interaction",
+      "timestamp": "1:51",
+      "startSec": 111
+    },
+    {
+      "title": "Chapter 4: Timing and rhythm",
+      "timestamp": "2:36",
+      "startSec": 156
+    },
+    {
+      "title": "Chapter 5: Momentum mechanics",
+      "timestamp": "3:04",
+      "startSec": 184
+    },
+    {
+      "title": "Chapter 6: Trajectory management",
+      "timestamp": "4:25",
+      "startSec": 265
+    },
+    {
+      "title": "Chapter 7: Physics-based movement",
+      "timestamp": "5:23",
+      "startSec": 323
+    },
+    {
+      "title": "Chapter 8: Movement design elements",
+      "timestamp": "5:55",
+      "startSec": 355
+    },
+    {
+      "title": "Chapter 9: Why movement feels good",
+      "timestamp": "6:42",
+      "startSec": 402
+    },
+    {
+      "title": "Chapter 10: Conclusion and recommendation",
+      "timestamp": "12:08",
+      "startSec": 728
+    }
+  ],
+  "transcription": [
+    {
+      "timestamp": "0:00",
+      "startSec": 0,
+      "text": "I love games that let you move with speed, fluidity, and finesse."
+    },
+    {
+      "timestamp": "0:05",
+      "startSec": 5,
+      "text": "I'm talking about games with perfect parkour, comic book web-swinging, awesome skateboarding, super sonic speeds, and ninja-like wall-running."
+    },
+    {
+      "timestamp": "0:15",
+      "startSec": 15,
+      "text": "The problem is: there's no one-size-fits-all answer for how to make such a movement system."
+    },
+    {
+      "timestamp": "0:22",
+      "startSec": 22,
+      "text": "What makes Rocket League great is completely different to Sunset Overdrive, which is different still to Titanfall 2."
+    },
+    {
+      "timestamp": "0:28",
+      "startSec": 28,
+      "text": "Sure, we can get point to obvious stuff like responsive controls, visual effects, and cool animations. But perhaps we can go further."
+    },
+    {
+      "timestamp": "0:37",
+      "startSec": 37,
+      "text": "What we can do is look at the very different ways that movement works in a bunch of brilliant games, and then see if there's anything these varying approaches all have in common, and help answer the question of how to make movement fun."
+    },
+    {
+      "timestamp": "0:50",
+      "startSec": 50,
+      "text": "So, Hi. I'm Mark Brown, and this is Game Maker's Toolkit."
+    },
+    {
+      "timestamp": "0:58",
+      "startSec": 58,
+      "text": "Okay, let's start with Super Mario Odyssey."
+    },
+    {
+      "timestamp": "1:03",
+      "startSec": 63,
+      "text": "This game is all about giving the player a bunch of different moves - that all allow for slightly different actions."
+    },
+    {
+      "timestamp": "1:09",
+      "startSec": 69,
+      "text": "You've got tall jumps and long jumps and fast jumps and last-minute-save jumps. It's about knowing which move to use, and when."
+    },
+    {
+      "timestamp": "1:17",
+      "startSec": 77,
+      "text": "But what's even better is that these moves can be chained together to eke out further advantages."
+    },
+    {
+      "timestamp": "1:24",
+      "startSec": 84,
+      "text": "Mario's jump, dive, and hat throw can be carefully chained together to bound between rooftops in New Donk City."
+    },
+    {
+      "timestamp": "1:31",
+      "startSec": 91,
+      "text": "We see similar stuff in other 3D platformers like Sackboy: A Big Adventure and A Hat in Time."
+    },
+    {
+      "timestamp": "1:38",
+      "startSec": 98,
+      "text": "But also the Tony Hawk's series, which is laser focused on combining moves."
+    },
+    {
+      "timestamp": "1:42",
+      "startSec": 102,
+      "text": "There are two actions - the revert and the manual - which are specifically designed to keep your combo going between the skatepark pieces."
+    },
+    {
+      "timestamp": "1:51",
+      "startSec": 111,
+      "text": "Next up is Insomniac's open-world zombie blaster Sunset Overdrive."
+    },
+    {
+      "timestamp": "1:55",
+      "startSec": 115,
+      "text": "Now here, the main character doesn't have a particularly involved moveset: just a basic run, jump, and roll."
+    },
+    {
+      "timestamp": "2:03",
+      "startSec": 123,
+      "text": "But that's because this game is all about using things in the environment: running on walls, bouncing on awnings, grinding on rails, and swinging on poles."
+    },
+    {
+      "timestamp": "2:12",
+      "startSec": 132,
+      "text": "Clever use of the environment will put you at a huge advantage over the enemies."
+    },
+    {
+      "timestamp": "2:17",
+      "startSec": 137,
+      "text": "Other games that put the focus on environmental interaction include sci-fi ninja sim Ghostrunner, and the best bits of the Ori games as you bash to propel yourself off enemies and projectiles."
+    },
+    {
+      "timestamp": "2:29",
+      "startSec": 149,
+      "text": "Next, let's look quickly at The Pathless. And this one is all about timing."
+    },
+    {
+      "timestamp": "2:36",
+      "startSec": 156,
+      "text": "In this game you can temporarily boost your speed by shooting arrows at floating targets in the world."
+    },
+    {
+      "timestamp": "2:41",
+      "startSec": 161,
+      "text": "You have to charge the shot and release when the meter fills up completely - giving the game a sort of rhythmic action as you try to efficiently time the release of every shot."
+    },
+    {
+      "timestamp": "2:50",
+      "startSec": 170,
+      "text": "And that's not to mention that if you release when the meter is only halfway full, you get a much bigger burst of speed."
+    },
+    {
+      "timestamp": "2:57",
+      "startSec": 177,
+      "text": "But, if you screw up the timing, the shot will miss and you get nothing. Moving on to Titanfall 2."
+    },
+    {
+      "timestamp": "3:04",
+      "startSec": 184,
+      "text": "And this game is all about momentum: building it, and keeping it. The pilot can run at a max speed of only 22 kilometres per hour."
+    },
+    {
+      "timestamp": "3:13",
+      "startSec": 193,
+      "text": "However, your speed can be temporarily boosted by things like wall-running, leaping away from walls, and sliding along the ground."
+    },
+    {
+      "timestamp": "3:21",
+      "startSec": 201,
+      "text": "So to be truly fast, you've got to try and keep that momentum up, by endlessly chaining together those moves. But that's not all."
+    },
+    {
+      "timestamp": "3:28",
+      "startSec": 208,
+      "text": "When we go into multiplayer, we can get things like the grapple which hooks onto a wall and then retracts - like Link's hookshot on fast forward."
+    },
+    {
+      "timestamp": "3:36",
+      "startSec": 216,
+      "text": "Combine that with a jump and you can slingshot your way across the map at super speed. And we're still not done."
+    },
+    {
+      "timestamp": "3:42",
+      "startSec": 222,
+      "text": "Because when you come to land you can do a slide-hop (which is where you hit crouch, then jump) to maintain that momentum."
+    },
+    {
+      "timestamp": "3:49",
+      "startSec": 229,
+      "text": "The very best Titanfall 2 players - i.e. not me - are the ones who are always thinking about ways to keep the momentum they've built up."
+    },
+    {
+      "timestamp": "3:58",
+      "startSec": 238,
+      "text": "We see similar stuff in older shooters like Quake and Counter-Strike, where bunnyhopping to build momentum was a physics-busting emergent strategy not intended by the developers."
+    },
+    {
+      "timestamp": "4:08",
+      "startSec": 248,
+      "text": "The parkour gem Mirror's Edge will force you to maintain momentum if you want to nail its time trials. Crumble is all about getting faster and faster, the more you move."
+    },
+    {
+      "timestamp": "4:18",
+      "startSec": 258,
+      "text": "And in the platformer N++, you need to build momentum in order to make the biggest jumps."
+    },
+    {
+      "timestamp": "4:25",
+      "startSec": 265,
+      "text": "Next up is Cyberhook - a first-person speedrunner about grappling onto blocks and launching yourself towards the goal."
+    },
+    {
+      "timestamp": "4:32",
+      "startSec": 272,
+      "text": "And so this one, I think, is about understanding trajectories. Bear with me for a second."
+    },
+    {
+      "timestamp": "4:38",
+      "startSec": 278,
+      "text": "A trajectory is a path an object will follow, when moving under the influence of a physical force."
+    },
+    {
+      "timestamp": "4:43",
+      "startSec": 283,
+      "text": "And we subconsciously consider this when playing any platformer, because the arc of every jump is determined by gravity."
+    },
+    {
+      "timestamp": "4:51",
+      "startSec": 291,
+      "text": "But in games with grappling hooks - like A Story About My Uncle and Bionic Commando - the swing's arc is determined by both gravity and the taut pull of the rope."
+    },
+    {
+      "timestamp": "5:01",
+      "startSec": 301,
+      "text": "And so to get the most out of the mechanic we have to mentally map out the precise arc of the swing - and know the best time to latch on and let go."
+    },
+    {
+      "timestamp": "5:09",
+      "startSec": 309,
+      "text": "We also see this in games with gliding mechanics, it's all about the shapes the character will make when moving, and understanding how to use that to your advantage."
+    },
+    {
+      "timestamp": "5:19",
+      "startSec": 319,
+      "text": "And finally, I want to touch on Rocket League."
+    },
+    {
+      "timestamp": "5:23",
+      "startSec": 323,
+      "text": "This game is kind of unique because the character - in this case, a car - is basically a physics object, and you just apply forces in different directions."
+    },
+    {
+      "timestamp": "5:32",
+      "startSec": 332,
+      "text": "This allows you to move the car about in pretty much whatever way you desire: leading to masterful players discovering absurd tricks like making a car fly across the pitch, or doing bonkers bicycle kicks."
+    },
+    {
+      "timestamp": "5:44",
+      "startSec": 344,
+      "text": "Trust me, this one is way over my head - but I thought it was still worth mentioning. So, here, I've identified six different elements that great games use to make movement more fun."
+    },
+    {
+      "timestamp": "5:55",
+      "startSec": 355,
+      "text": "Those are chaining moves, using the environment, nailing timing windows, building momentum, understanding trajectories, and playing with physics."
+    },
+    {
+      "timestamp": "6:05",
+      "startSec": 365,
+      "text": "Now that's not an exhaustive list - and it's also important to note that many games mix and match these different elements."
+    },
+    {
+      "timestamp": "6:12",
+      "startSec": 372,
+      "text": "In Just Cause 3, for example, you need to hook shot onto the environment, which builds momentum as the rope retracts."
+    },
+    {
+      "timestamp": "6:19",
+      "startSec": 379,
+      "text": "You can then chain into your parachute and then chain into your wingsuit."
+    },
+    {
+      "timestamp": "6:22",
+      "startSec": 382,
+      "text": "At which point you're carefully considering the weirdo trajectory of this thing as you dive away from enemy attacks."
+    },
+    {
+      "timestamp": "6:29",
+      "startSec": 389,
+      "text": "So this gives us a sort of table of elements when it comes to movement. The building blocks that are used and combined to make interesting interactions."
+    },
+    {
+      "timestamp": "6:37",
+      "startSec": 397,
+      "text": "These are the things that make movement fun. But… why?"
+    },
+    {
+      "timestamp": "6:42",
+      "startSec": 402,
+      "text": "Is there anything these different approaches to movement have in common, to help explain their appeal?"
+    },
+    {
+      "timestamp": "6:48",
+      "startSec": 408,
+      "text": "First, all of these approaches allow for a real freedom of movement."
+    },
+    {
+      "timestamp": "6:53",
+      "startSec": 413,
+      "text": "They're about giving you options for how to get around the world: you could take a very slow and meandering trip up a staircase, or you could run up the wall, turn around, spring off the wall, and tuck your feet up over the handrail."
+    },
+    {
+      "timestamp": "7:06",
+      "startSec": 426,
+      "text": "This effectively turns the entire game space into a traversal playground."
+    },
+    {
+      "timestamp": "7:11",
+      "startSec": 431,
+      "text": "Walls and big gaps are no longer barriers to impede progress: they are challenges to overcome."
+    },
+    {
+      "timestamp": "7:17",
+      "startSec": 437,
+      "text": "And where many games are practically glued to the ground, these advanced movement mechanics add verticality to the world."
+    },
+    {
+      "timestamp": "7:24",
+      "startSec": 444,
+      "text": "Second, these movement mechanics typically allow for very analogue inputs. Which... let me explain what I mean."
+    },
+    {
+      "timestamp": "7:31",
+      "startSec": 451,
+      "text": "When using the hookshot in Zelda, you must aim it a suitable point, and then it locks Link into an unstoppable animation until he reaches his destination."
+    },
+    {
+      "timestamp": "7:39",
+      "startSec": 459,
+      "text": "It follows a single, predetermined path. In Titanfall 2, however, the grapple works in a very different way."
+    },
+    {
+      "timestamp": "7:47",
+      "startSec": 467,
+      "text": "You can latch onto any point in the world, you can move while it retracts in order to change its trajectory, you can boost the speed with a jump, and you can cancel the grapple at any point."
+    },
+    {
+      "timestamp": "7:57",
+      "startSec": 477,
+      "text": "There is an almost infinite number of paths it can follow - entirely based on your control and desire."
+    },
+    {
+      "timestamp": "8:03",
+      "startSec": 483,
+      "text": "And we see this in other mechanics too: like generous mid-air movement in Mario, being able to bash in literally any direction in Ori, and the absurdly granular input you have in physics-based movement systems like Rocket League."
+    },
+    {
+      "timestamp": "8:16",
+      "startSec": 496,
+      "text": "These either give you perfect fine-grain control of the character, or at least the ability to influence a trajectory."
+    },
+    {
+      "timestamp": "8:23",
+      "startSec": 503,
+      "text": "Third… when done well, these mechanics allow you to move with flow, which is when you fluidly move through a level without stopping or slowing down too much."
+    },
+    {
+      "timestamp": "8:34",
+      "startSec": 514,
+      "text": "So perhaps that's chaining together moves across an entire level, or keeping your momentum with careful navigation of the space."
+    },
+    {
+      "timestamp": "8:42",
+      "startSec": 522,
+      "text": "This can be particularly fun in games with environmental interactions as you bounce from one object to another - but that's as much to do with the level design as it is the basic movement mechanics."
+    },
+    {
+      "timestamp": "8:53",
+      "startSec": 533,
+      "text": "Fourth - and perhaps most importantly - these advanced movement mechanics are a test of skill."
+    },
+    {
+      "timestamp": "9:00",
+      "startSec": 540,
+      "text": "When chaining moves, you need to know how and when to link these actions together - and probably in mid-air or when moving at speed."
+    },
+    {
+      "timestamp": "9:08",
+      "startSec": 548,
+      "text": "When it comes to using the environment, there's a certain level of precision needed to guide your character onto a rail or bounce pad."
+    },
+    {
+      "timestamp": "9:15",
+      "startSec": 555,
+      "text": "And timing, naturally, tests your timing. Momentum has a built-in skill check: the faster you move, the harder the game is to control."
+    },
+    {
+      "timestamp": "9:24",
+      "startSec": 564,
+      "text": "Trajectories can be particularly hard to understand until you internalise their unique arcs. And physics-based characters are naturally challenging to navigate."
+    },
+    {
+      "timestamp": "9:33",
+      "startSec": 573,
+      "text": "And so while these advanced moves offer huge advantages over the more basic running and jumping - such as making you move faster, take shortcuts, or get the drop on enemies"
+    },
+    {
+      "timestamp": "9:41",
+      "startSec": 581,
+      "text": "in combat - they come with a huge skill barrier, and until you can surpass it, you’re gonna spend a lot of time scraping your face against the tarmac."
+    },
+    {
+      "timestamp": "9:50",
+      "startSec": 590,
+      "text": "But, that leads to the fifth and final similarity."
+    },
+    {
+      "timestamp": "9:54",
+      "startSec": 594,
+      "text": "Which is when you do have that skill, all of these movement mechanics are intrinsically satisfying to use."
+    },
+    {
+      "timestamp": "10:01",
+      "startSec": 601,
+      "text": "When chaining moves you're performing tiny, quick-fire piano melodies on the controller which just feels amazing on the fingers."
+    },
+    {
+      "timestamp": "10:08",
+      "startSec": 608,
+      "text": "When you're exploiting the environment you're constantly making plans about your route forward."
+    },
+    {
+      "timestamp": "10:12",
+      "startSec": 612,
+      "text": "And hitting a button in a microscopic timing window and getting a big burst of feedback is always a hit."
+    },
+    {
+      "timestamp": "10:18",
+      "startSec": 618,
+      "text": "Building momentum lets you get almost uncontrollably fast, putting you in thrilling white-knuckle situations as you try not to slam into a wall."
+    },
+    {
+      "timestamp": "10:25",
+      "startSec": 625,
+      "text": "And expertly navigating a character while navigating gravity and other physics-based interactions just feels great."
+    },
+    {
+      "timestamp": "10:32",
+      "startSec": 632,
+      "text": "Skimming close to the ground with Just Cause's wingsuit is an unparalleled treat."
+    },
+    {
+      "timestamp": "10:36",
+      "startSec": 636,
+      "text": "It would be easy to say that movement in a game feels good because you're playing as a character with awesome abilities - but I think it's the player's physical performance"
+    },
+    {
+      "timestamp": "10:45",
+      "startSec": 645,
+      "text": "of these skills that feels satisfying - and not just the super heroic imagery on screen. Though, let me give a couple caveats."
+    },
+    {
+      "timestamp": "10:54",
+      "startSec": 654,
+      "text": "One is that games should look for precision - but not perfection. So it's good to have systems that subtly help the player out."
+    },
+    {
+      "timestamp": "11:01",
+      "startSec": 661,
+      "text": "I've talked before about coyote time - which is letting the player jump off a platform, even if they've already run off the edge."
+    },
+    {
+      "timestamp": "11:08",
+      "startSec": 668,
+      "text": "We can do something similar on the landing, by pushing the player to safety if they were just a few centimetres away from the ledge."
+    },
+    {
+      "timestamp": "11:14",
+      "startSec": 674,
+      "text": "You might also give the player moves to save themselves from a bad jump: like being able to right your board back in line with the ground in Tony Hawk's, or slow time and dash in Ghostrunner - which can be used to realign for a wall run."
+    },
+    {
+      "timestamp": "11:28",
+      "startSec": 688,
+      "text": "And in King of Cards, if you get hit in mid-air you'll get a free shoulder bash move which can be used for a last minute, frantic scramble to safety."
+    },
+    {
+      "timestamp": "11:37",
+      "startSec": 697,
+      "text": "And secondly, this brings us back to something I explored in a video late last year."
+    },
+    {
+      "timestamp": "11:42",
+      "startSec": 702,
+      "text": "The idea of whether the player should be given a power fantasy through slick animation and highly automated systems."
+    },
+    {
+      "timestamp": "11:48",
+      "startSec": 708,
+      "text": "Or have to earn the power fantasy through the application of hard-won skills. Ultimately we want something that can do both: easy to use, but hard to master."
+    },
+    {
+      "timestamp": "11:58",
+      "startSec": 718,
+      "text": "So please check out that video for more information - and ideas for how to make these movement systems more accessible to a wider audience."
+    },
+    {
+      "timestamp": "12:08",
+      "startSec": 728,
+      "text": "So how do we make interesting movement systems in games?"
+    },
+    {
+      "timestamp": "12:12",
+      "startSec": 732,
+      "text": "If you ask me, we're looking for mechanics that give players a real freedom of movement, through analogue inputs that let them fully control how their character moves."
+    },
+    {
+      "timestamp": "12:22",
+      "startSec": 742,
+      "text": "We want to test - or at least reward - the player's skill, and create movement that feels satisfying when you perform it well - whether that's through quickfire finger action on the controller, or stomach-clenching, near-miss thrill rides."
+    },
+    {
+      "timestamp": "12:35",
+      "startSec": 755,
+      "text": "I've established a number of elements that work towards these goals - from chaining together a big load of actions to toying with the trajectory of a wingsuit under gravity - but there are probably more to discover, and more I missed."
+    },
+    {
+      "timestamp": "12:49",
+      "startSec": 769,
+      "text": "So, in the comments below - what's your favourite movement system in a game? And - most crucially of all - why?"
+    },
+    {
+      "timestamp": "12:58",
+      "startSec": 778,
+      "text": "It's indie game recommendation time, and I've been having a lot of fun with Cyber Shadow - an NES throwback platformer that's inspired by games like Ninja Gaiden and Shatterhand."
+    },
+    {
+      "timestamp": "13:11",
+      "startSec": 791,
+      "text": "It's not quite as punishing as those old games but it will certainly give you a good challenge."
+    },
+    {
+      "timestamp": "13:16",
+      "startSec": 796,
+      "text": "If you're up for it you can expect great level design, a huge moveset, and stellar boss fights."
+    },
+    {
+      "timestamp": "13:22",
+      "startSec": 802,
+      "text": "Cyber Shadow is out now on all major platforms."
+    }
+  ]
+}

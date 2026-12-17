@@ -1,0 +1,1362 @@
+{
+  "schemaVersion": 1,
+  "videoId": "rlmVxrq-3Go",
+  "youtubeUrl": "https://www.youtube.com/watch?v=rlmVxrq-3Go",
+  "speaker": "Mark",
+  "chapters": [
+    {
+      "title": "Chapter 1: Introduction to flow",
+      "startSec": 0
+    },
+    {
+      "title": "Chapter 2: Chaining moves",
+      "startSec": 63
+    },
+    {
+      "title": "Chapter 3: Environmental interaction",
+      "startSec": 111
+    },
+    {
+      "title": "Chapter 4: Timing and rhythm",
+      "startSec": 156
+    },
+    {
+      "title": "Chapter 5: Momentum mechanics",
+      "startSec": 184
+    },
+    {
+      "title": "Chapter 6: Trajectory management",
+      "startSec": 265
+    },
+    {
+      "title": "Chapter 7: Physics-based movement",
+      "startSec": 323
+    },
+    {
+      "title": "Chapter 8: Movement design elements",
+      "startSec": 355
+    },
+    {
+      "title": "Chapter 9: Why movement feels good",
+      "startSec": 402
+    },
+    {
+      "title": "Chapter 10: Conclusion and recommendation",
+      "startSec": 728
+    }
+  ],
+  "clips": [
+    {
+      "id": "rlmVxrq-3Go_69_77",
+      "startSec": 69,
+      "endSec": 77,
+      "chapter": "Chapter 2: Chaining moves",
+      "text": "You've got tall jumps and long jumps and fast jumps and last-minute-save jumps. It's about knowing which move to use, and when.",
+      "primaryFeat": "clipping",
+      "matches": {
+        "glottal-t": [
+          "got",
+          "last-minute-save",
+          "about"
+        ],
+        "dark-l": [
+          "tall"
+        ],
+        "aspiration": [
+          "tall"
+        ],
+        "thought-cure": [
+          "tall"
+        ],
+        "clusters": [
+          "jumps",
+          "last-minute-save"
+        ],
+        "weak-forms": [
+          "and",
+          "to"
+        ],
+        "clipping": [
+          "fast",
+          "last-minute-save",
+          "about"
+        ],
+        "goose-front": [
+          "move",
+          "use"
+        ]
+      },
+      "triggerWords": [
+        "fast",
+        "last minute save",
+        "about"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_77_84",
+      "startSec": 77,
+      "endSec": 84,
+      "chapter": "Chapter 2: Chaining moves",
+      "text": "But what's even better is that these moves can be chained together to eke out further advantages.",
+      "primaryFeat": "glottal-t",
+      "matches": {
+        "weak-forms": [
+          "But",
+          "that",
+          "can"
+        ],
+        "glottal-t": [
+          "But",
+          "that",
+          "out"
+        ],
+        "linking-r": [
+          "better is",
+          "further advantages"
+        ],
+        "goose-front": [
+          "moves"
+        ],
+        "clipping": [
+          "eke",
+          "out"
+        ]
+      },
+      "triggerWords": [
+        "but",
+        "that",
+        "out"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_123_132",
+      "startSec": 123,
+      "endSec": 132,
+      "chapter": "Chapter 3: Environmental interaction",
+      "text": "But that's because this game is all about using things in the environment: running on walls, bouncing on awnings, grinding on rails, and swinging on poles.",
+      "primaryFeat": "thought-cure",
+      "matches": {
+        "weak-forms": [
+          "But",
+          "and"
+        ],
+        "glottal-t": [
+          "But",
+          "about",
+          "environment"
+        ],
+        "aspiration": [
+          "because",
+          "poles"
+        ],
+        "thought-cure": [
+          "all",
+          "walls",
+          "awnings"
+        ],
+        "clipping": [
+          "about"
+        ],
+        "goose-front": [
+          "using"
+        ],
+        "dark-l": [
+          "walls",
+          "rails",
+          "poles"
+        ]
+      },
+      "triggerWords": [
+        "all",
+        "walls",
+        "awnings"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_193_201",
+      "startSec": 193,
+      "endSec": 201,
+      "chapter": "Chapter 5: Momentum mechanics",
+      "text": "However, your speed can be temporarily boosted by things like wall-running, leaping away from walls, and sliding along the ground.",
+      "primaryFeat": "thought-cure",
+      "matches": {
+        "clusters": [
+          "speed"
+        ],
+        "weak-forms": [
+          "can",
+          "from",
+          "and",
+          "the"
+        ],
+        "goose-front": [
+          "boosted"
+        ],
+        "clipping": [
+          "like"
+        ],
+        "dark-l": [
+          "wall-running",
+          "walls"
+        ],
+        "thought-cure": [
+          "wall-running",
+          "walls"
+        ]
+      },
+      "triggerWords": [
+        "wall running",
+        "walls"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_222_229",
+      "startSec": 222,
+      "endSec": 229,
+      "chapter": "Chapter 5: Momentum mechanics",
+      "text": "Because when you come to land you can do a slide-hop (which is where you hit crouch, then jump) to maintain that momentum.",
+      "primaryFeat": "aspiration",
+      "matches": {
+        "aspiration": [
+          "Because",
+          "come",
+          "crouch",
+          "maintain"
+        ],
+        "weak-forms": [
+          "you",
+          "to",
+          "can",
+          "a",
+          "that"
+        ],
+        "trap-a": [
+          "land"
+        ],
+        "glottal-t": [
+          "hit",
+          "that"
+        ],
+        "clipping": [
+          "crouch"
+        ]
+      },
+      "triggerWords": [
+        "because",
+        "come",
+        "crouch"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_238_248",
+      "startSec": 238,
+      "endSec": 248,
+      "chapter": "Chapter 5: Momentum mechanics",
+      "text": "We see similar stuff in older shooters like Quake and Counter-Strike, where bunnyhopping to build momentum was a physics-busting emergent strategy not intended by the developers.",
+      "primaryFeat": "clusters",
+      "matches": {
+        "clusters": [
+          "stuff",
+          "Counter-Strike",
+          "physics-busting",
+          "strategy"
+        ],
+        "dark-l": [
+          "older",
+          "build"
+        ],
+        "goose-front": [
+          "shooters"
+        ],
+        "clipping": [
+          "like",
+          "Quake",
+          "Counter-Strike"
+        ],
+        "aspiration": [
+          "Quake",
+          "Counter-Strike",
+          "intended"
+        ],
+        "weak-forms": [
+          "and",
+          "to",
+          "was",
+          "a",
+          "the"
+        ],
+        "glottal-t": [
+          "emergent"
+        ],
+        "trap-a": [
+          "strategy"
+        ]
+      },
+      "triggerWords": [
+        "counter strike",
+        "physics busting",
+        "strategy"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_382_389",
+      "startSec": 382,
+      "endSec": 389,
+      "chapter": "Chapter 8: Movement design elements",
+      "text": "At which point you're carefully considering the weirdo trajectory of this thing as you dive away from enemy attacks.",
+      "primaryFeat": "weak-forms",
+      "matches": {
+        "weak-forms": [
+          "At",
+          "the",
+          "of",
+          "as",
+          "you",
+          "from"
+        ],
+        "glottal-t": [
+          "At",
+          "point"
+        ],
+        "aspiration": [
+          "point",
+          "carefully",
+          "attacks"
+        ],
+        "trap-a": [
+          "attacks"
+        ]
+      },
+      "triggerWords": [
+        "at which",
+        "the weirdo",
+        "of this thing"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_402_408",
+      "startSec": 402,
+      "endSec": 408,
+      "chapter": "Chapter 9: Why movement feels good",
+      "text": "Is there anything these different approaches to movement have in common, to help explain their appeal?",
+      "primaryFeat": "linking-r",
+      "matches": {
+        "linking-r": [
+          "there anything",
+          "their appeal"
+        ],
+        "aspiration": [
+          "approaches",
+          "common",
+          "appeal"
+        ],
+        "weak-forms": [
+          "to",
+          "have"
+        ],
+        "glottal-t": [
+          "movement"
+        ],
+        "goose-front": [
+          "movement"
+        ],
+        "dark-l": [
+          "help",
+          "appeal"
+        ],
+        "clusters": [
+          "explain"
+        ]
+      },
+      "triggerWords": [
+        "there anything",
+        "their appeal"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_437_444",
+      "startSec": 437,
+      "endSec": 444,
+      "chapter": "Chapter 9: Why movement feels good",
+      "text": "And where many games are practically glued to the ground, these advanced movement mechanics add verticality to the world.",
+      "primaryFeat": "trap-a",
+      "matches": {
+        "weak-forms": [
+          "And",
+          "are",
+          "to",
+          "the"
+        ],
+        "aspiration": [
+          "practically",
+          "mechanics",
+          "verticality"
+        ],
+        "trap-a": [
+          "practically",
+          "advanced",
+          "mechanics",
+          "add",
+          "verticality"
+        ],
+        "goose-front": [
+          "glued",
+          "movement"
+        ],
+        "clusters": [
+          "advanced"
+        ],
+        "glottal-t": [
+          "movement"
+        ],
+        "dark-l": [
+          "world"
+        ]
+      },
+      "triggerWords": [
+        "practically",
+        "advanced",
+        "mechanics"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_496_503",
+      "startSec": 496,
+      "endSec": 503,
+      "chapter": "Chapter 9: Why movement feels good",
+      "text": "These either give you perfect fine-grain control of the character, or at least the ability to influence a trajectory.",
+      "primaryFeat": "clusters",
+      "matches": {
+        "weak-forms": [
+          "you",
+          "of",
+          "the",
+          "or",
+          "at",
+          "a"
+        ],
+        "aspiration": [
+          "perfect",
+          "control",
+          "character"
+        ],
+        "clusters": [
+          "fine-grain",
+          "control",
+          "influence"
+        ],
+        "trap-a": [
+          "character"
+        ],
+        "linking-r": [
+          "or at"
+        ],
+        "glottal-t": [
+          "at"
+        ],
+        "clipping": [
+          "least"
+        ]
+      },
+      "triggerWords": [
+        "fine grain",
+        "control",
+        "influence"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_514_522",
+      "startSec": 514,
+      "endSec": 522,
+      "chapter": "Chapter 9: Why movement feels good",
+      "text": "So perhaps that's chaining together moves across an entire level, or keeping your momentum with careful navigation of the space.",
+      "primaryFeat": "aspiration",
+      "matches": {
+        "trap-a": [
+          "perhaps"
+        ],
+        "goose-front": [
+          "moves"
+        ],
+        "aspiration": [
+          "across",
+          "entire",
+          "keeping",
+          "careful"
+        ],
+        "weak-forms": [
+          "an",
+          "or",
+          "of",
+          "the"
+        ],
+        "dark-l": [
+          "level",
+          "careful"
+        ],
+        "clusters": [
+          "space"
+        ],
+        "clipping": [
+          "space"
+        ]
+      },
+      "triggerWords": [
+        "across",
+        "entire",
+        "keeping"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_555_564",
+      "startSec": 555,
+      "endSec": 564,
+      "chapter": "Chapter 9: Why movement feels good",
+      "text": "And timing, naturally, tests your timing. Momentum has a built-in skill check: the faster you move, the harder the game is to control.",
+      "primaryFeat": "dark-l",
+      "matches": {
+        "weak-forms": [
+          "And",
+          "has",
+          "a",
+          "the",
+          "you",
+          "to"
+        ],
+        "aspiration": [
+          "timing",
+          "tests",
+          "built-in",
+          "control"
+        ],
+        "trap-a": [
+          "naturally"
+        ],
+        "clusters": [
+          "tests",
+          "skill",
+          "control"
+        ],
+        "dark-l": [
+          "built-in",
+          "skill",
+          "control"
+        ],
+        "goose-front": [
+          "move"
+        ]
+      },
+      "triggerWords": [
+        "built in",
+        "skill",
+        "control"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_564_573",
+      "startSec": 564,
+      "endSec": 573,
+      "chapter": "Chapter 9: Why movement feels good",
+      "text": "Trajectories can be particularly hard to understand until you internalise their unique arcs. And physics-based characters are naturally challenging to navigate.",
+      "primaryFeat": "trap-a",
+      "matches": {
+        "weak-forms": [
+          "can",
+          "you",
+          "And",
+          "are",
+          "to"
+        ],
+        "aspiration": [
+          "particularly",
+          "until",
+          "internalise",
+          "characters"
+        ],
+        "trap-a": [
+          "understand",
+          "characters",
+          "naturally",
+          "challenging",
+          "navigate"
+        ],
+        "dark-l": [
+          "until"
+        ],
+        "clipping": [
+          "unique",
+          "arcs",
+          "physics-based"
+        ],
+        "clusters": [
+          "physics-based"
+        ],
+        "glottal-t": [
+          "navigate"
+        ]
+      },
+      "triggerWords": [
+        "understand",
+        "characters",
+        "naturally"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_594_601",
+      "startSec": 594,
+      "endSec": 601,
+      "chapter": "Chapter 9: Why movement feels good",
+      "text": "Which is when you do have that skill, all of these movement mechanics are intrinsically satisfying to use.",
+      "primaryFeat": "goose-front",
+      "matches": {
+        "weak-forms": [
+          "you",
+          "have",
+          "that",
+          "of",
+          "are",
+          "to"
+        ],
+        "glottal-t": [
+          "that",
+          "movement"
+        ],
+        "dark-l": [
+          "skill"
+        ],
+        "clusters": [
+          "skill",
+          "intrinsically"
+        ],
+        "thought-cure": [
+          "all"
+        ],
+        "goose-front": [
+          "movement",
+          "use"
+        ],
+        "aspiration": [
+          "mechanics",
+          "intrinsically"
+        ],
+        "trap-a": [
+          "mechanics",
+          "satisfying"
+        ],
+        "linking-r": [
+          "are intrinsically"
+        ]
+      },
+      "triggerWords": [
+        "movement",
+        "use"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_618_625",
+      "startSec": 618,
+      "endSec": 625,
+      "chapter": "Chapter 9: Why movement feels good",
+      "text": "Building momentum lets you get almost uncontrollably fast, putting you in thrilling white-knuckle situations as you try not to slam into a wall.",
+      "primaryFeat": "dark-l",
+      "matches": {
+        "dark-l": [
+          "Building",
+          "almost",
+          "white-knuckle",
+          "wall"
+        ],
+        "weak-forms": [
+          "you",
+          "as",
+          "to",
+          "a"
+        ],
+        "thought-cure": [
+          "almost",
+          "wall"
+        ],
+        "clusters": [
+          "uncontrollably"
+        ],
+        "aspiration": [
+          "uncontrollably",
+          "putting",
+          "try"
+        ],
+        "clipping": [
+          "fast",
+          "white-knuckle"
+        ],
+        "glottal-t": [
+          "white-knuckle",
+          "not"
+        ],
+        "trap-a": [
+          "slam"
+        ]
+      },
+      "triggerWords": [
+        "building",
+        "almost",
+        "white knuckle"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_654_661",
+      "startSec": 654,
+      "endSec": 661,
+      "chapter": "Chapter 9: Why movement feels good",
+      "text": "One is that games should look for precision - but not perfection. So it's good to have systems that subtly help the player out.",
+      "primaryFeat": "glottal-t",
+      "matches": {
+        "weak-forms": [
+          "that",
+          "should",
+          "for",
+          "but",
+          "to",
+          "have",
+          "the"
+        ],
+        "glottal-t": [
+          "that",
+          "but",
+          "not",
+          "out"
+        ],
+        "dark-l": [
+          "help"
+        ],
+        "linking-r": [
+          "player out"
+        ],
+        "aspiration": [
+          "player"
+        ],
+        "clipping": [
+          "out"
+        ]
+      },
+      "triggerWords": [
+        "that",
+        "but",
+        "not"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_718_728",
+      "startSec": 718,
+      "endSec": 728,
+      "chapter": "Chapter 9: Why movement feels good",
+      "text": "So please check out that video for more information - and ideas for how to make these movement systems more accessible to a wider audience.",
+      "primaryFeat": "linking-r",
+      "matches": {
+        "aspiration": [
+          "please"
+        ],
+        "glottal-t": [
+          "out",
+          "that",
+          "movement"
+        ],
+        "clipping": [
+          "out",
+          "make"
+        ],
+        "weak-forms": [
+          "that",
+          "for",
+          "and",
+          "to",
+          "a"
+        ],
+        "linking-r": [
+          "more information",
+          "more accessible",
+          "wider audience"
+        ],
+        "thought-cure": [
+          "more",
+          "audience"
+        ],
+        "goose-front": [
+          "movement"
+        ],
+        "dark-l": [
+          "accessible"
+        ]
+      },
+      "triggerWords": [
+        "more information",
+        "more accessible",
+        "wider audience"
+      ]
+    },
+    {
+      "id": "rlmVxrq-3Go_769_778",
+      "startSec": 769,
+      "endSec": 778,
+      "chapter": "Chapter 10: Conclusion and recommendation",
+      "text": "So, in the comments below - what's your favourite movement system in a game? And - most crucially of all - why?",
+      "primaryFeat": "goose-front",
+      "matches": {
+        "weak-forms": [
+          "the",
+          "a",
+          "of"
+        ],
+        "clusters": [
+          "comments"
+        ],
+        "aspiration": [
+          "comments",
+          "crucially"
+        ],
+        "glottal-t": [
+          "favourite",
+          "movement"
+        ],
+        "goose-front": [
+          "movement",
+          "crucially"
+        ],
+        "clipping": [
+          "most"
+        ],
+        "dark-l": [
+          "all"
+        ],
+        "thought-cure": [
+          "all"
+        ]
+      },
+      "triggerWords": [
+        "movement",
+        "crucially"
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "startSec": 0,
+      "endSec": 5,
+      "text": "I love games that let you move with speed, fluidity, and finesse."
+    },
+    {
+      "startSec": 5,
+      "endSec": 15,
+      "text": "I'm talking about games with perfect parkour, comic book web-swinging, awesome skateboarding, super sonic speeds, and ninja-like wall-running."
+    },
+    {
+      "startSec": 15,
+      "endSec": 22,
+      "text": "The problem is: there's no one-size-fits-all answer for how to make such a movement system."
+    },
+    {
+      "startSec": 22,
+      "endSec": 28,
+      "text": "What makes Rocket League great is completely different to Sunset Overdrive, which is different still to Titanfall 2."
+    },
+    {
+      "startSec": 28,
+      "endSec": 37,
+      "text": "Sure, we can get point to obvious stuff like responsive controls, visual effects, and cool animations. But perhaps we can go further."
+    },
+    {
+      "startSec": 37,
+      "endSec": 50,
+      "text": "What we can do is look at the very different ways that movement works in a bunch of brilliant games, and then see if there's anything these varying approaches all have in common, and help answer the question of how to make movement fun."
+    },
+    {
+      "startSec": 50,
+      "endSec": 58,
+      "text": "So, Hi. I'm Mark Brown, and this is Game Maker's Toolkit."
+    },
+    {
+      "startSec": 58,
+      "endSec": 63,
+      "text": "Okay, let's start with Super Mario Odyssey."
+    },
+    {
+      "startSec": 63,
+      "endSec": 69,
+      "text": "This game is all about giving the player a bunch of different moves - that all allow for slightly different actions."
+    },
+    {
+      "startSec": 69,
+      "endSec": 77,
+      "text": "You've got tall jumps and long jumps and fast jumps and last-minute-save jumps. It's about knowing which move to use, and when."
+    },
+    {
+      "startSec": 77,
+      "endSec": 84,
+      "text": "But what's even better is that these moves can be chained together to eke out further advantages."
+    },
+    {
+      "startSec": 84,
+      "endSec": 91,
+      "text": "Mario's jump, dive, and hat throw can be carefully chained together to bound between rooftops in New Donk City."
+    },
+    {
+      "startSec": 91,
+      "endSec": 98,
+      "text": "We see similar stuff in other 3D platformers like Sackboy: A Big Adventure and A Hat in Time."
+    },
+    {
+      "startSec": 98,
+      "endSec": 102,
+      "text": "But also the Tony Hawk's series, which is laser focused on combining moves."
+    },
+    {
+      "startSec": 102,
+      "endSec": 111,
+      "text": "There are two actions - the revert and the manual - which are specifically designed to keep your combo going between the skatepark pieces."
+    },
+    {
+      "startSec": 111,
+      "endSec": 115,
+      "text": "Next up is Insomniac's open-world zombie blaster Sunset Overdrive."
+    },
+    {
+      "startSec": 115,
+      "endSec": 123,
+      "text": "Now here, the main character doesn't have a particularly involved moveset: just a basic run, jump, and roll."
+    },
+    {
+      "startSec": 123,
+      "endSec": 132,
+      "text": "But that's because this game is all about using things in the environment: running on walls, bouncing on awnings, grinding on rails, and swinging on poles."
+    },
+    {
+      "startSec": 132,
+      "endSec": 137,
+      "text": "Clever use of the environment will put you at a huge advantage over the enemies."
+    },
+    {
+      "startSec": 137,
+      "endSec": 149,
+      "text": "Other games that put the focus on environmental interaction include sci-fi ninja sim Ghostrunner, and the best bits of the Ori games as you bash to propel yourself off enemies and projectiles."
+    },
+    {
+      "startSec": 149,
+      "endSec": 156,
+      "text": "Next, let's look quickly at The Pathless. And this one is all about timing."
+    },
+    {
+      "startSec": 156,
+      "endSec": 161,
+      "text": "In this game you can temporarily boost your speed by shooting arrows at floating targets in the world."
+    },
+    {
+      "startSec": 161,
+      "endSec": 170,
+      "text": "You have to charge the shot and release when the meter fills up completely - giving the game a sort of rhythmic action as you try to efficiently time the release of every shot."
+    },
+    {
+      "startSec": 170,
+      "endSec": 177,
+      "text": "And that's not to mention that if you release when the meter is only halfway full, you get a much bigger burst of speed."
+    },
+    {
+      "startSec": 177,
+      "endSec": 184,
+      "text": "But, if you screw up the timing, the shot will miss and you get nothing. Moving on to Titanfall 2."
+    },
+    {
+      "startSec": 184,
+      "endSec": 193,
+      "text": "And this game is all about momentum: building it, and keeping it. The pilot can run at a max speed of only 22 kilometres per hour."
+    },
+    {
+      "startSec": 193,
+      "endSec": 201,
+      "text": "However, your speed can be temporarily boosted by things like wall-running, leaping away from walls, and sliding along the ground."
+    },
+    {
+      "startSec": 201,
+      "endSec": 208,
+      "text": "So to be truly fast, you've got to try and keep that momentum up, by endlessly chaining together those moves. But that's not all."
+    },
+    {
+      "startSec": 208,
+      "endSec": 216,
+      "text": "When we go into multiplayer, we can get things like the grapple which hooks onto a wall and then retracts - like Link's hookshot on fast forward."
+    },
+    {
+      "startSec": 216,
+      "endSec": 222,
+      "text": "Combine that with a jump and you can slingshot your way across the map at super speed. And we're still not done."
+    },
+    {
+      "startSec": 222,
+      "endSec": 229,
+      "text": "Because when you come to land you can do a slide-hop (which is where you hit crouch, then jump) to maintain that momentum."
+    },
+    {
+      "startSec": 229,
+      "endSec": 238,
+      "text": "The very best Titanfall 2 players - i.e. not me - are the ones who are always thinking about ways to keep the momentum they've built up."
+    },
+    {
+      "startSec": 238,
+      "endSec": 248,
+      "text": "We see similar stuff in older shooters like Quake and Counter-Strike, where bunnyhopping to build momentum was a physics-busting emergent strategy not intended by the developers."
+    },
+    {
+      "startSec": 248,
+      "endSec": 258,
+      "text": "The parkour gem Mirror's Edge will force you to maintain momentum if you want to nail its time trials. Crumble is all about getting faster and faster, the more you move."
+    },
+    {
+      "startSec": 258,
+      "endSec": 265,
+      "text": "And in the platformer N++, you need to build momentum in order to make the biggest jumps."
+    },
+    {
+      "startSec": 265,
+      "endSec": 272,
+      "text": "Next up is Cyberhook - a first-person speedrunner about grappling onto blocks and launching yourself towards the goal."
+    },
+    {
+      "startSec": 272,
+      "endSec": 278,
+      "text": "And so this one, I think, is about understanding trajectories. Bear with me for a second."
+    },
+    {
+      "startSec": 278,
+      "endSec": 283,
+      "text": "A trajectory is a path an object will follow, when moving under the influence of a physical force."
+    },
+    {
+      "startSec": 283,
+      "endSec": 291,
+      "text": "And we subconsciously consider this when playing any platformer, because the arc of every jump is determined by gravity."
+    },
+    {
+      "startSec": 291,
+      "endSec": 301,
+      "text": "But in games with grappling hooks - like A Story About My Uncle and Bionic Commando - the swing's arc is determined by both gravity and the taut pull of the rope."
+    },
+    {
+      "startSec": 301,
+      "endSec": 309,
+      "text": "And so to get the most out of the mechanic we have to mentally map out the precise arc of the swing - and know the best time to latch on and let go."
+    },
+    {
+      "startSec": 309,
+      "endSec": 319,
+      "text": "We also see this in games with gliding mechanics, it's all about the shapes the character will make when moving, and understanding how to use that to your advantage."
+    },
+    {
+      "startSec": 319,
+      "endSec": 323,
+      "text": "And finally, I want to touch on Rocket League."
+    },
+    {
+      "startSec": 323,
+      "endSec": 332,
+      "text": "This game is kind of unique because the character - in this case, a car - is basically a physics object, and you just apply forces in different directions."
+    },
+    {
+      "startSec": 332,
+      "endSec": 344,
+      "text": "This allows you to move the car about in pretty much whatever way you desire: leading to masterful players discovering absurd tricks like making a car fly across the pitch, or doing bonkers bicycle kicks."
+    },
+    {
+      "startSec": 344,
+      "endSec": 355,
+      "text": "Trust me, this one is way over my head - but I thought it was still worth mentioning. So, here, I've identified six different elements that great games use to make movement more fun."
+    },
+    {
+      "startSec": 355,
+      "endSec": 365,
+      "text": "Those are chaining moves, using the environment, nailing timing windows, building momentum, understanding trajectories, and playing with physics."
+    },
+    {
+      "startSec": 365,
+      "endSec": 372,
+      "text": "Now that's not an exhaustive list - and it's also important to note that many games mix and match these different elements."
+    },
+    {
+      "startSec": 372,
+      "endSec": 379,
+      "text": "In Just Cause 3, for example, you need to hook shot onto the environment, which builds momentum as the rope retracts."
+    },
+    {
+      "startSec": 379,
+      "endSec": 382,
+      "text": "You can then chain into your parachute and then chain into your wingsuit."
+    },
+    {
+      "startSec": 382,
+      "endSec": 389,
+      "text": "At which point you're carefully considering the weirdo trajectory of this thing as you dive away from enemy attacks."
+    },
+    {
+      "startSec": 389,
+      "endSec": 397,
+      "text": "So this gives us a sort of table of elements when it comes to movement. The building blocks that are used and combined to make interesting interactions."
+    },
+    {
+      "startSec": 397,
+      "endSec": 402,
+      "text": "These are the things that make movement fun. But… why?"
+    },
+    {
+      "startSec": 402,
+      "endSec": 408,
+      "text": "Is there anything these different approaches to movement have in common, to help explain their appeal?"
+    },
+    {
+      "startSec": 408,
+      "endSec": 413,
+      "text": "First, all of these approaches allow for a real freedom of movement."
+    },
+    {
+      "startSec": 413,
+      "endSec": 426,
+      "text": "They're about giving you options for how to get around the world: you could take a very slow and meandering trip up a staircase, or you could run up the wall, turn around, spring off the wall, and tuck your feet up over the handrail."
+    },
+    {
+      "startSec": 426,
+      "endSec": 431,
+      "text": "This effectively turns the entire game space into a traversal playground."
+    },
+    {
+      "startSec": 431,
+      "endSec": 437,
+      "text": "Walls and big gaps are no longer barriers to impede progress: they are challenges to overcome."
+    },
+    {
+      "startSec": 437,
+      "endSec": 444,
+      "text": "And where many games are practically glued to the ground, these advanced movement mechanics add verticality to the world."
+    },
+    {
+      "startSec": 444,
+      "endSec": 451,
+      "text": "Second, these movement mechanics typically allow for very analogue inputs. Which... let me explain what I mean."
+    },
+    {
+      "startSec": 451,
+      "endSec": 459,
+      "text": "When using the hookshot in Zelda, you must aim it a suitable point, and then it locks Link into an unstoppable animation until he reaches his destination."
+    },
+    {
+      "startSec": 459,
+      "endSec": 467,
+      "text": "It follows a single, predetermined path. In Titanfall 2, however, the grapple works in a very different way."
+    },
+    {
+      "startSec": 467,
+      "endSec": 477,
+      "text": "You can latch onto any point in the world, you can move while it retracts in order to change its trajectory, you can boost the speed with a jump, and you can cancel the grapple at any point."
+    },
+    {
+      "startSec": 477,
+      "endSec": 483,
+      "text": "There is an almost infinite number of paths it can follow - entirely based on your control and desire."
+    },
+    {
+      "startSec": 483,
+      "endSec": 496,
+      "text": "And we see this in other mechanics too: like generous mid-air movement in Mario, being able to bash in literally any direction in Ori, and the absurdly granular input you have in physics-based movement systems like Rocket League."
+    },
+    {
+      "startSec": 496,
+      "endSec": 503,
+      "text": "These either give you perfect fine-grain control of the character, or at least the ability to influence a trajectory."
+    },
+    {
+      "startSec": 503,
+      "endSec": 514,
+      "text": "Third… when done well, these mechanics allow you to move with flow, which is when you fluidly move through a level without stopping or slowing down too much."
+    },
+    {
+      "startSec": 514,
+      "endSec": 522,
+      "text": "So perhaps that's chaining together moves across an entire level, or keeping your momentum with careful navigation of the space."
+    },
+    {
+      "startSec": 522,
+      "endSec": 533,
+      "text": "This can be particularly fun in games with environmental interactions as you bounce from one object to another - but that's as much to do with the level design as it is the basic movement mechanics."
+    },
+    {
+      "startSec": 533,
+      "endSec": 540,
+      "text": "Fourth - and perhaps most importantly - these advanced movement mechanics are a test of skill."
+    },
+    {
+      "startSec": 540,
+      "endSec": 548,
+      "text": "When chaining moves, you need to know how and when to link these actions together - and probably in mid-air or when moving at speed."
+    },
+    {
+      "startSec": 548,
+      "endSec": 555,
+      "text": "When it comes to using the environment, there's a certain level of precision needed to guide your character onto a rail or bounce pad."
+    },
+    {
+      "startSec": 555,
+      "endSec": 564,
+      "text": "And timing, naturally, tests your timing. Momentum has a built-in skill check: the faster you move, the harder the game is to control."
+    },
+    {
+      "startSec": 564,
+      "endSec": 573,
+      "text": "Trajectories can be particularly hard to understand until you internalise their unique arcs. And physics-based characters are naturally challenging to navigate."
+    },
+    {
+      "startSec": 573,
+      "endSec": 581,
+      "text": "And so while these advanced moves offer huge advantages over the more basic running and jumping - such as making you move faster, take shortcuts, or get the drop on enemies"
+    },
+    {
+      "startSec": 581,
+      "endSec": 590,
+      "text": "in combat - they come with a huge skill barrier, and until you can surpass it, you’re gonna spend a lot of time scraping your face against the tarmac."
+    },
+    {
+      "startSec": 590,
+      "endSec": 594,
+      "text": "But, that leads to the fifth and final similarity."
+    },
+    {
+      "startSec": 594,
+      "endSec": 601,
+      "text": "Which is when you do have that skill, all of these movement mechanics are intrinsically satisfying to use."
+    },
+    {
+      "startSec": 601,
+      "endSec": 608,
+      "text": "When chaining moves you're performing tiny, quick-fire piano melodies on the controller which just feels amazing on the fingers."
+    },
+    {
+      "startSec": 608,
+      "endSec": 612,
+      "text": "When you're exploiting the environment you're constantly making plans about your route forward."
+    },
+    {
+      "startSec": 612,
+      "endSec": 618,
+      "text": "And hitting a button in a microscopic timing window and getting a big burst of feedback is always a hit."
+    },
+    {
+      "startSec": 618,
+      "endSec": 625,
+      "text": "Building momentum lets you get almost uncontrollably fast, putting you in thrilling white-knuckle situations as you try not to slam into a wall."
+    },
+    {
+      "startSec": 625,
+      "endSec": 632,
+      "text": "And expertly navigating a character while navigating gravity and other physics-based interactions just feels great."
+    },
+    {
+      "startSec": 632,
+      "endSec": 636,
+      "text": "Skimming close to the ground with Just Cause's wingsuit is an unparalleled treat."
+    },
+    {
+      "startSec": 636,
+      "endSec": 645,
+      "text": "It would be easy to say that movement in a game feels good because you're playing as a character with awesome abilities - but I think it's the player's physical performance"
+    },
+    {
+      "startSec": 645,
+      "endSec": 654,
+      "text": "of these skills that feels satisfying - and not just the super heroic imagery on screen. Though, let me give a couple caveats."
+    },
+    {
+      "startSec": 654,
+      "endSec": 661,
+      "text": "One is that games should look for precision - but not perfection. So it's good to have systems that subtly help the player out."
+    },
+    {
+      "startSec": 661,
+      "endSec": 668,
+      "text": "I've talked before about coyote time - which is letting the player jump off a platform, even if they've already run off the edge."
+    },
+    {
+      "startSec": 668,
+      "endSec": 674,
+      "text": "We can do something similar on the landing, by pushing the player to safety if they were just a few centimetres away from the ledge."
+    },
+    {
+      "startSec": 674,
+      "endSec": 688,
+      "text": "You might also give the player moves to save themselves from a bad jump: like being able to right your board back in line with the ground in Tony Hawk's, or slow time and dash in Ghostrunner - which can be used to realign for a wall run."
+    },
+    {
+      "startSec": 688,
+      "endSec": 697,
+      "text": "And in King of Cards, if you get hit in mid-air you'll get a free shoulder bash move which can be used for a last minute, frantic scramble to safety."
+    },
+    {
+      "startSec": 697,
+      "endSec": 702,
+      "text": "And secondly, this brings us back to something I explored in a video late last year."
+    },
+    {
+      "startSec": 702,
+      "endSec": 708,
+      "text": "The idea of whether the player should be given a power fantasy through slick animation and highly automated systems."
+    },
+    {
+      "startSec": 708,
+      "endSec": 718,
+      "text": "Or have to earn the power fantasy through the application of hard-won skills. Ultimately we want something that can do both: easy to use, but hard to master."
+    },
+    {
+      "startSec": 718,
+      "endSec": 728,
+      "text": "So please check out that video for more information - and ideas for how to make these movement systems more accessible to a wider audience."
+    },
+    {
+      "startSec": 728,
+      "endSec": 732,
+      "text": "So how do we make interesting movement systems in games?"
+    },
+    {
+      "startSec": 732,
+      "endSec": 742,
+      "text": "If you ask me, we're looking for mechanics that give players a real freedom of movement, through analogue inputs that let them fully control how their character moves."
+    },
+    {
+      "startSec": 742,
+      "endSec": 755,
+      "text": "We want to test - or at least reward - the player's skill, and create movement that feels satisfying when you perform it well - whether that's through quickfire finger action on the controller, or stomach-clenching, near-miss thrill rides."
+    },
+    {
+      "startSec": 755,
+      "endSec": 769,
+      "text": "I've established a number of elements that work towards these goals - from chaining together a big load of actions to toying with the trajectory of a wingsuit under gravity - but there are probably more to discover, and more I missed."
+    },
+    {
+      "startSec": 769,
+      "endSec": 778,
+      "text": "So, in the comments below - what's your favourite movement system in a game? And - most crucially of all - why?"
+    },
+    {
+      "startSec": 778,
+      "endSec": 791,
+      "text": "It's indie game recommendation time, and I've been having a lot of fun with Cyber Shadow - an NES throwback platformer that's inspired by games like Ninja Gaiden and Shatterhand."
+    },
+    {
+      "startSec": 791,
+      "endSec": 796,
+      "text": "It's not quite as punishing as those old games but it will certainly give you a good challenge."
+    },
+    {
+      "startSec": 796,
+      "endSec": 802,
+      "text": "If you're up for it you can expect great level design, a huge moveset, and stellar boss fights."
+    },
+    {
+      "startSec": 802,
+      "endSec": 808,
+      "text": "Cyber Shadow is out now on all major platforms."
+    }
+  ]
+}

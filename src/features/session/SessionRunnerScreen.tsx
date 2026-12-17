@@ -1,0 +1,689 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { CheckCircle2, EyeOff, Flame, Mic, Square, Flag } from 'lucide-react';
+import { useAllClips } from '../../core/clips/useClips';
+import { db, DEFAULT_USER_PROGRESS } from '../../core/db/database';
+import {
+  completePracticeInDb,
+  hideClip,
+  recordClipRating,
+  recordLiveAuditRatings,
+  saveClipTranscriptOverride,
+  saveLiveRecording,
+} from '../../core/db/actions';
+import { buildClipQueue, type ClipQueueItem } from '../../core/srs/scheduler';
+import type { AudioRecording, Rating, VideoClip } from '../../core/types/entities';
+import { FEATURE_META, type FeatureTag } from '../../core/types/taxonomy';
+import { useAudioRecorder } from '../../shared/audio/useAudioRecorder';
+import { Button } from '../../shared/ui/Button';
+import { Card } from '../../shared/ui/Card';
+import { TagChip } from '../../shared/ui/Primitives';
+import { ClipPracticeCard } from './ClipPracticeCard';
+
+type SessionStep = 'cards' | 'live' | 'audit' | 'summary';
+
+const LIVE_PROMPTS = [
+  'Describe what you worked on today and one thing you want to finish tomorrow.',
+  'Explain how you make your morning coffee or tea, step by step, without rushing.',
+  'Give a 60-second review of a book, film, or podcast you enjoyed recently.',
+  'Describe a city or neighbourhood you know well and what makes it feel distinct.',
+  'Talk through a small problem you solved this week and how you approached it.',
+  'Explain a hobby or skill you care about as if telling a friend over coffee.',
+];
+
+interface SessionRunnerScreenProps {
+  onFlagSlipWithWord?: (word: string, features?: FeatureTag[]) => void;
+}
+
+export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenProps) {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const rawMode = searchParams.get('mode');
+  const mode: 'express' | 'standard' | 'sprint' =
+    rawMode === 'express' || rawMode === 'sprint' ? rawMode : 'standard';
+
+  const filterFeat = (searchParams.get('feat') as FeatureTag | null) || undefined;
+  const filterSpeaker = searchParams.get('speaker') || undefined;
+  const onlySlips = searchParams.get('slipBuster') === '1';
+  const targetClipId = searchParams.get('clipId') || undefined;
+
+  const progress =
+    useLiveQuery(() => db.userProgress.get('singleton'), []) ?? DEFAULT_USER_PROGRESS;
+  const { allClips, visibleClips, loading: clipsLoading } = useAllClips();
+  const allSlipsRaw = useLiveQuery(() => db.loggedSlips.toArray(), []);
+  const allRecordings = useLiveQuery(() => db.recordings.toArray(), []) ?? [];
+
+  const steps: SessionStep[] = useMemo(() => {
+    if (mode === 'express' || mode === 'sprint') {
+      return ['cards', 'summary'];
+    }
+    return ['cards', 'live', 'audit', 'summary'];
+  }, [mode]);
+
+  const [stepIdx, setStepIdx] = useState(0);
+  const currentStep = steps[stepIdx] ?? 'summary';
+
+  const sessionStartRef = useRef<number>(Date.now());
+  const ratingInFlightRef = useRef(false);
+  const [queue, setQueue] = useState<ClipQueueItem[] | null>(null);
+  const [cardIndex, setCardIndex] = useState(0);
+  const [practicedClips, setPracticedClips] = useState<VideoClip[]>([]);
+  const [justRecordedId, setJustRecordedId] = useState<string | null>(null);
+  const [completionInfo, setCompletionInfo] = useState<{
+    sessionCounter: number;
+    streakCount: number;
+  } | null>(null);
+
+  // Snapshot queue once data is loaded
+  useEffect(() => {
+    if (queue === null && !clipsLoading && allSlipsRaw !== undefined) {
+      const limit = targetClipId ? 1 : mode === 'standard' ? 8 : 5;
+      const built = buildClipQueue({
+        clips: targetClipId ? allClips : visibleClips,
+        slips: allSlipsRaw,
+        limit,
+        filterFeat,
+        filterSpeaker,
+        onlySlips,
+        clipId: targetClipId,
+      });
+      setQueue(built);
+    }
+  }, [
+    queue,
+    clipsLoading,
+    allClips,
+    visibleClips,
+    allSlipsRaw,
+    mode,
+    filterFeat,
+    filterSpeaker,
+    onlySlips,
+    targetClipId,
+  ]);
+
+  const currentCard = queue?.[cardIndex];
+
+  // Live trigger pills from practiced clips' triggerWords + active slips (3-4 pills)
+  const liveTriggers = useMemo(() => {
+    const out: string[] = [];
+    const pushUnique = (word: string) => {
+      const clean = word.trim();
+      if (!clean) return;
+      if (!out.some((x) => x.toLowerCase() === clean.toLowerCase())) {
+        out.push(clean);
+      }
+    };
+
+    const queuedSlips = (allSlipsRaw ?? []).filter((x) => x.status === 'queued');
+    for (const s of queuedSlips.slice(0, 2)) {
+      pushUnique(s.wordOrPhrase);
+    }
+    for (const c of practicedClips) {
+      for (const w of c.triggerWords ?? []) {
+        pushUnique(w);
+        if (out.length >= 4) break;
+      }
+      if (out.length >= 4) break;
+    }
+    for (const s of queuedSlips.slice(2)) {
+      if (out.length >= 4) break;
+      pushUnique(s.wordOrPhrase);
+    }
+    if (out.length < 3) {
+      for (const c of practicedClips) {
+        if (!c.transcript) continue;
+        const words = c.transcript
+          .replace(/[^a-zA-Z\s']/g, '')
+          .split(/\s+/)
+          .filter((w) => w.length >= 4);
+        for (const w of words) {
+          pushUnique(w.toLowerCase());
+          if (out.length >= 4) break;
+        }
+        if (out.length >= 4) break;
+      }
+    }
+    return out.slice(0, 4);
+  }, [allSlipsRaw, practicedClips]);
+
+  const liveFeatures = useMemo(() => {
+    const set = new Set<FeatureTag>();
+    for (const c of practicedClips) {
+      set.add(c.primaryFeat);
+    }
+    if (set.size === 0) {
+      set.add('dark-l');
+      set.add('weak-forms');
+    }
+    return Array.from(set).slice(0, 4);
+  }, [practicedClips]);
+
+  const previousUnauditedRecording: AudioRecording | undefined = useMemo(() => {
+    return allRecordings
+      .filter((r) => !r.auditedAt && r.id !== justRecordedId)
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+  }, [allRecordings, justRecordedId]);
+
+  const advanceStep = async () => {
+    const nextIdx = stepIdx + 1;
+    const nextStep = steps[nextIdx];
+    if (nextStep === 'summary' && !completionInfo) {
+      const elapsedSec = Math.max(1, Math.round((Date.now() - sessionStartRef.current) / 1000));
+      const res = await completePracticeInDb(
+        mode === 'sprint' ? 'sprint' : 'session',
+        elapsedSec,
+      );
+      setCompletionInfo(res);
+    }
+    setStepIdx(nextIdx);
+  };
+
+  const handleRateCard = async (rating: Rating) => {
+    if (!currentCard || ratingInFlightRef.current) return;
+    ratingInFlightRef.current = true;
+    try {
+      await recordClipRating({
+        clip: currentCard.clip,
+        rating,
+        fromSlip: currentCard.fromSlip,
+      });
+      setPracticedClips((prev) =>
+        prev.some((c) => c.id === currentCard.clip.id)
+          ? prev
+          : [...prev, currentCard.clip],
+      );
+
+      if (queue && cardIndex + 1 < queue.length) {
+        setCardIndex((i) => i + 1);
+      } else {
+        await advanceStep();
+      }
+    } finally {
+      ratingInFlightRef.current = false;
+    }
+  };
+
+  const handleHideClip = async (clipId: string) => {
+    if (!queue || ratingInFlightRef.current) return;
+    ratingInFlightRef.current = true;
+    try {
+      await hideClip(clipId);
+      const nextQueue = queue.filter((item) => item.clip.id !== clipId);
+      setQueue(nextQueue);
+      if (nextQueue.length === 0 || cardIndex >= nextQueue.length) {
+        await advanceStep();
+      }
+    } finally {
+      ratingInFlightRef.current = false;
+    }
+  };
+
+  const handleUpdateTranscript = async (clip: VideoClip, transcript: string) => {
+    await saveClipTranscriptOverride(clip, transcript);
+    setQueue((prev) =>
+      prev
+        ? prev.map((item) =>
+            item.clip.id === clip.id
+              ? { ...item, clip: { ...item.clip, transcript } }
+              : item,
+          )
+        : prev,
+    );
+  };
+
+  const modeTitle =
+    mode === 'express'
+      ? '5m Express Session'
+      : mode === 'sprint'
+        ? onlySlips
+          ? 'Slip Buster Sprint'
+          : 'Focused 5-Card Sprint'
+        : '10m Standard Session';
+
+  const promptText = LIVE_PROMPTS[progress.sessionCounter % LIVE_PROMPTS.length];
+
+  const progressStages = useMemo(
+    () => steps.filter((s) => s !== 'summary'),
+    [steps],
+  );
+
+  const stageLabels: Record<string, string> = {
+    cards: 'Drills',
+    live: 'Live',
+    audit: 'Audit',
+  };
+
+  return (
+    <div className="space-y-3 max-w-5xl mx-auto">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
+            {modeTitle}
+          </span>
+          <h1 className="text-base sm:text-lg font-bold text-[var(--ink-primary)] leading-tight">
+            {currentStep === 'cards'
+              ? 'Blind Attempt → Reveal Audio'
+              : currentStep === 'live'
+                ? '60-Second Live Transfer'
+                : currentStep === 'audit'
+                  ? 'Delayed Audit (Fresh Ears)'
+                  : 'Practice Complete'}
+          </h1>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {currentStep === 'cards' && currentCard && queue && (
+            <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
+              Card {cardIndex + 1} / {queue.length}
+            </span>
+          )}
+          {currentStep === 'cards' && currentCard && (
+            <Button
+              size="sm"
+              variant="ghost"
+              title="Permanently hide / discard this clip"
+              aria-label="Hide clip"
+              onClick={() => handleHideClip(currentCard.clip.id)}
+            >
+              <EyeOff className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Hide Clip</span>
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
+            Exit
+          </Button>
+        </div>
+      </div>
+
+      {/* Proportional step progress indicator */}
+      <div className="space-y-1">
+        {mode === 'standard' && (
+          <div
+            className="grid gap-1.5 text-[11px] font-medium"
+            style={{ gridTemplateColumns: `repeat(${progressStages.length}, 1fr)` }}
+          >
+            {progressStages.map((s, idx) => (
+              <span
+                key={s}
+                className={
+                  idx === stepIdx && currentStep !== 'summary'
+                    ? 'text-[var(--accent-primary)] font-semibold'
+                    : idx < stepIdx || currentStep === 'summary'
+                      ? 'text-[var(--ink-secondary)]'
+                      : 'text-[var(--ink-muted)]'
+                }
+              >
+                {stageLabels[s] ?? s}
+              </span>
+            ))}
+          </div>
+        )}
+        <div
+          className="grid gap-1.5"
+          style={{ gridTemplateColumns: `repeat(${progressStages.length}, 1fr)` }}
+        >
+          {progressStages.map((s, idx) => {
+            let pct = 0;
+            if (currentStep === 'summary' || idx < stepIdx) {
+              pct = 100;
+            } else if (idx === stepIdx) {
+              if (s === 'cards') {
+                pct =
+                  queue && queue.length > 0
+                    ? Math.min(100, Math.max(0, Math.round(((cardIndex + 1) / queue.length) * 100)))
+                    : 0;
+              } else {
+                pct = 50;
+              }
+            }
+            return (
+              <div
+                key={s}
+                className="h-1.5 rounded-full bg-[var(--bg-subtle)] overflow-hidden"
+              >
+                <div
+                  role="progressbar"
+                  aria-label={`${stageLabels[s] ?? s} progress`}
+                  aria-valuenow={pct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-300"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* CARDS STEP */}
+      {currentStep === 'cards' &&
+        (queue === null ? (
+          <Card elevated className="py-8 text-center">
+            <p className="text-sm text-[var(--ink-muted)]">Loading clips...</p>
+          </Card>
+        ) : currentCard ? (
+          <ClipPracticeCard
+            key={currentCard.clip.id}
+            clip={currentCard.clip}
+            fromSlip={currentCard.fromSlip}
+            onRate={handleRateCard}
+            onUpdateTranscript={handleUpdateTranscript}
+          />
+        ) : (
+          <Card elevated className="space-y-3 text-center py-6">
+            <p className="text-sm text-[var(--ink-secondary)]">
+              No clips matched this filter. Add a clip in Quick Clipper or clear filters.
+            </p>
+            <div className="flex justify-center gap-2">
+              <Button variant="secondary" onClick={() => navigate('/clipper')}>
+                Open Quick Clipper
+              </Button>
+              <Button variant="primary" onClick={advanceStep}>
+                Continue
+              </Button>
+            </div>
+          </Card>
+        ))}
+
+      {/* 60-SECOND LIVE TRANSFER */}
+      {currentStep === 'live' && (
+        <LiveTransferBlock
+          promptText={promptText}
+          triggers={liveTriggers}
+          features={liveFeatures}
+          sessionNumber={progress.sessionCounter + 1}
+          onSaved={(recId) => {
+            setJustRecordedId(recId);
+            advanceStep();
+          }}
+          onSkip={advanceStep}
+        />
+      )}
+
+      {/* DELAYED AUDIT */}
+      {currentStep === 'audit' && (
+        <DelayedAuditBlock
+          recording={previousUnauditedRecording}
+          onFlagSlip={onFlagSlipWithWord}
+          onDone={advanceStep}
+        />
+      )}
+
+      {/* SUMMARY */}
+      {currentStep === 'summary' && (
+        <Card elevated className="space-y-4 text-center py-6">
+          <div className="mx-auto w-12 h-12 rounded-full bg-[var(--rate-clean-soft)] text-[var(--rate-clean)] flex items-center justify-center">
+            <CheckCircle2 className="w-7 h-7" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold text-[var(--ink-primary)]">
+              {mode === 'sprint'
+                ? 'Focused Sprint Complete'
+                : `Session #${completionInfo?.sessionCounter ?? progress.sessionCounter + 1} Complete`}
+            </h2>
+            <p className="text-sm text-[var(--ink-secondary)] mt-1">
+              Clean daily reps without friction build permanent motor habits.
+            </p>
+          </div>
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-warm-soft)] px-4 py-1.5 text-sm font-bold text-[var(--accent-warm)]">
+            <Flame className="w-4 h-4" />
+            <span>{completionInfo?.streakCount ?? progress.streakCount}d streak</span>
+          </div>
+          <div className="flex flex-wrap justify-center gap-2 pt-2">
+            <Button variant="primary" size="lg" onClick={() => navigate('/')}>
+              Back to Home
+            </Button>
+            <Button variant="secondary" size="lg" onClick={() => navigate('/library')}>
+              Open Library
+            </Button>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function LiveTransferBlock({
+  promptText,
+  triggers,
+  features,
+  sessionNumber,
+  onSaved,
+  onSkip,
+}: {
+  promptText: string;
+  triggers: string[];
+  features: FeatureTag[];
+  sessionNumber: number;
+  onSaved: (recId: string) => void;
+  onSkip: () => void;
+}) {
+  const recorder = useAudioRecorder();
+  const [usedTriggers, setUsedTriggers] = useState<string[]>([]);
+
+  const toggleTrigger = (t: string) => {
+    setUsedTriggers((prev) =>
+      prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t],
+    );
+  };
+
+  const finishAndSave = async () => {
+    const take = await recorder.stopRecording();
+    const recId = `rec-live-${Date.now()}`;
+    await saveLiveRecording({
+      id: recId,
+      promptText,
+      sessionNumber,
+      features,
+      triggers,
+      usedTriggers,
+      durationSec: take?.durationSec ?? recorder.elapsedSec,
+      mimeType: take?.mimeType ?? 'audio/webm',
+      blob: take?.blob ?? new Blob([], { type: 'audio/webm' }),
+      createdAt: Date.now(),
+    });
+    // Do NOT force immediate playback — save for next session's Delayed Audit
+    onSaved(recId);
+  };
+
+  return (
+    <Card elevated className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
+          Spontaneous Speaking · 60s Target
+        </span>
+        <span className="mono-phonetic text-sm font-bold text-[var(--ink-primary)]">
+          {recorder.elapsedSec}s / 60s
+        </span>
+      </div>
+
+      <p className="text-lg font-semibold text-[var(--ink-primary)] leading-snug">
+        {promptText}
+      </p>
+
+      {triggers.length > 0 && (
+        <div>
+          <p className="text-xs font-semibold text-[var(--ink-muted)] mb-1.5">
+            Click off Trigger Pills as you say them naturally:
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {triggers.map((t) => (
+              <TagChip
+                key={t}
+                label={t}
+                active={usedTriggers.includes(t)}
+                tone="warm"
+                onClick={() => toggleTrigger(t)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {recorder.error && (
+        <p className="text-xs text-[var(--rate-slipped)]">{recorder.error}</p>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+        {!recorder.isRecording ? (
+          <Button variant="warm" size="lg" onClick={() => recorder.startRecording()}>
+            <Mic className="w-4 h-4" /> Start 60s Recording
+          </Button>
+        ) : (
+          <Button variant="primary" size="lg" onClick={finishAndSave}>
+            <Square className="w-4 h-4" /> Save Recording (Audit Tomorrow)
+          </Button>
+        )}
+
+        {!recorder.isRecording && (
+          <Button variant="ghost" size="sm" onClick={onSkip}>
+            Skip Live Step
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function DelayedAuditBlock({
+  recording,
+  onFlagSlip,
+  onDone,
+}: {
+  recording?: AudioRecording;
+  onFlagSlip?: (word: string, features?: FeatureTag[]) => void;
+  onDone: () => void;
+}) {
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [ratings, setRatings] = useState<Partial<Record<FeatureTag, Rating>>>({});
+  const [flagWord, setFlagWord] = useState('');
+
+  useEffect(() => {
+    if (!recording || recording.blob.size === 0) {
+      setAudioUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(recording.blob);
+    setAudioUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [recording?.id]);
+
+  if (!recording) {
+    return (
+      <Card elevated className="space-y-3 text-center py-5">
+        <p className="text-sm font-medium text-[var(--ink-primary)]">
+          Delayed Audit Ready Next Session
+        </p>
+        <p className="text-xs text-[var(--ink-muted)]">
+          Your 60-second recording is saved and will queue here next session for fresh-ears review.
+        </p>
+        <Button variant="primary" onClick={onDone}>
+          Finish Session
+        </Button>
+      </Card>
+    );
+  }
+
+  const handleQuickFlag = async () => {
+    const trimmed = flagWord.trim();
+    if (!trimmed) {
+      onFlagSlip?.('', recording.features.slice(0, 2));
+      return;
+    }
+    if (onFlagSlip) {
+      onFlagSlip(trimmed, recording.features.slice(0, 2));
+    } else {
+      await db.loggedSlips.put({
+        id: `slip-audit-${Date.now()}`,
+        wordOrPhrase: trimmed,
+        contextNote: 'Flagged during Delayed Audit',
+        features: recording.features.slice(0, 2),
+        createdAt: Date.now(),
+        status: 'queued',
+      });
+    }
+    setFlagWord('');
+  };
+
+  const handleSaveAudit = async () => {
+    await db.recordings.update(recording.id, {
+      auditedAt: Date.now(),
+      auditRatings: ratings,
+    });
+    const list = Object.entries(ratings).map(([feature, rating]) => ({
+      feature: feature as FeatureTag,
+      rating: rating as Rating,
+    }));
+    await recordLiveAuditRatings(list);
+    onDone();
+  };
+
+  return (
+    <Card elevated className="space-y-4">
+      <div>
+        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
+          Previous 60s Recording
+        </span>
+        <p className="text-sm font-medium text-[var(--ink-primary)] mt-1">
+          {recording.promptText || 'Spontaneous live transfer recording'}
+        </p>
+      </div>
+
+      {audioUrl ? (
+        <audio src={audioUrl} controls className="w-full h-10" />
+      ) : (
+        <p className="text-xs text-[var(--ink-muted)]">
+          (Silent/placeholder recording from previous session)
+        </p>
+      )}
+
+      {/* 1-Click + Log Slip during playback */}
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={flagWord}
+          onChange={(e) => setFlagWord(e.target.value)}
+          placeholder="Heard a slip? Optional word..."
+          className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--ink-primary)]"
+        />
+        <Button variant="warm" size="md" onClick={handleQuickFlag}>
+          <Flag className="w-4 h-4" /> + Log Slip
+        </Button>
+      </div>
+
+      {/* Quick self-check tags */}
+      <div className="space-y-2">
+        <p className="text-xs font-semibold text-[var(--ink-secondary)]">
+          Quick self-check tags:
+        </p>
+        {recording.features.map((f) => (
+          <div key={f} className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-[var(--ink-primary)]">
+              {FEATURE_META[f]?.label ?? f}
+            </span>
+            <div className="flex gap-1.5">
+              {(['clean', 'shaky', 'slipped'] as const).map((r) => (
+                <Button
+                  key={r}
+                  size="sm"
+                  variant={ratings[f] === r ? r : 'ghost'}
+                  onClick={() => setRatings((p) => ({ ...p, [f]: r }))}
+                >
+                  {r}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <Button variant="primary" size="lg" onClick={handleSaveAudit} className="w-full">
+        Save Audit & Finish Session
+      </Button>
+    </Card>
+  );
+}

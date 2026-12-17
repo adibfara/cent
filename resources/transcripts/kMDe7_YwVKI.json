@@ -1,0 +1,1211 @@
+{
+  "schemaVersion": 1,
+  "videoId": "kMDe7_YwVKI",
+  "youtubeUrl": "https://www.youtube.com/watch?v=kMDe7_YwVKI&t=316s",
+  "speaker": "Mark",
+  "chapters": [
+    {
+      "title": "Chapter 1: Following the fun",
+      "startSec": 3
+    },
+    {
+      "title": "Chapter 2: Case study: Into the Breach",
+      "startSec": 63
+    },
+    {
+      "title": "Chapter 3: Accidental game mechanics",
+      "startSec": 160
+    },
+    {
+      "title": "Chapter 4: Designing through prototyping",
+      "startSec": 268
+    },
+    {
+      "title": "Chapter 5: Refining game mechanics",
+      "startSec": 379
+    },
+    {
+      "title": "Chapter 6: Failing fast to succeed",
+      "startSec": 489
+    },
+    {
+      "title": "Chapter 7: Listening to your game",
+      "startSec": 558
+    }
+  ],
+  "clips": [
+    {
+      "id": "kMDe7_YwVKI_3_12",
+      "startSec": 3,
+      "endSec": 12,
+      "chapter": "Chapter 1: Following the fun",
+      "text": "It's almost impossible to imagine the game Ape Out without an ape. And yet, that's exactly how it started life.",
+      "primaryFeat": "clipping",
+      "matches": {
+        "dark-l": [
+          "almost",
+          "impossible"
+        ],
+        "thought-cure": [
+          "almost"
+        ],
+        "aspiration": [
+          "impossible"
+        ],
+        "trap-a": [
+          "imagine",
+          "exactly"
+        ],
+        "weak-forms": [
+          "the",
+          "an",
+          "And"
+        ],
+        "clipping": [
+          "Ape",
+          "Out",
+          "without",
+          "life"
+        ],
+        "glottal-t": [
+          "Out",
+          "yet",
+          "it"
+        ],
+        "clusters": [
+          "exactly",
+          "started"
+        ]
+      },
+      "triggerWords": [
+        "ape",
+        "out",
+        "without"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_12_21",
+      "startSec": 12,
+      "endSec": 21,
+      "chapter": "Chapter 1: Following the fun",
+      "text": "According to designer Gabe Cuzzillo, this was supposed to be a time-looping stealth game where you'd use push and grab mechanics to slink along walls.",
+      "primaryFeat": "thought-cure",
+      "matches": {
+        "aspiration": [
+          "According",
+          "supposed",
+          "time-looping",
+          "push",
+          "mechanics"
+        ],
+        "thought-cure": [
+          "According",
+          "walls"
+        ],
+        "weak-forms": [
+          "to",
+          "was",
+          "a",
+          "and"
+        ],
+        "goose-front": [
+          "time-looping",
+          "use"
+        ],
+        "dark-l": [
+          "stealth",
+          "walls"
+        ],
+        "clusters": [
+          "stealth"
+        ],
+        "trap-a": [
+          "grab",
+          "mechanics"
+        ]
+      },
+      "triggerWords": [
+        "according",
+        "walls"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_43_48",
+      "startSec": 43,
+      "endSec": 48,
+      "chapter": "Chapter 1: Following the fun",
+      "text": "He removed everything that didn't need to be there, like stealth and time-loops.",
+      "primaryFeat": "goose-front",
+      "matches": {
+        "goose-front": [
+          "removed",
+          "time-loops"
+        ],
+        "weak-forms": [
+          "that",
+          "to",
+          "and"
+        ],
+        "glottal-t": [
+          "that",
+          "didn't"
+        ],
+        "clipping": [
+          "like",
+          "time-loops"
+        ],
+        "dark-l": [
+          "stealth"
+        ],
+        "clusters": [
+          "stealth"
+        ],
+        "aspiration": [
+          "time-loops"
+        ]
+      },
+      "triggerWords": [
+        "removed",
+        "time loops"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_79_88",
+      "startSec": 79,
+      "endSec": 88,
+      "chapter": "Chapter 2: Case study: Into the Breach",
+      "text": "This game started life as a pretty standard Advance Wars-style game, where enemies chose attacks at random and hid their intentions until their turn.",
+      "primaryFeat": "linking-r",
+      "matches": {
+        "clusters": [
+          "started",
+          "standard",
+          "Wars-style"
+        ],
+        "clipping": [
+          "life"
+        ],
+        "weak-forms": [
+          "as",
+          "a",
+          "at",
+          "and"
+        ],
+        "aspiration": [
+          "pretty",
+          "attacks",
+          "intentions",
+          "until",
+          "turn"
+        ],
+        "trap-a": [
+          "standard",
+          "Advance",
+          "attacks",
+          "random"
+        ],
+        "dark-l": [
+          "Wars-style",
+          "until"
+        ],
+        "thought-cure": [
+          "Wars-style"
+        ],
+        "linking-r": [
+          "where enemies",
+          "their intentions"
+        ],
+        "glottal-t": [
+          "at"
+        ]
+      },
+      "triggerWords": [
+        "where enemies",
+        "their intentions"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_112_118",
+      "startSec": 112,
+      "endSec": 118,
+      "chapter": "Chapter 2: Case study: Into the Breach",
+      "text": "Because, if you know what the enemies are going to do, can't you just move your own units out of their attack zone?",
+      "primaryFeat": "linking-r",
+      "matches": {
+        "aspiration": [
+          "Because",
+          "can't",
+          "attack"
+        ],
+        "weak-forms": [
+          "you",
+          "are",
+          "to",
+          "of"
+        ],
+        "glottal-t": [
+          "what"
+        ],
+        "goose-front": [
+          "move",
+          "units"
+        ],
+        "linking-r": [
+          "your own",
+          "their attack"
+        ],
+        "clipping": [
+          "out"
+        ],
+        "trap-a": [
+          "attack"
+        ]
+      },
+      "triggerWords": [
+        "your own",
+        "their attack"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_118_126",
+      "startSec": 118,
+      "endSec": 126,
+      "chapter": "Chapter 2: Case study: Into the Breach",
+      "text": "Alright, maybe the game is actually about protecting static buildings. And so now it's about pushing the enemies around so their attacks will miss.",
+      "primaryFeat": "dark-l",
+      "matches": {
+        "dark-l": [
+          "Alright",
+          "buildings",
+          "will"
+        ],
+        "glottal-t": [
+          "Alright",
+          "about"
+        ],
+        "clipping": [
+          "Alright",
+          "about"
+        ],
+        "weak-forms": [
+          "the",
+          "And"
+        ],
+        "trap-a": [
+          "actually",
+          "static",
+          "attacks"
+        ],
+        "aspiration": [
+          "protecting",
+          "pushing",
+          "attacks"
+        ],
+        "clusters": [
+          "static"
+        ],
+        "linking-r": [
+          "their attacks"
+        ]
+      },
+      "triggerWords": [
+        "alright",
+        "buildings",
+        "will"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_180_188",
+      "startSec": 180,
+      "endSec": 188,
+      "chapter": "Chapter 3: Accidental game mechanics",
+      "text": "Designer Ryan Clark wanted to see if he could put Spelunky's quick-fire decision making into a more traditional turn-based dungeon crawler.",
+      "primaryFeat": "thought-cure",
+      "matches": {
+        "weak-forms": [
+          "to",
+          "could",
+          "a"
+        ],
+        "glottal-t": [
+          "put"
+        ],
+        "aspiration": [
+          "put",
+          "quick-fire",
+          "turn-based",
+          "crawler"
+        ],
+        "thought-cure": [
+          "more",
+          "crawler"
+        ],
+        "dark-l": [
+          "traditional"
+        ],
+        "clipping": [
+          "turn-based"
+        ]
+      },
+      "triggerWords": [
+        "more",
+        "crawler"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_233_242",
+      "startSec": 233,
+      "endSec": 242,
+      "chapter": "Chapter 3: Accidental game mechanics",
+      "text": "That wasn't the plan, but the developers realised that this actually added enormous depth and a whole extra dimension to the game - so they kept it.",
+      "primaryFeat": "trap-a",
+      "matches": {
+        "weak-forms": [
+          "That",
+          "the",
+          "but",
+          "and",
+          "a",
+          "to"
+        ],
+        "glottal-t": [
+          "That",
+          "wasn't",
+          "but",
+          "it"
+        ],
+        "aspiration": [
+          "plan",
+          "kept"
+        ],
+        "trap-a": [
+          "plan",
+          "actually",
+          "added"
+        ],
+        "thought-cure": [
+          "enormous"
+        ],
+        "clusters": [
+          "extra"
+        ]
+      },
+      "triggerWords": [
+        "plan",
+        "actually",
+        "added"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_289_297",
+      "startSec": 289,
+      "endSec": 297,
+      "chapter": "Chapter 4: Designing through prototyping",
+      "text": "To realise what's interesting, and be willing to explore those aspects… even if they don't totally align with what you originally had in mind.",
+      "primaryFeat": "clusters",
+      "matches": {
+        "weak-forms": [
+          "To",
+          "and",
+          "you",
+          "had"
+        ],
+        "clusters": [
+          "interesting",
+          "explore",
+          "aspects"
+        ],
+        "thought-cure": [
+          "explore"
+        ],
+        "trap-a": [
+          "aspects"
+        ],
+        "glottal-t": [
+          "don't"
+        ],
+        "aspiration": [
+          "totally"
+        ]
+      },
+      "triggerWords": [
+        "interesting",
+        "explore",
+        "aspects"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_330_338",
+      "startSec": 330,
+      "endSec": 338,
+      "chapter": "Chapter 4: Designing through prototyping",
+      "text": "It just wanted to be a puzzle game, just obviously. And I just rolled with that, I just expanded the hacking mechanic to a crazy extent.",
+      "primaryFeat": "trap-a",
+      "matches": {
+        "glottal-t": [
+          "It",
+          "that",
+          "extent"
+        ],
+        "weak-forms": [
+          "to",
+          "a",
+          "And",
+          "the"
+        ],
+        "dark-l": [
+          "puzzle",
+          "rolled"
+        ],
+        "aspiration": [
+          "puzzle",
+          "mechanic",
+          "crazy"
+        ],
+        "clusters": [
+          "expanded",
+          "extent"
+        ],
+        "trap-a": [
+          "expanded",
+          "hacking",
+          "mechanic"
+        ]
+      },
+      "triggerWords": [
+        "expanded",
+        "hacking",
+        "mechanic"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_353_359",
+      "startSec": 353,
+      "endSec": 359,
+      "chapter": "Chapter 4: Designing through prototyping",
+      "text": "But it can still be used as development goes on, and the game starts to form and settle into rock.",
+      "primaryFeat": "weak-forms",
+      "matches": {
+        "weak-forms": [
+          "But",
+          "can",
+          "as",
+          "and",
+          "the",
+          "to"
+        ],
+        "glottal-t": [
+          "it",
+          "development"
+        ],
+        "dark-l": [
+          "still"
+        ],
+        "clusters": [
+          "still",
+          "starts"
+        ],
+        "goose-front": [
+          "used"
+        ],
+        "clipping": [
+          "starts"
+        ],
+        "thought-cure": [
+          "form"
+        ]
+      },
+      "triggerWords": [
+        "but it",
+        "can still",
+        "as development"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_359_369",
+      "startSec": 359,
+      "endSec": 369,
+      "chapter": "Chapter 4: Designing through prototyping",
+      "text": "Like, for content generation: Jonathan Blow has said that the puzzles in Braid were simply a showcase of the unexpected consequences of his time-travelling game engine.",
+      "primaryFeat": "clusters",
+      "matches": {
+        "clipping": [
+          "Like"
+        ],
+        "weak-forms": [
+          "for",
+          "has",
+          "that",
+          "the",
+          "were",
+          "a",
+          "of"
+        ],
+        "glottal-t": [
+          "content",
+          "that"
+        ],
+        "aspiration": [
+          "content",
+          "puzzles",
+          "consequences",
+          "time-travelling"
+        ],
+        "dark-l": [
+          "puzzles"
+        ],
+        "clusters": [
+          "simply",
+          "unexpected",
+          "time-travelling"
+        ],
+        "trap-a": [
+          "time-travelling"
+        ]
+      },
+      "triggerWords": [
+        "simply",
+        "unexpected",
+        "time travelling"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_473_479",
+      "startSec": 473,
+      "endSec": 479,
+      "chapter": "Chapter 5: Refining game mechanics",
+      "text": "It took Tom years to to figure out that the on-ship combat was the most interesting bit.",
+      "primaryFeat": "glottal-t",
+      "matches": {
+        "glottal-t": [
+          "It",
+          "out",
+          "that",
+          "combat",
+          "bit"
+        ],
+        "aspiration": [
+          "took",
+          "Tom",
+          "combat"
+        ],
+        "weak-forms": [
+          "to",
+          "that",
+          "was",
+          "the"
+        ],
+        "linking-r": [
+          "figure out"
+        ],
+        "clipping": [
+          "out",
+          "most"
+        ],
+        "clusters": [
+          "interesting"
+        ]
+      },
+      "triggerWords": [
+        "it",
+        "out",
+        "that"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_497_505",
+      "startSec": 497,
+      "endSec": 505,
+      "chapter": "Chapter 6: Failing fast to succeed",
+      "text": "When he coined this phrase, he actually started it with a well-known idiom from the world of design and entrepreneurship: \"fail fast\".",
+      "primaryFeat": "dark-l",
+      "matches": {
+        "aspiration": [
+          "coined"
+        ],
+        "trap-a": [
+          "actually"
+        ],
+        "clusters": [
+          "started",
+          "entrepreneurship"
+        ],
+        "glottal-t": [
+          "it"
+        ],
+        "weak-forms": [
+          "a",
+          "from",
+          "the",
+          "of",
+          "and"
+        ],
+        "dark-l": [
+          "well-known",
+          "world",
+          "fail"
+        ],
+        "clipping": [
+          "fast"
+        ]
+      },
+      "triggerWords": [
+        "well known",
+        "world",
+        "fail"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_558_564",
+      "startSec": 558,
+      "endSec": 564,
+      "chapter": "Chapter 7: Listening to your game",
+      "text": "Another technique is to use tools that suit rapid prototyping, like Game Maker and Godot.",
+      "primaryFeat": "goose-front",
+      "matches": {
+        "clipping": [
+          "technique",
+          "suit",
+          "like"
+        ],
+        "weak-forms": [
+          "to",
+          "that",
+          "and"
+        ],
+        "goose-front": [
+          "use",
+          "tools",
+          "suit"
+        ],
+        "dark-l": [
+          "tools"
+        ],
+        "aspiration": [
+          "tools",
+          "prototyping"
+        ],
+        "glottal-t": [
+          "that",
+          "suit"
+        ],
+        "trap-a": [
+          "rapid"
+        ],
+        "linking-r": [
+          "Maker and"
+        ]
+      },
+      "triggerWords": [
+        "use",
+        "tools",
+        "suit"
+      ]
+    },
+    {
+      "id": "kMDe7_YwVKI_589_595",
+      "startSec": 589,
+      "endSec": 595,
+      "chapter": "Chapter 7: Listening to your game",
+      "text": "And to quickly focus on design and mechanics, you can use placeholder art, music, and plot.",
+      "primaryFeat": "aspiration",
+      "matches": {
+        "weak-forms": [
+          "And",
+          "to",
+          "you",
+          "can"
+        ],
+        "aspiration": [
+          "quickly",
+          "mechanics",
+          "placeholder",
+          "plot"
+        ],
+        "trap-a": [
+          "mechanics"
+        ],
+        "goose-front": [
+          "use",
+          "music"
+        ],
+        "dark-l": [
+          "placeholder"
+        ],
+        "linking-r": [
+          "placeholder art"
+        ],
+        "clipping": [
+          "placeholder",
+          "art"
+        ],
+        "glottal-t": [
+          "art",
+          "plot"
+        ]
+      },
+      "triggerWords": [
+        "quickly",
+        "mechanics",
+        "placeholder"
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "startSec": 3,
+      "endSec": 12,
+      "text": "It's almost impossible to imagine the game Ape Out without an ape. And yet, that's exactly how it started life."
+    },
+    {
+      "startSec": 12,
+      "endSec": 21,
+      "text": "According to designer Gabe Cuzzillo, this was supposed to be a time-looping stealth game where you'd use push and grab mechanics to slink along walls."
+    },
+    {
+      "startSec": 21,
+      "endSec": 33,
+      "text": "But if there were going to be guards in the game, then naturally you should be able to use those same mechanics on them, leading to gameplay that has you holding guards hostage and chucking them at walls."
+    },
+    {
+      "startSec": 33,
+      "endSec": 43,
+      "text": "This turned out to be the most interesting part of the game: and so Gabe decided to wildly change direction and actually build the game around this core concept."
+    },
+    {
+      "startSec": 43,
+      "endSec": 48,
+      "text": "He removed everything that didn't need to be there, like stealth and time-loops."
+    },
+    {
+      "startSec": 48,
+      "endSec": 59,
+      "text": "And did whatever he could to emphasise this idea - most notably, by swapping the bald guy for a rampaging, 300-pound gorilla."
+    },
+    {
+      "startSec": 59,
+      "endSec": 63,
+      "text": "This is an example of a game design methodology called \"Follow the Fun\"."
+    },
+    {
+      "startSec": 63,
+      "endSec": 75,
+      "text": "It’s the deceptively simple idea that designers should ignore their plans and preconceived ideas - and instead look to the game itself to find out where the development should lead."
+    },
+    {
+      "startSec": 75,
+      "endSec": 79,
+      "text": "So take the microscopic tactics gem, Into the Breach."
+    },
+    {
+      "startSec": 79,
+      "endSec": 88,
+      "text": "This game started life as a pretty standard Advance Wars-style game, where enemies chose attacks at random and hid their intentions until their turn."
+    },
+    {
+      "startSec": 88,
+      "endSec": 95,
+      "text": "But one foe in the game would show you exactly what they were about to do on their turn, by highlighting the tile they were going to attack."
+    },
+    {
+      "startSec": 95,
+      "endSec": 106,
+      "text": "The developers at Subset realised that this was the single most enjoyable part, and so decided to focus the rest of the game almost exclusively on these telegraphed attacks."
+    },
+    {
+      "startSec": 106,
+      "endSec": 112,
+      "text": "And this actually helped dictate the rest of the design decisions that the studio had to make."
+    },
+    {
+      "startSec": 112,
+      "endSec": 118,
+      "text": "Because, if you know what the enemies are going to do, can't you just move your own units out of their attack zone?"
+    },
+    {
+      "startSec": 118,
+      "endSec": 126,
+      "text": "Alright, maybe the game is actually about protecting static buildings. And so now it's about pushing the enemies around so their attacks will miss."
+    },
+    {
+      "startSec": 126,
+      "endSec": 131,
+      "text": "But actually, you could use this to trick the enemies into killing each other."
+    },
+    {
+      "startSec": 131,
+      "endSec": 139,
+      "text": "You can probably see why the designers who use this method often say that their game, to some extent, designed itself."
+    },
+    {
+      "startSec": 139,
+      "endSec": 147,
+      "text": "Here's Sam Coster from Crashlands-developer Butterscotch Shenanigans. SAM COSTER: \"We like to think about this process as the game discovering itself over time."
+    },
+    {
+      "startSec": 147,
+      "endSec": 153,
+      "text": "Because as iterators, rather than designers, it's our job to simply play the game, listen"
+    },
+    {
+      "startSec": 153,
+      "endSec": 160,
+      "text": "to it, feel it, and kind of feel out what it seems to want to become - and just follow the trails of what's fun.\""
+    },
+    {
+      "startSec": 160,
+      "endSec": 168,
+      "text": "Now, the idea of a game designing itself is surely rather exciting for those looking to make the next big hit."
+    },
+    {
+      "startSec": 168,
+      "endSec": 174,
+      "text": "But, it's not like amazing game ideas just appear from the ether. So, where do they come from?"
+    },
+    {
+      "startSec": 174,
+      "endSec": 180,
+      "text": "Well, let's look at the origins of the rhythm-based roguelike Crypt of the Necrodancer."
+    },
+    {
+      "startSec": 180,
+      "endSec": 188,
+      "text": "Designer Ryan Clark wanted to see if he could put Spelunky's quick-fire decision making into a more traditional turn-based dungeon crawler."
+    },
+    {
+      "startSec": 188,
+      "endSec": 194,
+      "text": "So he made a quick prototype of a roguelike where you only have a second to make your next turn."
+    },
+    {
+      "startSec": 194,
+      "endSec": 205,
+      "text": "When he played it, Ryan realised that it had an almost rhythmic-like quality - and it became obvious that the game should be set to music."
+    },
+    {
+      "startSec": 205,
+      "endSec": 209,
+      "text": "Or perhaps we should take a look at the iconic mid-air movement of Rocket League."
+    },
+    {
+      "startSec": 209,
+      "endSec": 217,
+      "text": "When Psyonix was working on the game's predecessor, Supersonic Acrobatic Rocket-Powered Battle-Cars - they've learned a lot about marketing since then."
+    },
+    {
+      "startSec": 217,
+      "endSec": 226,
+      "text": "Uh, they had built a game about battling cars, but wanted to add a speed boost mechanic. So the devs simply applied a physics force to the back of the car."
+    },
+    {
+      "startSec": 226,
+      "endSec": 233,
+      "text": "In testing, they discovered that players could use that force in mid-air to rocket about the arena."
+    },
+    {
+      "startSec": 233,
+      "endSec": 242,
+      "text": "That wasn't the plan, but the developers realised that this actually added enormous depth and a whole extra dimension to the game - so they kept it."
+    },
+    {
+      "startSec": 242,
+      "endSec": 247,
+      "text": "The studio says “we developed this mechanic almost by accident”."
+    },
+    {
+      "startSec": 247,
+      "endSec": 254,
+      "text": "In fact, there's a whole history of games where bugs, glitches, and accidents in the development process were turned into features."
+    },
+    {
+      "startSec": 254,
+      "endSec": 262,
+      "text": "For example, Hideki Kamiya found a bug in Onimusha: Warlords that let you juggle enemies in the air by repeatedly slashing them."
+    },
+    {
+      "startSec": 262,
+      "endSec": 268,
+      "text": "It was fixed in Onimusha, but Kamiya developed it further, and turned it into the premiere game mechanic of Devil May Cry."
+    },
+    {
+      "startSec": 268,
+      "endSec": 279,
+      "text": "The point being, this process involves taking some initial idea - however loose, fuzzy, or unoriginal it might be - and actually building a working prototype."
+    },
+    {
+      "startSec": 279,
+      "endSec": 289,
+      "text": "And it's here - during the process of coding and playing - that new ideas can spring up. And so it's up to the designer to be open and attentive to what the game is saying."
+    },
+    {
+      "startSec": 289,
+      "endSec": 297,
+      "text": "To realise what's interesting, and be willing to explore those aspects… even if they don't totally align with what you originally had in mind."
+    },
+    {
+      "startSec": 297,
+      "endSec": 307,
+      "text": "That's how Gunpoint went from being about a robot in space who drops fridges on people, to being a puzzle game about a spy who re-wires buildings."
+    },
+    {
+      "startSec": 307,
+      "endSec": 315,
+      "text": "That re-wire mechanic was just one possible idea for a hacking mini-game in a side-scrolling Deus Ex-inspired game."
+    },
+    {
+      "startSec": 315,
+      "endSec": 322,
+      "text": "But as soon as designer Tom Francis started prototyping it, the game that would eventually become Gunpoint started to emerge."
+    },
+    {
+      "startSec": 322,
+      "endSec": 330,
+      "text": "Here's Tom: TOM FRANCIS: “It just immediately became obvious that this should become a puzzle game. That was just a puzzle mechanic. And so Gunpoint just kind of told me what it wanted to be."
+    },
+    {
+      "startSec": 330,
+      "endSec": 338,
+      "text": "It just wanted to be a puzzle game, just obviously. And I just rolled with that, I just expanded the hacking mechanic to a crazy extent."
+    },
+    {
+      "startSec": 338,
+      "endSec": 346,
+      "text": "I built the whole game around it.\" So this process generally causes the most significant changes towards the beginning"
+    },
+    {
+      "startSec": 346,
+      "endSec": 353,
+      "text": "of a game’s development - which is the point that Sam Coster describes the game as a white hot ball of malleable magma."
+    },
+    {
+      "startSec": 353,
+      "endSec": 359,
+      "text": "But it can still be used as development goes on, and the game starts to form and settle into rock."
+    },
+    {
+      "startSec": 359,
+      "endSec": 369,
+      "text": "Like, for content generation: Jonathan Blow has said that the puzzles in Braid were simply a showcase of the unexpected consequences of his time-travelling game engine."
+    },
+    {
+      "startSec": 369,
+      "endSec": 379,
+      "text": "Blow says \"I had a curator role, cleaning up the answers and presenting them in such a way that they could be enjoyed by the game’s players.” More on that in this video."
+    },
+    {
+      "startSec": 379,
+      "endSec": 382,
+      "text": "Or, it can be used for listening to player feedback."
+    },
+    {
+      "startSec": 382,
+      "endSec": 389,
+      "text": "When Chris Hecker made SpyParty, players found all sorts of exploits and unintended ways to play the game."
+    },
+    {
+      "startSec": 389,
+      "endSec": 400,
+      "text": "Instead of fixing these “bugs”, Chris leaned into them and made them an official part of the game - pushing the experience towards being more about mind-games and psychological tricks."
+    },
+    {
+      "startSec": 400,
+      "endSec": 404,
+      "text": "And it can simply be used to help guide the general development of a game."
+    },
+    {
+      "startSec": 404,
+      "endSec": 413,
+      "text": "Here's Subnautica designer Charlie Cleveland: CHARLIE CLEVELAND: \"You kind of think you know where you're going. You have some place on the horizon. And there's many paths and you don't know how to get there."
+    },
+    {
+      "startSec": 413,
+      "endSec": 425,
+      "text": "But if you listen to the game it will tell you where it wants to go.\" That's how his studio made a horror game, without that ever being the intention at the start of the project."
+    },
+    {
+      "startSec": 425,
+      "endSec": 432,
+      "text": "Now obviously, this sort of design process can make it very difficult to predict how long a game will take to make."
+    },
+    {
+      "startSec": 432,
+      "endSec": 441,
+      "text": "This is one reason why the methodology is more popular in the world of indies - rather than the fiercely regimented world of blockbuster game production."
+    },
+    {
+      "startSec": 441,
+      "endSec": 446,
+      "text": "Like, when Tom Francis made his second game, Heat Signature, he hoped that the fuzzy idea"
+    },
+    {
+      "startSec": 446,
+      "endSec": 453,
+      "text": "of “you go inside spaceships” would magically lead to good stuff - just like had happened with Gunpoint."
+    },
+    {
+      "startSec": 453,
+      "endSec": 457,
+      "text": "But… it just didn't. At least, not for a very long time."
+    },
+    {
+      "startSec": 457,
+      "endSec": 466,
+      "text": "In truth, Tom realised that he had to make a butt-load of stuff in order to find out what made the game interesting, which lead to a protracted development where he made"
+    },
+    {
+      "startSec": 466,
+      "endSec": 473,
+      "text": "a ship generation system, artificial intelligence, a combat system, a whole galaxy map with an economy, and so on."
+    },
+    {
+      "startSec": 473,
+      "endSec": 479,
+      "text": "It took Tom years to to figure out that the on-ship combat was the most interesting bit."
+    },
+    {
+      "startSec": 479,
+      "endSec": 489,
+      "text": "And so that's why it’s worth remembering that the real phrase is actually a bit longer than just \"Follow the Fun\". I traced the coinage of the phrase back to this guy - Marc LeBlanc."
+    },
+    {
+      "startSec": 489,
+      "endSec": 497,
+      "text": "He’s a designer who worked on Thief and System Shock, and an educator who helped come up with ideas like the MDA framework."
+    },
+    {
+      "startSec": 497,
+      "endSec": 505,
+      "text": "When he coined this phrase, he actually started it with a well-known idiom from the world of design and entrepreneurship: \"fail fast\"."
+    },
+    {
+      "startSec": 505,
+      "endSec": 512,
+      "text": "That’s the process of throwing something together as quickly as possible, to see what works and what doesn't."
+    },
+    {
+      "startSec": 512,
+      "endSec": 520,
+      "text": "It doesn't matter if you fail, because you didn't waste much time - but that so-called \"failure\" will tell you so much about what direction the next attempt should take."
+    },
+    {
+      "startSec": 520,
+      "endSec": 531,
+      "text": "So, perhaps there are some concrete techniques for speeding up the iteration process? Well, one is something all GMTK viewers will be familiar with: Game Jams."
+    },
+    {
+      "startSec": 531,
+      "endSec": 537,
+      "text": "Those frantic game creation marathons where you have to try and make a game in, perhaps, a single weekend."
+    },
+    {
+      "startSec": 537,
+      "endSec": 544,
+      "text": "Arvi Teikari, who dreamt up the award-winning puzzler Baba is You at a Game Jam, speaks to the power of these events:"
+    },
+    {
+      "startSec": 544,
+      "endSec": 551,
+      "text": "ARVI TEIKARI: \"The whole idea is you can take a prototype that you have in your head and try to make something around it. if it doesn't work, that's fine."
+    },
+    {
+      "startSec": 551,
+      "endSec": 558,
+      "text": "you can toss it away after the game jam. you are not committed to the idea for longer than the game jam takes\"."
+    },
+    {
+      "startSec": 558,
+      "endSec": 564,
+      "text": "Another technique is to use tools that suit rapid prototyping, like Game Maker and Godot."
+    },
+    {
+      "startSec": 564,
+      "endSec": 570,
+      "text": "Or perhaps paper prototypes, LEGO, or the PS4 game-creation suite Dreams."
+    },
+    {
+      "startSec": 570,
+      "endSec": 581,
+      "text": "If you've already made most of the game and just want to generate content, you can develop some custom level creation tools to speed up the creative process - and get more people on board to help."
+    },
+    {
+      "startSec": 581,
+      "endSec": 589,
+      "text": "So, for Mario Galaxy 2, Nintendo made simple level creation tools to encourage everyone on the team to think up unique mechanics."
+    },
+    {
+      "startSec": 589,
+      "endSec": 595,
+      "text": "And to quickly focus on design and mechanics, you can use placeholder art, music, and plot."
+    },
+    {
+      "startSec": 595,
+      "endSec": 603,
+      "text": "When Klei made the very first game jam prototype of Don't Starve, the hero of the game was actually represented by…"
+    },
+    {
+      "startSec": 603,
+      "endSec": 604,
+      "text": "Link, from Zelda."
+    },
+    {
+      "startSec": 604,
+      "endSec": 611,
+      "text": "And finally, it can actually help to have something about the game that absolutely cannot change."
+    },
+    {
+      "startSec": 611,
+      "endSec": 623,
+      "text": "Sunni Pavolic from thatgamecompany says the studio used a very iterative methodology when making Journey, but always with the idea that this game would explore the theme of love."
+    },
+    {
+      "startSec": 623,
+      "endSec": 633,
+      "text": "This gave everyone on the team a singular direction to follow, and helped narrow the range of possible ideas that they might discover and develop."
+    },
+    {
+      "startSec": 633,
+      "endSec": 642,
+      "text": "So if there’s one thing I’d want you to take away from this video: it’s to stop waiting for the perfect game idea to come along."
+    },
+    {
+      "startSec": 642,
+      "endSec": 653,
+      "text": "It’s easy to look at something like Ape Out, Crypt of the Necrodancer, or Crashlands and assume that these games were designed in a flash of insight - which seamlessly transitioned into the final game."
+    },
+    {
+      "startSec": 653,
+      "endSec": 662,
+      "text": "And so if you can’t come up with an idea as good as these ones - why bother trying? But as I’ve shown in this video, nothing could be further from the truth."
+    },
+    {
+      "startSec": 662,
+      "endSec": 669,
+      "text": "In reality, the thing that ties all of these developers together is that they got started and they built something."
+    },
+    {
+      "startSec": 669,
+      "endSec": 677,
+      "text": "And it was only then - as the designers tried new ideas, played their prototypes, and even created bugs - that the games we know today started to form."
+    },
+    {
+      "startSec": 677,
+      "endSec": 688,
+      "text": "They’re great designers not because they came up with amazing ideas - but because they knew how to listen to the game, knew which avenues to follow, knew how to fail fast and"
+    },
+    {
+      "startSec": 688,
+      "endSec": 694,
+      "text": "fail often, and knew how to coalesce these disparate ideas into something coherent."
+    },
+    {
+      "startSec": 694,
+      "endSec": 702,
+      "text": "So if you watch Game Maker’s Toolkit and think you might like to make a game - don’t wait for the perfect idea. Build something."
+    },
+    {
+      "startSec": 702,
+      "endSec": 708,
+      "text": "And then you can listen to the game, follow the fun - and you might just discover that the game, in some small way, designs itself."
+    }
+  ]
+}

@@ -1,0 +1,1524 @@
+{
+  "videoId": "5ycSvC0ZM0k",
+  "youtubeUrl": "https://www.youtube.com/watch?v=5ycSvC0ZM0k",
+  "name": "Mark",
+  "chapters": [
+    {
+      "title": "Chapter 1: Intro",
+      "timestamp": "0:00",
+      "startSec": 0
+    },
+    {
+      "title": "Chapter 2: My Advantage",
+      "timestamp": "1:06",
+      "startSec": 66
+    },
+    {
+      "title": "Chapter 3: Launch Day",
+      "timestamp": "3:39",
+      "startSec": 219
+    },
+    {
+      "title": "Chapter 4: Money",
+      "timestamp": "6:43",
+      "startSec": 403
+    },
+    {
+      "title": "Chapter 5: Patching the Game",
+      "timestamp": "11:14",
+      "startSec": 674
+    },
+    {
+      "title": "Chapter 6: Magnus Plush",
+      "timestamp": "15:36",
+      "startSec": 936
+    },
+    {
+      "title": "Chapter 7: Reviews",
+      "timestamp": "16:20",
+      "startSec": 980
+    },
+    {
+      "title": "Chapter 8: Learning from Mind Over Magnet",
+      "timestamp": "21:17",
+      "startSec": 1277
+    },
+    {
+      "title": "Chapter 9: What Went Right",
+      "timestamp": "25:00",
+      "startSec": 1500
+    },
+    {
+      "title": "Chapter 10: What Went Wrong",
+      "timestamp": "29:03",
+      "startSec": 1743
+    },
+    {
+      "title": "Chapter 11: Working Solo",
+      "timestamp": "34:01",
+      "startSec": 2041
+    },
+    {
+      "title": "Chapter 12: Conclusion",
+      "timestamp": "35:51",
+      "startSec": 2151
+    }
+  ],
+  "transcription": [
+    {
+      "timestamp": "0:00",
+      "startSec": 0,
+      "text": "Hi. Hi. Hi. Hi. Hi. My name's Mark, and I made a video game about..."
+    },
+    {
+      "timestamp": "0:08",
+      "startSec": 8,
+      "text": "Magnets. Magnets. Magnets. Magnets. So, this is it. The final episode of Developing."
+    },
+    {
+      "timestamp": "0:17",
+      "startSec": 17,
+      "text": "Mind Over Magnet has been on  sale for three or four weeks now,   and so now I can tell you everything."
+    },
+    {
+      "timestamp": "0:26",
+      "startSec": 26,
+      "text": "I'll tell you what it was like  to launch a game on Steam. I'll tell you exactly how many  copies of the game I sold."
+    },
+    {
+      "timestamp": "0:34",
+      "startSec": 34,
+      "text": "I'll tell you about all of the bugs  that came up in the first week."
+    },
+    {
+      "timestamp": "0:38",
+      "startSec": 38,
+      "text": "I'll tell you what the most negative reviews  of the game said, and I'll tell you what I   learned from making this game that will  help me if I ever make another video game."
+    },
+    {
+      "timestamp": "0:49",
+      "startSec": 49,
+      "text": "I will tell you it all. But before we get into that, it's time  to talk about the elephant in the room."
+    },
+    {
+      "timestamp": "0:57",
+      "startSec": 57,
+      "text": "♫ Music ♫"
+    },
+    {
+      "timestamp": "1:06",
+      "startSec": 66,
+      "text": "Okay, so a big goal with Developing was to give   you a super transparent look at what  it's like to make your own video game."
+    },
+    {
+      "timestamp": "1:16",
+      "startSec": 76,
+      "text": "And so I've tried to show you every step of  the process, from learning the game engine,   to making your first prototypes,  from running feedback sessions,"
+    },
+    {
+      "timestamp": "1:26",
+      "startSec": 86,
+      "text": "to wrangling with design problems, from hiring  a composer, to releasing the game on Steam."
+    },
+    {
+      "timestamp": "1:34",
+      "startSec": 94,
+      "text": "I've tried to show you everything  so that you can see what it might   be like if you too were to make your  own game and release it on Steam."
+    },
+    {
+      "timestamp": "1:44",
+      "startSec": 104,
+      "text": "Except there's a few aspects of my development   story which simply aren't going to be  applicable to the average game dev."
+    },
+    {
+      "timestamp": "1:54",
+      "startSec": 114,
+      "text": "And that's because by virtue of having  a rather popular YouTube channel,   I've been afforded a number of advantages that  probably aren't going to be applicable to you."
+    },
+    {
+      "timestamp": "2:08",
+      "startSec": 128,
+      "text": "For instance, if you run into a programming  problem when you're working on your game,"
+    },
+    {
+      "timestamp": "2:14",
+      "startSec": 134,
+      "text": "you probably don't have a huge  Discord full of people willing   to help you out at the drop of a hat,  or direct access to the devs at Unity."
+    },
+    {
+      "timestamp": "2:25",
+      "startSec": 145,
+      "text": "And if you need playtesters for  your game, you probably can't   summon hundreds of them with a single tweet."
+    },
+    {
+      "timestamp": "2:33",
+      "startSec": 153,
+      "text": "And most pertinently for the discussion today,"
+    },
+    {
+      "timestamp": "2:37",
+      "startSec": 157,
+      "text": "if you were to make a bog-standard 2D puzzle  platformer with basically zero external marketing,   you can't be expected to sell the  same number of copies that I have."
+    },
+    {
+      "timestamp": "2:50",
+      "startSec": 170,
+      "text": "I say none of this to put you  off from making your own game."
+    },
+    {
+      "timestamp": "2:54",
+      "startSec": 174,
+      "text": "In fact, I really hope that you are  inspired and influenced by my story   to go out there and try and make your own games."
+    },
+    {
+      "timestamp": "3:02",
+      "startSec": 182,
+      "text": "But I think before we dive  into how the game actually did,   I think it's worth putting  that asterisk on these numbers."
+    },
+    {
+      "timestamp": "3:11",
+      "startSec": 191,
+      "text": "Putting a caveat on these results  to say that some, if not most,   of the sales come by virtue of me having this  channel, and not the quality of the game itself."
+    },
+    {
+      "timestamp": "3:25",
+      "startSec": 205,
+      "text": "And so if you were to make your own game, you  need to set your expectations realistically. Is that cool? Cool."
+    },
+    {
+      "timestamp": "3:32",
+      "startSec": 212,
+      "text": "Let's get into it. So in the last episode of Developing,  I hovered my mouse cursor over that"
+    },
+    {
+      "timestamp": "3:39",
+      "startSec": 219,
+      "text": "big green release app button, and then  on November 13th at 5pm, I clicked it."
+    },
+    {
+      "timestamp": "3:49",
+      "startSec": 229,
+      "text": "Now a thing about Steam is that Valve can  be a little bit slow with the numbers."
+    },
+    {
+      "timestamp": "3:55",
+      "startSec": 235,
+      "text": "For instance, the wishlist stats  are only updated once per day."
+    },
+    {
+      "timestamp": "4:00",
+      "startSec": 240,
+      "text": "So sometimes you have to wait an  agonising 24 hours before you know   whether your Next Fest demo or your YouTube  devlog have had any impact on the numbers."
+    },
+    {
+      "timestamp": "4:13",
+      "startSec": 253,
+      "text": "But Valve does give you a real-time look at   exactly how many people are online  and playing your game right now."
+    },
+    {
+      "timestamp": "4:22",
+      "startSec": 262,
+      "text": "Which, while they're not exact sales numbers,  does give you an idea of how popular your game is."
+    },
+    {
+      "timestamp": "4:28",
+      "startSec": 268,
+      "text": "So I decided to park my bum on that  screen and watch as the numbers changed."
+    },
+    {
+      "timestamp": "4:33",
+      "startSec": 273,
+      "text": "And so I saw 12 people were playing  Mind Over Magnet, and then 50 people,   100 people, 200 people, uh, 150 people."
+    },
+    {
+      "timestamp": "4:43",
+      "startSec": 283,
+      "text": "Yeah, like I say, this is not the  sales numbers, this is just how many   people are online and playing and so that  number is going to fluctuate up and down."
+    },
+    {
+      "timestamp": "4:51",
+      "startSec": 291,
+      "text": "However, I then accidentally pressed the back  button on my browser and went back to the main"
+    },
+    {
+      "timestamp": "4:57",
+      "startSec": 297,
+      "text": "Steam stats and realised that - oh, right,  unlike the super delayed wishlist numbers,   Valve does actually tell you pretty much up  to date how many people have bought the game."
+    },
+    {
+      "timestamp": "5:09",
+      "startSec": 309,
+      "text": "And so I could see that 800 people had  bought the game in the first couple hours. And then 1000 people. And 2000 people."
+    },
+    {
+      "timestamp": "5:18",
+      "startSec": 318,
+      "text": "And then the rest of the evening  was just a bit of a blur. The game ended up on the  New & Trending tab on Steam."
+    },
+    {
+      "timestamp": "5:25",
+      "startSec": 325,
+      "text": "It was in the top 25 of the top  selling games on the platform."
+    },
+    {
+      "timestamp": "5:31",
+      "startSec": 331,
+      "text": "Because Valve had OK'd the game as Steam  Deck verified the day before launch,   it had a prominent position  on the handheld's front page."
+    },
+    {
+      "timestamp": "5:40",
+      "startSec": 340,
+      "text": "And most mind-boggling of all, the  game was in that massive carousel of   big images at the very top on  the very front page of Steam."
+    },
+    {
+      "timestamp": "5:52",
+      "startSec": 352,
+      "text": "Netting the game hundreds of thousands,  perhaps millions of eyeballs."
+    },
+    {
+      "timestamp": "5:57",
+      "startSec": 357,
+      "text": "And so by the time I went to sleep, the game had  sold 5000 copies, or 10% of its 50,000 wishlists."
+    },
+    {
+      "timestamp": "6:05",
+      "startSec": 365,
+      "text": "And by the end of the first week, the game had  sold 10,000 copies, or 20% of those wishlists."
+    },
+    {
+      "timestamp": "6:13",
+      "startSec": 373,
+      "text": "And by the recording of this video,  the game has sold 12,446 units."
+    },
+    {
+      "timestamp": "6:21",
+      "startSec": 381,
+      "text": "Which is absolutely incredible. Like beyond anything I was expecting  or dreaming of, to be honest."
+    },
+    {
+      "timestamp": "6:29",
+      "startSec": 389,
+      "text": "So thank you so much."
+    },
+    {
+      "timestamp": "6:31",
+      "startSec": 391,
+      "text": "If you were one of those 12,446 people,   thank you so much for showing the  game an enormous amount of support."
+    },
+    {
+      "timestamp": "6:38",
+      "startSec": 398,
+      "text": "You are truly amazing. Now wait a second. Hold up a minute."
+    },
+    {
+      "timestamp": "6:43",
+      "startSec": 403,
+      "text": "Because it might be tempting to take that  sales number, and take the game's price tag,   do a quick calculation, and think \"holy  moly Mark, that is a lot of money!\" And yeah, it is a lot of money."
+    },
+    {
+      "timestamp": "6:56",
+      "startSec": 416,
+      "text": "But it's also not the full story. So let me explain where that money actually goes."
+    },
+    {
+      "timestamp": "7:02",
+      "startSec": 422,
+      "text": "Now it's a little bit gauche to  talk in actual dollar values,   I think, so perhaps we could do it with this."
+    },
+    {
+      "timestamp": "7:09",
+      "startSec": 429,
+      "text": "And let's say that the game  made 100 Monopoly monies."
+    },
+    {
+      "timestamp": "7:16",
+      "startSec": 436,
+      "text": "So 1, 2, 19, 20, 21, 22, 23, 39, 40, 41, 42, 43,"
+    },
+    {
+      "timestamp": "7:24",
+      "startSec": 444,
+      "text": "62, 63, I've dropped one, 76,  77, 78, 79, 97, 98, 99, 100."
+    },
+    {
+      "timestamp": "7:33",
+      "startSec": 453,
+      "text": "100 Monopoly monies. Not too bad. I'm gonna buy myself a hotel on Mayfair. However, this is not the full story."
+    },
+    {
+      "timestamp": "7:42",
+      "startSec": 462,
+      "text": "Now, the first stuff comes at the point of sale."
+    },
+    {
+      "timestamp": "7:46",
+      "startSec": 466,
+      "text": "Stuff like sales taxes in various countries,   credit card fees and chargebacks, and  refunds, which I'll talk about later."
+    },
+    {
+      "timestamp": "7:56",
+      "startSec": 476,
+      "text": "That for me ended up being about 10% of the  income, so that's 1, 2, 3, 4, 5, 6, 7, 8, 9, 10."
+    },
+    {
+      "timestamp": "8:09",
+      "startSec": 489,
+      "text": "Then Valve would like its cut."
+    },
+    {
+      "timestamp": "8:12",
+      "startSec": 492,
+      "text": "The company wants 30% of your revenue as a  little thank you gift for directing millions   of people to your game and running all the  infrastructure and all of that good stuff."
+    },
+    {
+      "timestamp": "8:24",
+      "startSec": 504,
+      "text": "So that's 1, 2, 3, 4, 5, 20, 21, 22, 23, 24,  25, 26, 27 to Valve, leaving us with a slightly"
+    },
+    {
+      "timestamp": "8:38",
+      "startSec": 518,
+      "text": "lighter load right here, but still enough to  get a couple houses on Piccadilly, I reckon."
+    },
+    {
+      "timestamp": "8:44",
+      "startSec": 524,
+      "text": "Now this money will end up in the GMTK  business bank account at some point, I imagine. It's not in there yet, but fingers crossed."
+    },
+    {
+      "timestamp": "8:53",
+      "startSec": 533,
+      "text": "But that's also not the full story, because  we do need to think about operating costs. You know, how much did this  game actually cost to make?"
+    },
+    {
+      "timestamp": "8:59",
+      "startSec": 539,
+      "text": "Now GMTK and Mind Over Magnet  is a bit of a strange beast   in that the game didn't really cost me anything."
+    },
+    {
+      "timestamp": "9:06",
+      "startSec": 546,
+      "text": "The game was funded by the incredible  GMTK backers over on Patreon."
+    },
+    {
+      "timestamp": "9:12",
+      "startSec": 552,
+      "text": "You could make the argument that spending time  making this game meant I had less time to work on   YouTube videos and thus less YouTube ad revenue  and fewer opportunities to recruit new Patrons."
+    },
+    {
+      "timestamp": "9:25",
+      "startSec": 565,
+      "text": "That is certainly true, that is what happened,   but it's a little hard to calculate and a  little murky, so I'm just going to ignore that."
+    },
+    {
+      "timestamp": "9:32",
+      "startSec": 572,
+      "text": "But what I can't ignore is that I had  to pay my contractors, including Zach,   who made the amazing soundtrack for the game,  and Grayson, who made the dope 3D promo artwork,   plus there were some other fees here  and there like some Unity assets."
+    },
+    {
+      "timestamp": "9:47",
+      "startSec": 587,
+      "text": "And so without revealing exactly  how much I spent on these chaps,   I can say that I need to lose another one,  two, three, four, five Monopoly monies."
+    },
+    {
+      "timestamp": "9:57",
+      "startSec": 597,
+      "text": "And then if you are lucky enough to  have made a small chunk of change,   well, you know what's going to happen. The tax man is coming."
+    },
+    {
+      "timestamp": "10:06",
+      "startSec": 606,
+      "text": "Again it's hard to calculate exactly, but  living in the UK and paying corporation tax,   that's going to be another,  I reckon, one, two, three,"
+    },
+    {
+      "timestamp": "10:14",
+      "startSec": 614,
+      "text": "four, thirteen, fourteen, fifteen to  His Majesty's Revenue and Customs."
+    },
+    {
+      "timestamp": "10:22",
+      "startSec": 622,
+      "text": "And so we are left with, I think if my  calculations are correct, 43 Monopoly monies."
+    },
+    {
+      "timestamp": "10:30",
+      "startSec": 630,
+      "text": "Which is still an incredible amount of cash."
+    },
+    {
+      "timestamp": "10:34",
+      "startSec": 634,
+      "text": "I could buy a very nice dog kennel on  Old Kent Road with this, or in reality   fund some more video games perhaps,  or just pay a few mortgage repayments."
+    },
+    {
+      "timestamp": "10:47",
+      "startSec": 647,
+      "text": "Still a huge amount of money,  but it is a little shocking and   a little sad to see this compared  to the 100 that we started with."
+    },
+    {
+      "timestamp": "10:56",
+      "startSec": 656,
+      "text": "And so if you take nothing else from this  whole Developing series, I'd say this."
+    },
+    {
+      "timestamp": "11:03",
+      "startSec": 663,
+      "text": "Consider all of these hidden costs and taxes   before you put a holiday to  Barbados on your credit card."
+    },
+    {
+      "timestamp": "11:14",
+      "startSec": 674,
+      "text": "Not that you're going to be  going anywhere anytime soon,   because an influx of new players  means an influx of new bugs."
+    },
+    {
+      "timestamp": "11:24",
+      "startSec": 684,
+      "text": "And as soon as Mind Over Magnet was out,  people were swarming onto the Steam forums,"
+    },
+    {
+      "timestamp": "11:31",
+      "startSec": 691,
+      "text": "onto the GMTK Discord, which has a public  room for Mind Over Magnet bug reports,"
+    },
+    {
+      "timestamp": "11:36",
+      "startSec": 696,
+      "text": "and into my email inbox to tell  me all of the bugs, problems,   and glitches that I had missed with my QA team  during our last few months of checking the game."
+    },
+    {
+      "timestamp": "11:48",
+      "startSec": 708,
+      "text": "Now fortunately there were no  massive game-breaking problems   that affected great swathes  of the game's sales base."
+    },
+    {
+      "timestamp": "11:58",
+      "startSec": 718,
+      "text": "I mean, probably the worst thing that happened  was that achievements didn't unlock on the   Mac version of the game, which was a bit of a  boo-boo, but not the biggest deal in the world."
+    },
+    {
+      "timestamp": "12:09",
+      "startSec": 729,
+      "text": "So I could take the first four days  of the game's launch to just relax,   recover, digest, and celebrate the game's launch."
+    },
+    {
+      "timestamp": "12:21",
+      "startSec": 741,
+      "text": "But come Monday morning, it was time to fire up   the old spreadsheet and start listing  out those bugs and start fixing them."
+    },
+    {
+      "timestamp": "12:28",
+      "startSec": 748,
+      "text": "So first on the chopping board was  to get Mac achievements working. They're now all good. There were about 20 levels that people  had found various problems with."
+    },
+    {
+      "timestamp": "12:39",
+      "startSec": 759,
+      "text": "Most of those could be fixed by just  slightly moving things around to avoid   cheesing and unintentional solutions,  though one level, 3-11-Spiky, I actually"
+    },
+    {
+      "timestamp": "12:49",
+      "startSec": 769,
+      "text": "ended up completely redesigning simply  because by the time I was back in Unity   with a fresh perspective I thought of a  much better way to design that puzzle."
+    },
+    {
+      "timestamp": "12:59",
+      "startSec": 779,
+      "text": "I mean I could probably redesign  every level in the game to be honest,   but that would be ridiculous."
+    },
+    {
+      "timestamp": "13:05",
+      "startSec": 785,
+      "text": "Some people were also having trouble with  the game not showing the right controller   symbols if they were playing with a  PlayStation or a Switch controller,"
+    },
+    {
+      "timestamp": "13:14",
+      "startSec": 794,
+      "text": "so I just put in an option where  you can just pick exactly which   controller glyphs should be showing if the  automatic picker isn't working properly."
+    },
+    {
+      "timestamp": "13:23",
+      "startSec": 803,
+      "text": "And I also added in another feature which was to   replace the world select screen  with a level select screen."
+    },
+    {
+      "timestamp": "13:30",
+      "startSec": 810,
+      "text": "So once you finish the game you can  go back and play any level from the   game without having to start a world from scratch."
+    },
+    {
+      "timestamp": "13:38",
+      "startSec": 818,
+      "text": "But there were a few bugs that  I actually decided not to fix,   simply because they were being  used as speedrun techniques."
+    },
+    {
+      "timestamp": "13:48",
+      "startSec": 828,
+      "text": "These were the sort of things that 99% of normal  game players would probably never run into,"
+    },
+    {
+      "timestamp": "13:56",
+      "startSec": 836,
+      "text": "but speedrunners could use physics glitches and  bugs and my poor programming skills to make Uni   run faster or jump higher or to bypass  puzzles or to skip past bits of the game."
+    },
+    {
+      "timestamp": "14:09",
+      "startSec": 849,
+      "text": "I decided that it wouldn't really hurt  the game to keep those bugs in and it   would make the speedrunning community  much, much happier and more interesting."
+    },
+    {
+      "timestamp": "14:19",
+      "startSec": 859,
+      "text": "And so while I was tempted to watch the  speedruns to look for bugs that I could fix,   I decided in the end to leave those things be."
+    },
+    {
+      "timestamp": "14:29",
+      "startSec": 869,
+      "text": "And even beyond that I decided to keep  the release version of the game available,"
+    },
+    {
+      "timestamp": "14:35",
+      "startSec": 875,
+      "text": "thanks to Steam's beta drop-down doohickey,  so that it's always available for speedrunners   and also for preservation so you can always  see what the game was like when it launched."
+    },
+    {
+      "timestamp": "14:46",
+      "startSec": 886,
+      "text": "And so with a patch, and then a much smaller patch  to fix the problems I made in the first patch,"
+    },
+    {
+      "timestamp": "14:54",
+      "startSec": 894,
+      "text": "the launch window support for Mind  Over Magnet is now, I think, done."
+    },
+    {
+      "timestamp": "15:01",
+      "startSec": 901,
+      "text": "Which is a relief. Though I know that my time with  Mind Over Magnet is not over yet."
+    },
+    {
+      "timestamp": "15:08",
+      "startSec": 908,
+      "text": "There will be more bugs to fix. I would like to do a console version  next year, at least on the Switch,"
+    },
+    {
+      "timestamp": "15:16",
+      "startSec": 916,
+      "text": "but no immediate plans so please don't  hesitate to go buy the Steam version right now."
+    },
+    {
+      "timestamp": "15:22",
+      "startSec": 922,
+      "text": "And maybe one day I will wake up and  think \"You know what I want to do today?"
+    },
+    {
+      "timestamp": "15:28",
+      "startSec": 928,
+      "text": "I want to make some Mind Over Magnet levels.\" Or perhaps I want to make the, perhaps,  inevitable level editor for the game."
+    },
+    {
+      "timestamp": "15:36",
+      "startSec": 936,
+      "text": "Oh, and speaking of inevitable, did you  know that like every YouTuber and game   dev on the internet, I too have my  own plush toy to try and sell you."
+    },
+    {
+      "timestamp": "15:48",
+      "startSec": 948,
+      "text": "I worked with Makeship to make  a super soft, super plushy,   super cute version of Magnus from the game."
+    },
+    {
+      "timestamp": "15:56",
+      "startSec": 956,
+      "text": "It is currently crowdfunding, there are a few  days left, we need to sell 200 of these things"
+    },
+    {
+      "timestamp": "16:02",
+      "startSec": 962,
+      "text": "for them to complete their print run, so  if you would do me a solid and order one   that would be fantastic, otherwise I'm  going to have to buy about 100 magnets."
+    },
+    {
+      "timestamp": "16:12",
+      "startSec": 972,
+      "text": "I will do it. I have the funds, but um, please don't make me. Okay, back to the video."
+    },
+    {
+      "timestamp": "16:20",
+      "startSec": 980,
+      "text": "So we've talked about the launch,  we've talked about the numbers,   we've talked about the money, we've talked  about the bugs, let's talk about the reviews."
+    },
+    {
+      "timestamp": "16:28",
+      "startSec": 988,
+      "text": "Now Mind Over Magnet has actually  had pretty darn good reviews."
+    },
+    {
+      "timestamp": "16:33",
+      "startSec": 993,
+      "text": "The game is sitting at about 88% recommended  on Steam, with about 700 reviews, which"
+    },
+    {
+      "timestamp": "16:39",
+      "startSec": 999,
+      "text": "is pretty awesome, though I admit also  probably slightly biased by my fanbase,"
+    },
+    {
+      "timestamp": "16:47",
+      "startSec": 1007,
+      "text": "though also biased in the opposite  way, thanks to the few GMTK haters   who will never pass up an opportunity  to tell me how much of a phony I am."
+    },
+    {
+      "timestamp": "16:58",
+      "startSec": 1018,
+      "text": "Love you guys. The game has also had a few professional  reviews in the press, including an 8 out"
+    },
+    {
+      "timestamp": "17:04",
+      "startSec": 1024,
+      "text": "of 10 from DualShockers, and an 8 out of  10 from Sports Illustrated, of all places."
+    },
+    {
+      "timestamp": "17:13",
+      "startSec": 1033,
+      "text": "Those are very kind."
+    },
+    {
+      "timestamp": "17:16",
+      "startSec": 1036,
+      "text": "And on Backlogged, the game is  sitting at 3.3 out of 5 stars,   so somewhere between 6 and 7 out of 10, which  I think is probably a bit more realistic."
+    },
+    {
+      "timestamp": "17:29",
+      "startSec": 1049,
+      "text": "But all of those reviews are amazing. Really, really happy with them, to be honest."
+    },
+    {
+      "timestamp": "17:35",
+      "startSec": 1055,
+      "text": "In terms of positive sentiment, I think people  just generally thought it was a fun video game"
+    },
+    {
+      "timestamp": "17:41",
+      "startSec": 1061,
+      "text": "to play, which is nice, and found that  at least some of the puzzles produced   that satisfying \"aha\" moment I've been  chasing this entire development process."
+    },
+    {
+      "timestamp": "17:53",
+      "startSec": 1073,
+      "text": "People also praised the general feel,  the polish, the presentation, the juice,   the controls, the sound design, just  how it feels to play as a video game."
+    },
+    {
+      "timestamp": "18:04",
+      "startSec": 1084,
+      "text": "And of course, there was no end of  praise for Zach's awesome soundtrack,   which by time of release will be available  to purchase on both Bandcamp and on Steam."
+    },
+    {
+      "timestamp": "18:15",
+      "startSec": 1095,
+      "text": "And all of the proceeds for the  soundtrack go directly to Zach,   so please do support him as well."
+    },
+    {
+      "timestamp": "18:22",
+      "startSec": 1102,
+      "text": "Now in terms of the more negative reviews,   the biggest issue was definitely  the length of the game."
+    },
+    {
+      "timestamp": "18:29",
+      "startSec": 1109,
+      "text": "Mind Over Magnet is about two hours long,   and for some people that just left them wanting  more, for others it left them wanting a refund."
+    },
+    {
+      "timestamp": "18:39",
+      "startSec": 1119,
+      "text": "And a few people did take that opportunity, but  nowhere near as many as I was worried about."
+    },
+    {
+      "timestamp": "18:45",
+      "startSec": 1125,
+      "text": "Only about 2% of people have  refunded the game on Steam,   and of course some of those will be technical  issues, others just didn't vibe with the game."
+    },
+    {
+      "timestamp": "18:53",
+      "startSec": 1133,
+      "text": "So the number of people who actually  played through the whole game and said   \"That's too short, I want my money  back\" is actually very, very small."
+    },
+    {
+      "timestamp": "19:01",
+      "startSec": 1141,
+      "text": "o that's fine."
+    },
+    {
+      "timestamp": "19:02",
+      "startSec": 1142,
+      "text": "Now there's nothing wrong with a short  game, of course some of the best games   ever made are very short, but it's  all about getting that price right."
+    },
+    {
+      "timestamp": "19:10",
+      "startSec": 1150,
+      "text": "And price is something I went back and forth  on a lot throughout this game's development."
+    },
+    {
+      "timestamp": "19:16",
+      "startSec": 1156,
+      "text": "In fact, I was changing the price and tweaking the   launch day discount within the last  few hours before the game went live."
+    },
+    {
+      "timestamp": "19:25",
+      "startSec": 1165,
+      "text": "Ultimately I decided to just look at other games   of a similar length and price  the game in line with those."
+    },
+    {
+      "timestamp": "19:34",
+      "startSec": 1174,
+      "text": "Though I made sure to always give myself enough  wiggle room for all of the inevitable sales,"
+    },
+    {
+      "timestamp": "19:40",
+      "startSec": 1180,
+      "text": "including the launch day discount, the various  Steam sales they have throughout the year,   and just about any other event where  I can drop the price of the game."
+    },
+    {
+      "timestamp": "19:52",
+      "startSec": 1192,
+      "text": "Burn's Night in Scotland? 10% off. The King's Birthday? 50% off. You know, we can just keep dropping that price."
+    },
+    {
+      "timestamp": "20:00",
+      "startSec": 1200,
+      "text": "That's built in to the game's cost."
+    },
+    {
+      "timestamp": "20:03",
+      "startSec": 1203,
+      "text": "But whatever the case, money, value,  these things are all very subjective and   personal so I have no qualms about reviews  criticising the game's length or price."
+    },
+    {
+      "timestamp": "20:15",
+      "startSec": 1215,
+      "text": "Totally get it. Another frequent criticism is that the game  is too easy, simple, and straightforward."
+    },
+    {
+      "timestamp": "20:23",
+      "startSec": 1223,
+      "text": "Now as you've probably seen in the  previous episodes of this series,   that is something I have struggled with  and wrangled with throughout development."
+    },
+    {
+      "timestamp": "20:33",
+      "startSec": 1233,
+      "text": "In the end, I am proud that the  game is playable and enjoyable   for a very general and casual audience of people."
+    },
+    {
+      "timestamp": "20:43",
+      "startSec": 1243,
+      "text": "It's great that I can just  give the game to anybody,   and they'll probably be able to play  at least the first couple worlds."
+    },
+    {
+      "timestamp": "20:51",
+      "startSec": 1251,
+      "text": "And it's been great to see so many  people send me photos of their kids. No, that does not sound good at all."
+    },
+    {
+      "timestamp": "20:58",
+      "startSec": 1258,
+      "text": "It has been great for people to tell me that  their children have been enjoying the game. That is just really heartwarming and  life-affirming, and so that does feel good."
+    },
+    {
+      "timestamp": "21:08",
+      "startSec": 1268,
+      "text": "However, I do regret that I didn't  have time to put in content that was   better suited to a more hardcore gaming audience."
+    },
+    {
+      "timestamp": "21:17",
+      "startSec": 1277,
+      "text": "And while I certainly played with some  of that stuff throughout development,   it just didn't end up in the final game,  and that does make me a little bit sad."
+    },
+    {
+      "timestamp": "21:27",
+      "startSec": 1287,
+      "text": "And then the other criticism I got  was that the game is a bit bland,   safe, uninspiring, unimaginative."
+    },
+    {
+      "timestamp": "21:36",
+      "startSec": 1296,
+      "text": "Which that one did kinda catch me by  surprise, but the more I think about it,   the more I can kinda see where  those people are coming from."
+    },
+    {
+      "timestamp": "21:44",
+      "startSec": 1304,
+      "text": "I mean, this game is not  gonna blow your socks off. It is not the most innovative game  of the year, or even of November."
+    },
+    {
+      "timestamp": "21:54",
+      "startSec": 1314,
+      "text": "It is a pretty bog-standard, by  the numbers, my first video game."
+    },
+    {
+      "timestamp": "22:01",
+      "startSec": 1321,
+      "text": "And also as a solo developed project for the  most part, it's not a very personal experience."
+    },
+    {
+      "timestamp": "22:08",
+      "startSec": 1328,
+      "text": "You don't get a lot of me in this game."
+    },
+    {
+      "timestamp": "22:12",
+      "startSec": 1332,
+      "text": "So while I'm a little sad that  people saw it in that way,   I can at least understand  where they're coming from."
+    },
+    {
+      "timestamp": "22:20",
+      "startSec": 1340,
+      "text": "And you know what, that is kind of the thing  with all of these more negative reviews."
+    },
+    {
+      "timestamp": "22:27",
+      "startSec": 1347,
+      "text": "That I agree with all of them, and I  saw pretty much all of them coming."
+    },
+    {
+      "timestamp": "22:33",
+      "startSec": 1353,
+      "text": "And to be honest, that was perhaps the  hardest thing about releasing this game."
+    },
+    {
+      "timestamp": "22:38",
+      "startSec": 1358,
+      "text": "Knowing full well that I wasn't 100%  happy or confident with the game,   but still putting it out there for people  to buy, and play, and rate, and review."
+    },
+    {
+      "timestamp": "22:52",
+      "startSec": 1372,
+      "text": "It's like that bit in The Great British Bake Off  where someone gives Paul Hollywood a raw cake,   knowing full well that it's a raw cake, but still  having to watch him eat it and complain about it."
+    },
+    {
+      "timestamp": "23:02",
+      "startSec": 1382,
+      "text": "It just... the cringe is real,   and that's how I felt for most of  the first week of the game's launch."
+    },
+    {
+      "timestamp": "23:11",
+      "startSec": 1391,
+      "text": "But ultimately I came to the realisation  that this was never the point of Developing."
+    },
+    {
+      "timestamp": "23:18",
+      "startSec": 1398,
+      "text": "It was not about trying to  make the best game ever made. Though if I had done that by accident  that would have also been fine."
+    },
+    {
+      "timestamp": "23:25",
+      "startSec": 1405,
+      "text": "But no, this was about trying to find  out what it takes to make a game. And it turns out it takes a lot."
+    },
+    {
+      "timestamp": "23:33",
+      "startSec": 1413,
+      "text": "Making this game, releasing this game, was hard. It was hard to make it look good. It was hard to make it feel good."
+    },
+    {
+      "timestamp": "23:43",
+      "startSec": 1423,
+      "text": "It was hard to design all of the puzzles."
+    },
+    {
+      "timestamp": "23:45",
+      "startSec": 1425,
+      "text": "It was hard to write all of the code and fix all   of the bugs that I am aware  of and have decided to fix."
+    },
+    {
+      "timestamp": "23:54",
+      "startSec": 1434,
+      "text": "As someone who typically works on  a YouTube video for three weeks,   it was hard to work on the same project and  keep that motivation going for three years."
+    },
+    {
+      "timestamp": "24:06",
+      "startSec": 1446,
+      "text": "As someone who typically likes  to work alone and not show their   stuff to anyone until it's absolutely  fully done, it was hard to let others"
+    },
+    {
+      "timestamp": "24:16",
+      "startSec": 1456,
+      "text": "into the creative process and to show the  game off at various stages of completion."
+    },
+    {
+      "timestamp": "24:23",
+      "startSec": 1463,
+      "text": "Basically, it is a miracle  that this game even exists,   and so the fact that it doesn't completely suck  is just a nice bonus on top, if you ask me."
+    },
+    {
+      "timestamp": "24:37",
+      "startSec": 1477,
+      "text": "But okay, if the point of Mind Over Magnet was to  learn about game development, what did I learn?"
+    },
+    {
+      "timestamp": "24:45",
+      "startSec": 1485,
+      "text": "Well, let's take the classic Game  Developer post-mortem layout and   look at what went right and what went wrong."
+    },
+    {
+      "timestamp": "24:54",
+      "startSec": 1494,
+      "text": "Starting with what went right. The first thing that comes to mind is the tools."
+    },
+    {
+      "timestamp": "25:00",
+      "startSec": 1500,
+      "text": "This is basically anything I built that  doesn't actually end up in the game,   but helped me to make the game more quickly."
+    },
+    {
+      "timestamp": "25:08",
+      "startSec": 1508,
+      "text": "I'm specifically thinking about  all of the mechanics in the game,   like the drill and the  block and the electromagnet."
+    },
+    {
+      "timestamp": "25:15",
+      "startSec": 1515,
+      "text": "I can just drag them into a scene  in Unity, they snap to a grid,   and then I've got sliders and  checkboxes to edit their statistics."
+    },
+    {
+      "timestamp": "25:25",
+      "startSec": 1525,
+      "text": "By the end of development, it  was basically effortless to put   together or to change or to iterate  on one of the levels in this game."
+    },
+    {
+      "timestamp": "25:35",
+      "startSec": 1535,
+      "text": "And so while this stuff certainly took  time to produce, it saved so much time   down the line and I don't regret any of  the time I spent building these tools."
+    },
+    {
+      "timestamp": "25:47",
+      "startSec": 1547,
+      "text": "Another good use of my time, I  think, was working on the juice,   the presentation, the polish, the game feel."
+    },
+    {
+      "timestamp": "25:56",
+      "startSec": 1556,
+      "text": "I don't think it's too big-headed of me to  say that this game feels pretty good to play,   and it's got nice animations  and the sound design is good,"
+    },
+    {
+      "timestamp": "26:04",
+      "startSec": 1564,
+      "text": "and it all just comes together and  feels like a polished, real video game."
+    },
+    {
+      "timestamp": "26:11",
+      "startSec": 1571,
+      "text": "I think these elements really tie  the game together and make it feel   better than it actually is, if that makes sense."
+    },
+    {
+      "timestamp": "26:18",
+      "startSec": 1578,
+      "text": "So again, I do not regret the time I  spent working on particle effects and   transition shaders and sound  effects and stuff like that."
+    },
+    {
+      "timestamp": "26:28",
+      "startSec": 1588,
+      "text": "Another big win was playtesting."
+    },
+    {
+      "timestamp": "26:32",
+      "startSec": 1592,
+      "text": "Now I'll admit it took me a long time before  I was able to show the game to anybody,   but once I did, I didn't really stop."
+    },
+    {
+      "timestamp": "26:41",
+      "startSec": 1601,
+      "text": "Over the course of several years, I  constantly and consistently showed the   game to friends and family members and strangers  on Twitter and people at events and meetups."
+    },
+    {
+      "timestamp": "26:55",
+      "startSec": 1615,
+      "text": "And basically no aspect of the game was   not improved by listening to  feedback from other people."
+    },
+    {
+      "timestamp": "27:01",
+      "startSec": 1621,
+      "text": "Mind Over Magnet would simply be significantly   worse if I just ignored what  everyone thought of the game."
+    },
+    {
+      "timestamp": "27:09",
+      "startSec": 1629,
+      "text": "That should be obvious, but bears repeating. I'm also pretty happy with  accessibility in the game."
+    },
+    {
+      "timestamp": "27:16",
+      "startSec": 1636,
+      "text": "Of course there's more I could do, but the  game does have good colourblind support. It has full controller and keyboard remapping."
+    },
+    {
+      "timestamp": "27:25",
+      "startSec": 1645,
+      "text": "You can play the whole game  with a keyboard and mouse or   with a controller and they both feel good."
+    },
+    {
+      "timestamp": "27:30",
+      "startSec": 1650,
+      "text": "And it's got that simple backgrounds option  where you can swap out the detailed and   distracting visual backgrounds  with a simplistic grid pattern."
+    },
+    {
+      "timestamp": "27:40",
+      "startSec": 1660,
+      "text": "The real smart move was getting this  stuff into the game at the right point."
+    },
+    {
+      "timestamp": "27:45",
+      "startSec": 1665,
+      "text": "Because while I think a lot of game devs get  to the very end of the process and then think,"
+    },
+    {
+      "timestamp": "27:51",
+      "startSec": 1671,
+      "text": "we should probably put some accessibility options  in here and then have to retrofit those ideas"
+    },
+    {
+      "timestamp": "27:55",
+      "startSec": 1675,
+      "text": "into a spaghetti nightmare mess of finished game  code, I put it in as soon as those features were"
+    },
+    {
+      "timestamp": "28:03",
+      "startSec": 1683,
+      "text": "first being developed so it was always there,  baked into the code from basically day one."
+    },
+    {
+      "timestamp": "28:09",
+      "startSec": 1689,
+      "text": "I'm also really happy with  the hint system in this game."
+    },
+    {
+      "timestamp": "28:13",
+      "startSec": 1693,
+      "text": "I've seen so many playtesters  and other players get a hint   for a puzzle and then kind of go,  \"Oh wait wait wait, I get it now."
+    },
+    {
+      "timestamp": "28:21",
+      "startSec": 1701,
+      "text": "Yeah yeah yeah, I know what to do.\" And kind of still feel that thrill  of satisfaction and eureka moment   despite the fact that I just  kind of told you what to do."
+    },
+    {
+      "timestamp": "28:31",
+      "startSec": 1711,
+      "text": "And I think that's because  the hints are actually hints. They just kind of push you in the right direction  without ever telling you exactly what to do."
+    },
+    {
+      "timestamp": "28:41",
+      "startSec": 1721,
+      "text": "Okay, some of the hints do tell you  exactly what to do, but most of them don't."
+    },
+    {
+      "timestamp": "28:45",
+      "startSec": 1725,
+      "text": "And if you are still stuck, you can  just skip any level in the game as   long as you've been stuck on it  for about three or four minutes."
+    },
+    {
+      "timestamp": "28:55",
+      "startSec": 1735,
+      "text": "So the game never has a total brick wall   and there's no reason to look up a  guide, leave the game, or stop playing."
+    },
+    {
+      "timestamp": "29:03",
+      "startSec": 1743,
+      "text": "Now in terms of things that went wrong,   I think the biggest one was  rushing too fast into production."
+    },
+    {
+      "timestamp": "29:13",
+      "startSec": 1753,
+      "text": "You see, game dev is split into two aspects."
+    },
+    {
+      "timestamp": "29:16",
+      "startSec": 1756,
+      "text": "You've got pre-production where you're  figuring out what the game is going to   be and running all sorts of experimentations  and explorations with prototypes and art tests."
+    },
+    {
+      "timestamp": "29:27",
+      "startSec": 1767,
+      "text": "You're basically deciding all of the major  answers to the questions you have about your game. You know, what is this game? What does the player do?"
+    },
+    {
+      "timestamp": "29:35",
+      "startSec": 1775,
+      "text": "What does a level look like in this game? What is the overarching structure? What's the core loop? What does the artwork look like?"
+    },
+    {
+      "timestamp": "29:42",
+      "startSec": 1782,
+      "text": "So on and so forth. And then you transition into production  where you actually make the thing."
+    },
+    {
+      "timestamp": "29:48",
+      "startSec": 1788,
+      "text": "Now the nice thing about pre-production  is that you can be really fast and nimble   about making changes because  they're easy and fast and cheap."
+    },
+    {
+      "timestamp": "29:58",
+      "startSec": 1798,
+      "text": "You can try ten different solutions  to a design problem and it doesn't   matter because you're just going  to throw everything away anyway."
+    },
+    {
+      "timestamp": "30:06",
+      "startSec": 1806,
+      "text": "You're not committed to anything. But if you do what I did and move too  quickly into actually producing the"
+    },
+    {
+      "timestamp": "30:14",
+      "startSec": 1814,
+      "text": "game before deciding the answers to those  most fundamental questions, you're going   to end up repeating yourself, spinning your  wheels, having to throw away lots of work."
+    },
+    {
+      "timestamp": "30:26",
+      "startSec": 1826,
+      "text": "Basically, what I'm trying to say is  you shouldn't have to change all of"
+    },
+    {
+      "timestamp": "30:31",
+      "startSec": 1831,
+      "text": "the art assets in your game within the  last few months of development because   you hadn't previously figured out how  far the camera is going to zoom out."
+    },
+    {
+      "timestamp": "30:43",
+      "startSec": 1843,
+      "text": "That is, and I believe this is a  technical term, a dumb dumb decision."
+    },
+    {
+      "timestamp": "30:48",
+      "startSec": 1848,
+      "text": "Another thing that went wrong, and this  is after actually entering production,   is that I never really had a good  plan for how to make the game."
+    },
+    {
+      "timestamp": "30:58",
+      "startSec": 1858,
+      "text": "No roadmap, no milestones, nothing like that."
+    },
+    {
+      "timestamp": "31:03",
+      "startSec": 1863,
+      "text": "I had a vague idea of what the game looked like  in my head but I just ultimately kept working   on the game with the vague hope that it might by  itself coalesce into a final finished video game."
+    },
+    {
+      "timestamp": "31:17",
+      "startSec": 1877,
+      "text": "Spoiler alert, it didn't."
+    },
+    {
+      "timestamp": "31:19",
+      "startSec": 1879,
+      "text": "Until I finally sat down with a notepad or   with a Trello board and planned out  what is this game going to be like?"
+    },
+    {
+      "timestamp": "31:27",
+      "startSec": 1887,
+      "text": "How many worlds does this game have? How many levels per world? What are the main story beats? Stuff like that."
+    },
+    {
+      "timestamp": "31:34",
+      "startSec": 1894,
+      "text": "It was only when I put together that plan that I   could actually start moving in a good  direction towards the finish line."
+    },
+    {
+      "timestamp": "31:42",
+      "startSec": 1902,
+      "text": "I also focused a lot of time on  stuff that really didn't matter."
+    },
+    {
+      "timestamp": "31:47",
+      "startSec": 1907,
+      "text": "Like okay, in Mind Over Magnet, if you put the  mouse cursor over one of the options in the   menu and then switch to a controller, it will  continue moving from where that highlight was."
+    },
+    {
+      "timestamp": "32:00",
+      "startSec": 1920,
+      "text": "That took like a day to figure out and is not  that important in the grand scheme of things,"
+    },
+    {
+      "timestamp": "32:08",
+      "startSec": 1928,
+      "text": "and I wish I had spent time that I spent  on doing stuff like that on improving the   underlying gameplay or making better  puzzles or making the game feel good."
+    },
+    {
+      "timestamp": "32:19",
+      "startSec": 1939,
+      "text": "Stuff that actually does have a real  impact on what people think of the game."
+    },
+    {
+      "timestamp": "32:24",
+      "startSec": 1944,
+      "text": "Another thing that went wrong is that I picked a   surprisingly difficult genre  for my very first proper game."
+    },
+    {
+      "timestamp": "32:33",
+      "startSec": 1953,
+      "text": "Now a 2D puzzle platformer might seem quite  simple, but it's actually deceptively challenging."
+    },
+    {
+      "timestamp": "32:40",
+      "startSec": 1960,
+      "text": "A 2D platformer is already pretty  hard, because making that character   feel good to control is an engineering feat  of animation and programming and other skills."
+    },
+    {
+      "timestamp": "32:53",
+      "startSec": 1973,
+      "text": "But it's the puzzle design  part that was really difficult. It's just hard to make puzzles."
+    },
+    {
+      "timestamp": "32:59",
+      "startSec": 1979,
+      "text": "Puzzles are like a craft in of themselves, and  I started to realise that some of the world's"
+    },
+    {
+      "timestamp": "33:06",
+      "startSec": 1986,
+      "text": "greatest puzzle game designers like Jonathan  Blow and Alan Hazelden and Stephen Lavelle   have spent years, like their whole careers,  just learning the craft of puzzle design."
+    },
+    {
+      "timestamp": "33:19",
+      "startSec": 1999,
+      "text": "And then I come in and I'm like, \"Yeah,   I could probably do that in a couple months while  also working on every other aspect of the game."
+    },
+    {
+      "timestamp": "33:25",
+      "startSec": 2005,
+      "text": "No problem.\" And so it shouldn't be a surprise that the puzzles  in the game took a long time to come together,   and I'm still not really that happy with  basically all of the puzzles in the game."
+    },
+    {
+      "timestamp": "33:38",
+      "startSec": 2018,
+      "text": "Oh, and on that note, it was  probably a dumb idea to also   have a heavy physics element in a puzzle game."
+    },
+    {
+      "timestamp": "33:46",
+      "startSec": 2026,
+      "text": "Puzzles are very much about the designer having  real control over every aspect of the game,"
+    },
+    {
+      "timestamp": "33:52",
+      "startSec": 2032,
+      "text": "and then when you throw in the chaotic  nature of the universe into your game,   suddenly there are a lot  more problems to worry about."
+    },
+    {
+      "timestamp": "34:01",
+      "startSec": 2041,
+      "text": "And then there's the thing that  I'm not going to put under what   went right or what went wrong because  I'm not quite sure how I feel about it."
+    },
+    {
+      "timestamp": "34:11",
+      "startSec": 2051,
+      "text": "And that's the whole concept of working solo."
+    },
+    {
+      "timestamp": "34:14",
+      "startSec": 2054,
+      "text": "I made pretty much all of Mind Over Magnet by  myself, but that meant that I had to stretch a"
+    },
+    {
+      "timestamp": "34:21",
+      "startSec": 2061,
+      "text": "pretty limited skillset, let's be honest, across  a really wide spectrum of different disciplines."
+    },
+    {
+      "timestamp": "34:30",
+      "startSec": 2070,
+      "text": "I had to spread myself across animation, sound  design, art, writing, game design, level design,"
+    },
+    {
+      "timestamp": "34:40",
+      "startSec": 2080,
+      "text": "production, marketing, and probably a  hundred other jobs I've forgotten about."
+    },
+    {
+      "timestamp": "34:46",
+      "startSec": 2086,
+      "text": "And then if you compare that to Zach, who made the  soundtrack, all he had to focus on was the music."
+    },
+    {
+      "timestamp": "34:53",
+      "startSec": 2093,
+      "text": "Putting aside the fact that he's also making his  own video game, but that's neither here nor there."
+    },
+    {
+      "timestamp": "34:58",
+      "startSec": 2098,
+      "text": "In the context of Mind Over Magnet,   Zach could focus a hundred percent of his  energy and efforts on just making the music."
+    },
+    {
+      "timestamp": "35:05",
+      "startSec": 2105,
+      "text": "And so I was left wondering, like,  what would Mind Over Magnet be like   if I could just spend three years  exclusively working on puzzles or"
+    },
+    {
+      "timestamp": "35:17",
+      "startSec": 2117,
+      "text": "game design and let somebody else focus  on programming or artwork or writing? The game would definitely be better."
+    },
+    {
+      "timestamp": "35:25",
+      "startSec": 2125,
+      "text": "It would almost certainly  have come out more quickly. But I'm not sure if I would have  enjoyed the experience as much. I like working by myself."
+    },
+    {
+      "timestamp": "35:33",
+      "startSec": 2133,
+      "text": "I like having full creative  control over the process."
+    },
+    {
+      "timestamp": "35:36",
+      "startSec": 2136,
+      "text": "I like being able to work  on the game whenever I want,   and I wouldn't want to have  to split this any further."
+    },
+    {
+      "timestamp": "35:43",
+      "startSec": 2143,
+      "text": "Still, if I do ever make another game,   I will think about which aspects  of the game I can delegate."
+    },
+    {
+      "timestamp": "35:51",
+      "startSec": 2151,
+      "text": "But will I make another game?"
+    },
+    {
+      "timestamp": "35:54",
+      "startSec": 2154,
+      "text": "That is a question I've been  thinking about a lot lately,   and it's the question that people keep asking me."
+    },
+    {
+      "timestamp": "36:00",
+      "startSec": 2160,
+      "text": "\"Mark, are you going to make another video game?\" Now, I am definitely going to enter Game Jams."
+    },
+    {
+      "timestamp": "36:06",
+      "startSec": 2166,
+      "text": "I am certainly going to make more interactive  video essays like Platformer Toolkit."
+    },
+    {
+      "timestamp": "36:12",
+      "startSec": 2172,
+      "text": "But the thought of making another  full, big, multi-year Steam release..."
+    },
+    {
+      "timestamp": "36:21",
+      "startSec": 2181,
+      "text": "I'm not sure I've got that in me. I'm not sure if I'm ever going to do that."
+    },
+    {
+      "timestamp": "36:26",
+      "startSec": 2186,
+      "text": "But if Mind Over Magnet is the only  game I ever make, I'm okay with that."
+    },
+    {
+      "timestamp": "36:35",
+      "startSec": 2195,
+      "text": "I would be okay with that, because  despite its flaws and its shortcomings,   despite the missed opportunities I had with  it, despite all of the problems I can see,"
+    },
+    {
+      "timestamp": "36:45",
+      "startSec": 2205,
+      "text": "despite the bugs and all of the stuff I wish  I'd done differently, I am still... Magnus."
+    },
+    {
+      "timestamp": "36:54",
+      "startSec": 2214,
+      "text": "I'm proud of you, buddy. I'm proud of it. It is a cool video game. And when I look at the game,  I don't see the flaws anymore."
+    },
+    {
+      "timestamp": "37:02",
+      "startSec": 2222,
+      "text": "I see a video game, a real game that went  from idea to release, and has now been"
+    },
+    {
+      "timestamp": "37:09",
+      "startSec": 2229,
+      "text": "played by thousands of people, most of which  did not refund the game, and the game has made"
+    },
+    {
+      "timestamp": "37:18",
+      "startSec": 2238,
+      "text": "significant amounts of money for me, which is, you  know, part of why we do this as game devs, right?"
+    },
+    {
+      "timestamp": "37:24",
+      "startSec": 2244,
+      "text": "And it is now the objective truth of  the universe that for the rest of time,   I made a video game, and that  cannot be taken away from me."
+    },
+    {
+      "timestamp": "37:34",
+      "startSec": 2254,
+      "text": "So Magnus, you're all I need. But here's the thing. I could not have done it without you."
+    },
+    {
+      "timestamp": "37:41",
+      "startSec": 2261,
+      "text": "So I want to say a massive thank you to  everyone who has watched this series,   has watched me slowly lose my  mind, and have supported the game."
+    },
+    {
+      "timestamp": "37:51",
+      "startSec": 2271,
+      "text": "I want to thank you if you were there in 2021 when  I announced my intention to make a video game,"
+    },
+    {
+      "timestamp": "37:56",
+      "startSec": 2276,
+      "text": "if you were there in 2022 when I released  the first really bad minimum viable product"
+    },
+    {
+      "timestamp": "38:04",
+      "startSec": 2284,
+      "text": "for the game and started getting  feedback from you for the first time,   if you were there in 2023 when I took the  game to the Game Developers Conference"
+    },
+    {
+      "timestamp": "38:11",
+      "startSec": 2291,
+      "text": "in San Francisco and got real encouragement  and a real motivation to get this game done,   or if you were there in 2024 when I hit that  big green button and released the game on Steam."
+    },
+    {
+      "timestamp": "38:24",
+      "startSec": 2304,
+      "text": "And as for 2025, I do not know, but I'm  excited to find out along with all of you."
+    },
+    {
+      "timestamp": "38:32",
+      "startSec": 2312,
+      "text": "Thank you so much for watching. Don't forget about Magnus on Makeship. Don't forget about buying the game."
+    },
+    {
+      "timestamp": "38:40",
+      "startSec": 2320,
+      "text": "You can still put the game on your Steam wishlist,   and you will be notified the next  time it goes on sale, which is soon."
+    },
+    {
+      "timestamp": "38:48",
+      "startSec": 2328,
+      "text": "And have a good Christmas. Have a good New Year's. Have a good life."
+    },
+    {
+      "timestamp": "38:55",
+      "startSec": 2335,
+      "text": "Next time you see me, it will  just be my disembodied voice,   and that means it is time to dismantle  the developing studio, aka my spare room."
+    },
+    {
+      "timestamp": "39:06",
+      "startSec": 2346,
+      "text": "That was the secret to the  perfect green screen, by the way. It wasn't a green screen. It was a blue wall. Turn off that light."
+    },
+    {
+      "timestamp": "39:15",
+      "startSec": 2355,
+      "text": "Turn off this light. Let's get rid of this."
+    },
+    {
+      "timestamp": "39:21",
+      "startSec": 2361,
+      "text": "And turn off this light. Thank you and goodbye."
+    },
+    {
+      "timestamp": "39:29",
+      "startSec": 2369,
+      "text": "Nope, that's stuck. Thank you and goodbye. God, that is not ideal."
+    },
+    {
+      "timestamp": "39:35",
+      "startSec": 2375,
+      "text": "Thank you and goodbye."
+    }
+  ]
+}
