@@ -1,5 +1,6 @@
 import { subscribeDbMutations } from '../db/database';
 import {
+  areSnapshotsEqual,
   isEmptySnapshot,
   localDataStore,
   mergeSnapshots,
@@ -12,7 +13,38 @@ import type {
   UserDataSnapshot,
 } from './types';
 
-const DEFAULT_SYNC_DEBOUNCE_MS = 800;
+const DEFAULT_SYNC_DEBOUNCE_MS = 200;
+export const SYNCED_UID_STORAGE_KEY = 'cent:synced-uid';
+
+function getSyncedAccountId(): string | null {
+  try {
+    return typeof window !== 'undefined'
+      ? window.localStorage.getItem(SYNCED_UID_STORAGE_KEY)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function setSyncedAccountId(accountId: string): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(SYNCED_UID_STORAGE_KEY, accountId);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearStoredSyncedAccountId(): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(SYNCED_UID_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export type SyncStateListener = (state: SyncState) => void;
 
@@ -27,6 +59,9 @@ export class DataStoreManager {
   private syncInFlight: Promise<void> | null = null;
   private pendingPushAfterCurrent = false;
   private attachGeneration = 0;
+  private activeAccountId: string | null = null;
+  private pageHideHandler: (() => void) | null = null;
+  private visibilityChangeHandler: (() => void) | null = null;
 
   private state: SyncState = {
     status: 'offline',
@@ -57,6 +92,36 @@ export class DataStoreManager {
         }
       });
     }
+    if (typeof window !== 'undefined' && !this.pageHideHandler) {
+      this.pageHideHandler = () => {
+        this.flushPendingPush();
+      };
+      window.addEventListener('pagehide', this.pageHideHandler);
+    }
+    if (typeof document !== 'undefined' && !this.visibilityChangeHandler) {
+      this.visibilityChangeHandler = () => {
+        if (document.visibilityState === 'hidden') {
+          this.flushPendingPush();
+        }
+      };
+      document.addEventListener('visibilitychange', this.visibilityChangeHandler);
+    }
+  }
+
+  private flushPendingPush(): void {
+    if (
+      this.debounceTimer !== null &&
+      this.remote &&
+      this.state.status !== 'conflict' &&
+      this.state.status !== 'connecting'
+    ) {
+      this.clearDebounce();
+      void this.pushLocalToRemote();
+    }
+  }
+
+  clearSyncedAccountId(): void {
+    clearStoredSyncedAccountId();
   }
 
   getState(): SyncState {
@@ -100,12 +165,15 @@ export class DataStoreManager {
     }, this.debounceMs);
   }
 
-  async attachRemote(remote: DataStoreAdapter): Promise<void> {
+  async attachRemote(remote: DataStoreAdapter, accountId?: string): Promise<void> {
     this.detachRemote();
     this.startLocalObservers();
 
     const gen = ++this.attachGeneration;
     this.remote = remote;
+    this.activeAccountId = accountId ?? null;
+    const isReturningAccount = Boolean(accountId) && getSyncedAccountId() === accountId;
+
     this.setState({
       status: 'connecting',
       errorMessage: null,
@@ -143,6 +211,7 @@ export class DataStoreManager {
         this.setState({ status: 'syncing' });
         await remote.writeSnapshot({ ...safeLocal, updatedAt: Date.now() });
         if (gen !== this.attachGeneration) return;
+        if (accountId) setSyncedAccountId(accountId);
         this.setState({
           status: 'synced',
           lastSyncedAt: Date.now(),
@@ -153,6 +222,7 @@ export class DataStoreManager {
         this.setState({ status: 'syncing' });
         await this.local.writeSnapshot(remoteSnapshot);
         if (gen !== this.attachGeneration) return;
+        if (accountId) setSyncedAccountId(accountId);
         this.setState({
           status: 'synced',
           lastSyncedAt: Date.now(),
@@ -160,14 +230,35 @@ export class DataStoreManager {
           pendingConflict: null,
         });
       } else if (!remoteEmpty && !localEmpty && remoteSnapshot) {
-        this.setState({
-          status: 'conflict',
-          pendingConflict: { local: safeLocal, remote: remoteSnapshot },
-          errorMessage: null,
-        });
-        return;
+        if (isReturningAccount) {
+          this.setState({ status: 'syncing' });
+          await this.local.writeSnapshot(remoteSnapshot);
+          if (gen !== this.attachGeneration) return;
+          this.setState({
+            status: 'synced',
+            lastSyncedAt: Date.now(),
+            errorMessage: null,
+            pendingConflict: null,
+          });
+        } else if (areSnapshotsEqual(safeLocal, remoteSnapshot)) {
+          if (accountId) setSyncedAccountId(accountId);
+          this.setState({
+            status: 'synced',
+            lastSyncedAt: Date.now(),
+            errorMessage: null,
+            pendingConflict: null,
+          });
+        } else {
+          this.setState({
+            status: 'conflict',
+            pendingConflict: { local: safeLocal, remote: remoteSnapshot },
+            errorMessage: null,
+          });
+          return;
+        }
       } else {
         // Both local and remote are empty
+        if (accountId) setSyncedAccountId(accountId);
         this.setState({
           status: 'synced',
           lastSyncedAt: Date.now(),
@@ -239,6 +330,9 @@ export class DataStoreManager {
       }
 
       if (gen !== this.attachGeneration) return;
+      if (this.activeAccountId) {
+        setSyncedAccountId(this.activeAccountId);
+      }
       this.setState({
         status: 'synced',
         lastSyncedAt: Date.now(),
@@ -318,6 +412,7 @@ export class DataStoreManager {
       this.remoteUnsubscribe = null;
     }
     this.remote = null;
+    this.activeAccountId = null;
     this.setState({
       status: 'offline',
       errorMessage: null,
@@ -335,6 +430,14 @@ export class DataStoreManager {
     if (this.prefsUnsubscribe) {
       this.prefsUnsubscribe();
       this.prefsUnsubscribe = null;
+    }
+    if (typeof window !== 'undefined' && this.pageHideHandler) {
+      window.removeEventListener('pagehide', this.pageHideHandler);
+      this.pageHideHandler = null;
+    }
+    if (typeof document !== 'undefined' && this.visibilityChangeHandler) {
+      document.removeEventListener('visibilitychange', this.visibilityChangeHandler);
+      this.visibilityChangeHandler = null;
     }
     this.stateListeners.clear();
   }

@@ -1,6 +1,7 @@
 import { MAX_STORED_RECORDINGS } from '../db/actions';
 import { db, DEFAULT_USER_PROGRESS, runWithoutMutationNotifications } from '../db/database';
 import { computeStreakFromActivities, toLocalDateKey } from '../streak/streakEngine';
+import { stripUndefined } from './firestoreDataStore';
 import type {
   AudioRecording,
   ClipSrsRecord,
@@ -244,6 +245,53 @@ export function isEmptySnapshot(snapshot: UserDataSnapshot | null): boolean {
   return !hasCustomPrefs;
 }
 
+function canonicalizeValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => canonicalizeValue(item));
+  }
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      const val = (value as Record<string, unknown>)[key];
+      if (val !== undefined) {
+        out[key] = canonicalizeValue(val);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
+function normalizeSnapshotForComparison(snapshot: UserDataSnapshot): string {
+  const cleaned = stripUndefined(snapshot);
+  const sortByStr = <T>(arr: T[], keyFn: (x: T) => string) =>
+    [...arr].sort((x, y) => keyFn(x).localeCompare(keyFn(y)));
+
+  const normalized = {
+    schemaVersion: cleaned.schemaVersion,
+    preferences: cleaned.preferences,
+    videoClips: sortByStr(cleaned.videoClips, (c) => c.id),
+    clipSrs: sortByStr(cleaned.clipSrs, (r) => r.clipId),
+    hiddenClips: sortByStr(cleaned.hiddenClips, (r) => r.clipId),
+    clipTextOverrides: sortByStr(cleaned.clipTextOverrides, (r) => r.clipId),
+    loggedSlips: sortByStr(cleaned.loggedSlips, (s) => s.id),
+    recordings: sortByStr(cleaned.recordings, (r) => r.id),
+    ratingEvents: sortByStr(
+      cleaned.ratingEvents.map(({ id: _id, ...rest }) => rest),
+      (ev) =>
+        `${ev.createdAt}|${ev.feature}|${ev.mode}|${ev.rating}|${ev.clipId ?? ''}|${ev.durationSec ?? ''}`,
+    ),
+    dailyActivity: sortByStr(cleaned.dailyActivity, (d) => d.date),
+    userProgress: cleaned.userProgress,
+  };
+
+  return JSON.stringify(canonicalizeValue(normalized));
+}
+
+export function areSnapshotsEqual(a: UserDataSnapshot, b: UserDataSnapshot): boolean {
+  return normalizeSnapshotForComparison(a) === normalizeSnapshotForComparison(b);
+}
+
 function mergeByKey<T>(
   localItems: T[],
   remoteItems: T[],
@@ -302,10 +350,13 @@ export function mergeSnapshots(
     remote.loggedSlips,
     (s) => s.id,
     (a, b) => {
+      const mergedCount = Math.max(a.count ?? 1, b.count ?? 1);
       if (a.status !== b.status) {
-        return a.status === 'mastered' ? a : b;
+        const chosen = a.status === 'mastered' ? a : b;
+        return { ...chosen, count: mergedCount };
       }
-      return a.createdAt >= b.createdAt ? a : b;
+      const chosen = (a.updatedAt ?? a.createdAt) >= (b.updatedAt ?? b.createdAt) ? a : b;
+      return { ...chosen, count: mergedCount };
     },
   );
 

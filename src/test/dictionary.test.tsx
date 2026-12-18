@@ -124,7 +124,7 @@ describe('Modern RP Dictionary & SSB Breakdown', () => {
     const user = userEvent.setup();
     renderApp(['/dictionary']);
 
-    const searchInput = await screen.findByLabelText(/Search Modern RP dictionary/i);
+    const searchInput = await screen.findByLabelText(/Search dictionary/i);
     await user.type(searchInput, 'jump');
 
     const listbox = await screen.findByRole('listbox', { name: /Dictionary suggestions/i });
@@ -136,11 +136,16 @@ describe('Modern RP Dictionary & SSB Breakdown', () => {
     expect(await screen.findByRole('heading', { name: /^jump$/i })).toBeInTheDocument();
     expect(screen.getByText('/dʒˈʌmp/')).toBeInTheDocument();
 
-    // Log slip 1-click -> updates to 'In Slip Log'
+    // Log slip 1-click -> updates to 'In Slip Log (1×)' and allows logging multiple times
     await user.click(
       within(screen.getByRole('main')).getByRole('button', { name: /\+ Log Slip/i }),
     );
-    expect(await screen.findByText(/In Slip Log/i)).toBeInTheDocument();
+    expect(await screen.findByText(/In Slip Log \(1×\)/i)).toBeInTheDocument();
+
+    await user.click(
+      within(screen.getByRole('main')).getByRole('button', { name: /\+ Log Slip/i }),
+    );
+    expect(await screen.findByText(/In Slip Log \(2×\)/i)).toBeInTheDocument();
 
     // Toggle inflections (e.g. jumps / jumping from transcripts)
     const inflectionsToggle = screen.getByRole('checkbox', { name: /Include inflections/i });
@@ -158,7 +163,7 @@ describe('Modern RP Dictionary & SSB Breakdown', () => {
     const user = userEvent.setup();
     renderApp(['/dictionary']);
 
-    const searchInput = await screen.findByLabelText(/Search Modern RP dictionary/i);
+    const searchInput = await screen.findByLabelText(/Search dictionary/i);
     await user.type(searchInput, 'xylophone');
     await user.click(await screen.findByRole('option', { name: /xylophone/i }));
 

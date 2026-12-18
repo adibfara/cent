@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { HashRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './core/auth/AuthProvider';
+import { countQueuedSlips } from './core/db/actions';
 import { db } from './core/db/database';
 import { ensureDatabaseReady } from './core/seed/seedDatabase';
 import type { FeatureTag } from './core/types/taxonomy';
@@ -41,7 +42,11 @@ export function AppContent() {
   }, []);
 
   const queuedSlipsCount =
-    useLiveQuery(() => db.loggedSlips.where('status').equals('queued').count(), [], 0) ?? 0;
+    useLiveQuery(
+      async () => countQueuedSlips(await db.loggedSlips.where('status').equals('queued').toArray()),
+      [],
+      0,
+    ) ?? 0;
 
   const openSlipModal = (word = '', features: FeatureTag[] = []) => {
     setSlipDefaults({ word, features });
@@ -62,7 +67,7 @@ export function AppContent() {
   if (!ready) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--bg-canvas)] text-[var(--ink-secondary)] text-sm">
-        Loading SSB Studio...
+        Loading Cent - Accent Trainer...
       </div>
     );
   }

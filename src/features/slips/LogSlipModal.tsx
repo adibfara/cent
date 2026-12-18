@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Play, Sparkles } from 'lucide-react';
-import { db } from '../../core/db/database';
-import { findMatchingClipsForText } from '../../core/db/actions';
+import { findMatchingClipsForText, logSlipInDb } from '../../core/db/actions';
 import type { VideoClip } from '../../core/types/entities';
 import { CORE_FEATURES, FEATURE_META, type FeatureTag } from '../../core/types/taxonomy';
 import { Button } from '../../shared/ui/Button';
@@ -28,6 +27,7 @@ export function LogSlipModal({
   const [contextNote, setContextNote] = useState('');
   const [selectedFeatures, setSelectedFeatures] = useState<FeatureTag[]>(defaultFeatures);
   const [savedSlipWord, setSavedSlipWord] = useState<string | null>(null);
+  const [savedSlipCount, setSavedSlipCount] = useState<number>(1);
   const [matchingClips, setMatchingClips] = useState<VideoClip[]>([]);
   const [playingClipId, setPlayingClipId] = useState<string | null>(null);
 
@@ -37,6 +37,7 @@ export function LogSlipModal({
       setContextNote('');
       setSelectedFeatures(defaultFeatures);
       setSavedSlipWord(null);
+      setSavedSlipCount(1);
       setMatchingClips([]);
       setPlayingClipId(null);
     }
@@ -55,21 +56,17 @@ export function LogSlipModal({
     const trimmed = word.trim();
     if (!trimmed) return;
 
-    const id = `slip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-
-    await db.loggedSlips.put({
-      id,
+    const saved = await logSlipInDb({
       wordOrPhrase: trimmed,
       contextNote: contextNote.trim() || undefined,
       features: selectedFeatures,
-      createdAt: Date.now(),
-      status: 'queued',
     });
 
-    onSlipCreated?.(id);
+    onSlipCreated?.(saved.id);
     const clips = await findMatchingClipsForText(trimmed, 3);
     setMatchingClips(clips);
-    setSavedSlipWord(trimmed);
+    setSavedSlipCount(saved.count ?? 1);
+    setSavedSlipWord(saved.wordOrPhrase);
   };
 
   return (
@@ -151,7 +148,8 @@ export function LogSlipModal({
           <div className="flex items-center gap-2 rounded-xl bg-[var(--rate-clean-soft)] px-3.5 py-2.5 text-sm font-medium text-[var(--rate-clean)]">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>
-              <strong>{savedSlipWord}</strong> added to the front of your next queue.
+              <strong>{savedSlipWord}</strong>
+              {savedSlipCount > 1 ? ` logged (${savedSlipCount}×) and` : ''} added to the front of your next queue.
             </span>
           </div>
 

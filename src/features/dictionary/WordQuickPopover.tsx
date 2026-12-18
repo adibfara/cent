@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, BookOpen } from 'lucide-react';
+import { logSlipInDb } from '../../core/db/actions';
 import { db } from '../../core/db/database';
 import { getCorpusWordCount } from '../../core/dictionary/corpusIndex';
 import {
@@ -31,10 +32,13 @@ export function WordQuickPopover({ word, onClose }: WordQuickPopoverProps) {
   const queuedSlips =
     useLiveQuery(() => db.loggedSlips.where('status').equals('queued').toArray(), []) ?? [];
 
-  const inSlipLog = useMemo(
+  const slipCount = useMemo(
     () =>
-      Boolean(normalized) &&
-      queuedSlips.some((s) => normalizeWordKey(s.wordOrPhrase) === normalized),
+      normalized
+        ? queuedSlips
+            .filter((s) => normalizeWordKey(s.wordOrPhrase) === normalized)
+            .reduce((sum, s) => sum + (s.count ?? 1), 0)
+        : 0,
     [queuedSlips, normalized],
   );
 
@@ -76,13 +80,10 @@ export function WordQuickPopover({ word, onClose }: WordQuickPopoverProps) {
   );
 
   const handleQuickLogSlip = async () => {
-    if (!normalized || inSlipLog) return;
-    await db.loggedSlips.put({
-      id: `slip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    if (!normalized) return;
+    await logSlipInDb({
       wordOrPhrase: normalized,
       features: (breakdown?.features.map((f) => f.feature) ?? []).slice(0, 2),
-      createdAt: Date.now(),
-      status: 'queued',
     });
   };
 
@@ -91,7 +92,7 @@ export function WordQuickPopover({ word, onClose }: WordQuickPopoverProps) {
       open={Boolean(word)}
       onClose={onClose}
       maxWidth={fullDictionaryOpen ? 'max-w-3xl' : 'max-w-lg'}
-      title={fullDictionaryOpen ? 'Modern RP Dictionary' : normalized || word || 'Word Lookup'}
+      title={fullDictionaryOpen ? 'Word Dictionary' : normalized || word || 'Word Lookup'}
       subtitle={
         fullDictionaryOpen
           ? 'Closing returns directly to your active practice card.'
@@ -99,7 +100,7 @@ export function WordQuickPopover({ word, onClose }: WordQuickPopoverProps) {
             ? entry.variants.join(', ')
             : loading
               ? 'Loading UK dictionary...'
-              : 'Quick Modern RP Lookup'
+              : 'Quick Word Lookup'
       }
     >
       {fullDictionaryOpen ? (
@@ -134,7 +135,7 @@ export function WordQuickPopover({ word, onClose }: WordQuickPopoverProps) {
           {breakdown && breakdown.symbolNotes.length > 0 && (
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 space-y-1.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                Modern SSB Symbols
+                Phonetic Symbols
               </p>
               {breakdown.symbolNotes.map((s) => (
                 <p key={s.symbol} className="text-xs text-[var(--ink-secondary)]">
@@ -164,15 +165,16 @@ export function WordQuickPopover({ word, onClose }: WordQuickPopoverProps) {
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
-            {inSlipLog ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--rate-clean-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--rate-clean)]">
-                <CheckCircle2 className="w-3.5 h-3.5" /> In Slip Log
-              </span>
-            ) : (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {slipCount > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--rate-clean-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--rate-clean)]">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> In Slip Log ({slipCount}×)
+                </span>
+              )}
               <Button variant="warm" size="sm" onClick={handleQuickLogSlip}>
                 <AlertCircle className="w-3.5 h-3.5" /> + Log Slip
               </Button>
-            )}
+            </div>
 
             <Button
               variant="primary"

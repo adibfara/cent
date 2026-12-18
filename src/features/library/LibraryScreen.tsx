@@ -13,7 +13,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { useAllClips } from '../../core/clips/useClips';
-import { hideClip, unhideClip } from '../../core/db/actions';
+import { countQueuedSlips, hideClip, logSlipInDb, unhideClip } from '../../core/db/actions';
 import { db } from '../../core/db/database';
 import { computeFeatureProgress, type MasteryStatus } from '../../core/curriculum/analytics';
 import { getCorpusWordCount } from '../../core/dictionary/corpusIndex';
@@ -77,7 +77,7 @@ export function LibraryScreen() {
       <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[var(--bg-subtle)] p-1">
         {([
           { id: 'clips', label: `Clips (${visibleClips.length})` },
-          { id: 'slips', label: `Slip Log (${slips.filter((s) => s.status === 'queued').length})` },
+          { id: 'slips', label: `Slip Log (${countQueuedSlips(slips)})` },
           { id: 'progress', label: 'Feature Progress' },
         ] as const).map((t) => (
           <button
@@ -391,6 +391,12 @@ function SlipLogTab({
                   label={slip.status}
                   tone={slip.status === 'mastered' ? 'accent' : 'warm'}
                 />
+                <span
+                  className="inline-flex items-center rounded-full bg-[var(--accent-warm-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-warm)]"
+                  title={`Logged ${slip.count ?? 1} time${(slip.count ?? 1) === 1 ? '' : 's'}`}
+                >
+                  {slip.count ?? 1}×
+                </span>
                 <span className="text-xs text-[var(--ink-muted)]">
                   {totalMatchCount} {totalMatchCount === 1 ? 'clip' : 'clips'}
                 </span>
@@ -400,6 +406,20 @@ function SlipLogTab({
               </div>
 
               <div className="flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label="Log another slip"
+                  title="Log another slip for this word"
+                  onClick={() =>
+                    logSlipInDb({
+                      wordOrPhrase: slip.wordOrPhrase,
+                      features: slip.features,
+                    })
+                  }
+                >
+                  +1
+                </Button>
                 <Button
                   size="sm"
                   variant={slip.status === 'mastered' ? 'secondary' : 'clean'}

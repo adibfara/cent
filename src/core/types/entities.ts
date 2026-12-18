@@ -65,7 +65,9 @@ export interface LoggedSlip {
   contextNote?: string;
   features: FeatureTag[];
   createdAt: number;
+  updatedAt?: number;
   status: SlipStatus;
+  count?: number;
 }
 
 export interface AudioRecording {
@@ -89,5 +91,6 @@ export interface RatingEvent {
   feature: FeatureTag;
   mode: PracticeMode;
   rating: Rating;
+  durationSec?: number;
   createdAt: number;
 }

@@ -6,7 +6,6 @@ import {
   Repeat,
   Mic,
   Square,
-  RotateCcw,
   Pencil,
   Check,
   X,
@@ -172,7 +171,10 @@ export function ClipPracticeCard({
             </span>
           )}
           {fromSlip && (
-            <TagChip label={`Slip: ${fromSlip.wordOrPhrase}`} tone="warm" />
+            <TagChip
+              label={`Slip: ${fromSlip.wordOrPhrase}${(fromSlip.count ?? 1) > 1 ? ` (${fromSlip.count}×)` : ''}`}
+              tone="warm"
+            />
           )}
         </div>
       )}
@@ -185,7 +187,7 @@ export function ClipPracticeCard({
               Step 1 · Blind Attempt
             </span>
             <p className="text-xs sm:text-sm text-[var(--ink-muted)]">
-              Say this sentence aloud using your Modern RP instinct before listening.
+              Say this sentence aloud using your target accent instinct before listening.
             </p>
           </div>
 
@@ -265,25 +267,32 @@ export function ClipPracticeCard({
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 space-y-2 mt-auto">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-[var(--ink-secondary)]">
-                  Compare (Clip → You → Replay)
+                  {recorder.isRecording
+                    ? `Recording (${recorder.elapsedSec}s)...`
+                    : 'Compare (Clip → You → Replay)'}
                 </span>
-                {!recorder.isRecording ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => recorder.startRecording()}
-                  >
-                    <Mic className="w-3.5 h-3.5" /> Record & Replay
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="warm"
-                    onClick={() => recorder.stopRecording()}
-                  >
-                    <Square className="w-3.5 h-3.5" /> Stop ({recorder.elapsedSec}s)
-                  </Button>
-                )}
+                {!recorder.lastTake &&
+                  (!recorder.isRecording ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      aria-label="Record"
+                      title="Record"
+                      onClick={() => recorder.startRecording()}
+                    >
+                      <Mic className="w-4 h-4" />
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="warm"
+                      aria-label="Stop recording"
+                      title="Stop recording"
+                      onClick={() => recorder.stopRecording()}
+                    >
+                      <Square className="w-3.5 h-3.5" />
+                    </Button>
+                  ))}
               </div>
 
               {recorder.error && (
@@ -293,13 +302,27 @@ export function ClipPracticeCard({
               {recorder.lastTake && (
                 <div className="flex flex-wrap items-center gap-2">
                   <audio src={recorder.lastTake.url} controls className="flex-1 h-8 min-w-[160px]" />
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => playerRef.current?.playRange()}
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" /> Replay
-                  </Button>
+                  {!recorder.isRecording ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      aria-label="Record"
+                      title="Record"
+                      onClick={() => recorder.startRecording()}
+                    >
+                      <Mic className="w-4 h-4" />
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="warm"
+                      aria-label="Stop recording"
+                      title="Stop recording"
+                      onClick={() => recorder.stopRecording()}
+                    >
+                      <Square className="w-3.5 h-3.5" />
+                    </Button>
+                  )}
                 </div>
               )}
             </div>

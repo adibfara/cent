@@ -56,12 +56,9 @@ export function AppShell({
       {/* Top Toolbar */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
-          <Link to="/" className="flex flex-col leading-tight shrink-0 rounded-lg">
+          <Link to="/" className="flex items-center leading-tight shrink-0 rounded-lg">
             <span className="text-sm sm:text-base font-bold tracking-tight text-[var(--ink-primary)]">
-              SSB Studio
-            </span>
-            <span className="hidden lg:block text-[11px] text-[var(--ink-muted)]">
-              Modern RP Motor Trainer
+              Cent - Accent Trainer
             </span>
           </Link>
 

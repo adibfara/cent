@@ -127,7 +127,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     // Open full Dictionary inside the same dialog without leaving the session
     await user.click(within(dialog).getByRole('button', { name: /Open in Dictionary/i }));
     expect(await within(dialog).findByText(/Spoken Examples from Your Videos/i)).toBeInTheDocument();
-    expect(within(dialog).getByText(/Modern RP \(SSB\) Breakdown/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Pronunciation Breakdown/i)).toBeInTheDocument();
 
     // Close dialog and confirm we are still on the exact same session card
     await user.click(within(dialog).getByRole('button', { name: /Close modal/i }));
@@ -429,7 +429,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
     const banner = await screen.findByRole('banner');
     expect(document.querySelector('aside')).toBeNull();
-    expect(within(banner).getByRole('link', { name: /SSB Studio/i })).toHaveAttribute('href', '/');
+    expect(within(banner).getByRole('link', { name: /Cent - Accent Trainer/i })).toHaveAttribute('href', '/');
 
     const primaryNav = within(banner).getByRole('navigation', { name: 'Primary' });
     expect(within(primaryNav).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
@@ -478,5 +478,99 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
       'aria-checked',
       'true',
     );
+  });
+
+  it('16. Allows logging multiple slips per word, counts them, and sums queued slip counts', async () => {
+    const user = userEvent.setup();
+    renderApp(['/']);
+
+    // Log "world" twice via + Log Slip modal
+    await user.click((await screen.findAllByRole('button', { name: /\+ Log Slip/i }))[0]);
+    let dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/Word or short phrase/i), 'world');
+    await user.click(within(dialog).getByRole('button', { name: /Queue Slip/i }));
+    expect(await within(dialog).findByText(/added to the front/i)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /Log Another/i }));
+    await user.type(within(dialog).getByLabelText(/Word or short phrase/i), 'world');
+    await user.click(within(dialog).getByRole('button', { name: /Queue Slip/i }));
+    expect(await within(dialog).findByText(/logged \(2×\)/i)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /^Done$/i }));
+
+    // Header badge and Home slip buster count reflect 2
+    const slips = await db.loggedSlips.toArray();
+    expect(slips).toHaveLength(1);
+    expect(slips[0].count).toBe(2);
+    expect(await screen.findByText(/2 queued slips/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Slip Buster \(2\)/i })).toBeInTheDocument();
+  });
+
+  it('17. ClipPracticeCard uses icon-only mic button without Replay beside recording, and Live panel plays today recording', async () => {
+    const user = userEvent.setup();
+    renderApp(['/session?mode=standard']);
+
+    await screen.findByText(/Card 1 \/ 8/);
+    await user.click(screen.getByRole('button', { name: /Reveal Audio/i }));
+
+    // Record button is icon-only (no "Record & Replay" text) and Replay button is removed
+    expect(screen.queryByText(/Record & Replay/i)).not.toBeInTheDocument();
+    const recBtn = screen.getByRole('button', { name: /^Record$/i });
+    expect(recBtn.textContent?.trim()).toBe('');
+
+    await user.click(recBtn);
+    const stopBtn = await screen.findByRole('button', { name: /Stop recording/i });
+    expect(stopBtn.textContent?.trim()).toBe('');
+    await user.click(stopBtn);
+
+    // After recording, audio element renders beside icon-only Record button, and no Replay button exists
+    expect(document.querySelector('audio')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Replay/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Record$/i })).toBeInTheDocument();
+
+    // Complete 8 cards to enter Live step
+    await user.click(screen.getByRole('button', { name: /^Clean$/i }));
+    for (let i = 1; i < 8; i += 1) {
+      await screen.findByText(new RegExp(`Card ${i + 1} / 8`));
+      const revealBtn = screen.queryByRole('button', { name: /Reveal Audio/i });
+      if (revealBtn) await user.click(revealBtn);
+      await user.click(await screen.findByRole('button', { name: /^Clean$/i }));
+    }
+
+    // Live panel: record -> Stop & Listen -> Today's Recording audio player appears
+    expect(await screen.findByText(/60-Second Live Transfer/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Start 60s Recording/i }));
+    await user.click(await screen.findByRole('button', { name: /Stop & Listen/i }));
+    expect(await screen.findByText(/Today's Recording/i)).toBeInTheDocument();
+    expect(document.querySelector('audio')).toBeInTheDocument();
+  });
+
+  it('18. Records card duration and renders Practice Duration chart with trading-style deltas on Home', async () => {
+    const user = userEvent.setup();
+    const today = toLocalDateKey();
+    const yesterday = addDaysToKey(today, -1);
+
+    await db.dailyActivity.put({
+      date: yesterday,
+      sessionsCompleted: 1,
+      sprintsCompleted: 0,
+      activeSeconds: 60,
+    });
+
+    renderApp(['/session?mode=sprint&clipId=rlmVxrq-3Go_69_77']);
+    await screen.findByText(/Step 1 · Blind Attempt/i);
+    await user.click(screen.getByRole('button', { name: /Reveal Audio/i }));
+    await user.click(screen.getByRole('button', { name: /^Clean$/i }));
+    expect(await screen.findByText(/Focused Sprint Complete/i)).toBeInTheDocument();
+
+    const events = await db.ratingEvents.toArray();
+    expect(events[0].durationSec).toBeGreaterThanOrEqual(1);
+
+    await user.click(screen.getByRole('button', { name: /Back to Home/i }));
+    expect(await screen.findByText(/Practice Duration/i)).toBeInTheDocument();
+    expect(screen.getByText(/7d Avg \/ Day/i)).toBeInTheDocument();
+    expect(screen.getByText(/30d Avg \/ Day/i)).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Daily practice duration bar chart/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /By Card/i }));
+    expect(screen.getByRole('img', { name: /Per-card practice duration bar chart/i })).toBeInTheDocument();
   });
 });

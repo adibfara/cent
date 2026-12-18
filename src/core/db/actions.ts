@@ -11,18 +11,89 @@ import type { FeatureTag } from '../types/taxonomy';
 
 export const MAX_STORED_RECORDINGS = 20;
 
+export function countQueuedSlips(slips: LoggedSlip[]): number {
+  return slips.reduce((sum, s) => (s.status === 'queued' ? sum + (s.count ?? 1) : sum), 0);
+}
+
+export async function logSlipInDb(params: {
+  wordOrPhrase: string;
+  contextNote?: string;
+  features?: FeatureTag[];
+}): Promise<LoggedSlip> {
+  const trimmed = params.wordOrPhrase.trim();
+  const key = trimmed.toLowerCase();
+  const incomingNote = params.contextNote?.trim();
+  const incomingFeats = params.features ?? [];
+  const now = Date.now();
+
+  return db.transaction('rw', db.loggedSlips, async () => {
+    const allSlips = await db.loggedSlips.toArray();
+    const matches = allSlips
+      .filter((s) => s.wordOrPhrase.trim().toLowerCase() === key)
+      .sort((a, b) => b.createdAt - a.createdAt);
+
+    if (matches.length > 0) {
+      const primary = matches[0];
+      const totalCount = matches.reduce((sum, s) => sum + (s.count ?? 1), 0) + 1;
+      const mergedFeatures: FeatureTag[] = [];
+      for (const f of [...primary.features, ...incomingFeats]) {
+        if (!mergedFeatures.includes(f)) {
+          mergedFeatures.push(f);
+        }
+        if (mergedFeatures.length >= 2) break;
+      }
+
+      const updated: LoggedSlip = {
+        ...primary,
+        wordOrPhrase: primary.wordOrPhrase.trim() || trimmed,
+        contextNote: incomingNote || primary.contextNote || undefined,
+        features: mergedFeatures,
+        createdAt: now,
+        updatedAt: now,
+        status: 'queued',
+        count: totalCount,
+      };
+
+      const duplicateIds = matches.slice(1).map((m) => m.id);
+      if (duplicateIds.length > 0) {
+        await db.loggedSlips.bulkDelete(duplicateIds);
+      }
+      await db.loggedSlips.put(updated);
+      return updated;
+    }
+
+    const created: LoggedSlip = {
+      id: `slip-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      wordOrPhrase: trimmed,
+      contextNote: incomingNote || undefined,
+      features: incomingFeats.slice(0, 2),
+      createdAt: now,
+      updatedAt: now,
+      status: 'queued',
+      count: 1,
+    };
+    await db.loggedSlips.put(created);
+    return created;
+  });
+}
+
 export async function recordClipRating(params: {
   clip: VideoClip;
   rating: Rating;
   fromSlip?: LoggedSlip;
+  durationSec?: number;
 }): Promise<void> {
-  const { clip, rating, fromSlip } = params;
+  const { clip, rating, fromSlip, durationSec } = params;
   const now = Date.now();
   const nextSrs = applyRating(clip.srs, rating, now);
+  const roundedDuration =
+    typeof durationSec === 'number' && Number.isFinite(durationSec) && durationSec > 0
+      ? Math.round(durationSec)
+      : undefined;
 
   await db.transaction(
     'rw',
-    [db.videoClips, db.clipSrs, db.ratingEvents, db.loggedSlips],
+    [db.videoClips, db.clipSrs, db.ratingEvents, db.loggedSlips, db.dailyActivity],
     async () => {
       await db.clipSrs.put({
         clipId: clip.id,
@@ -40,11 +111,26 @@ export async function recordClipRating(params: {
         feature: clip.primaryFeat,
         mode: 'drill',
         rating,
+        ...(roundedDuration && roundedDuration > 0 ? { durationSec: roundedDuration } : {}),
         createdAt: now,
       });
 
+      if (roundedDuration && roundedDuration > 0) {
+        const todayKey = toLocalDateKey(new Date(now));
+        const existingActivity = (await db.dailyActivity.get(todayKey)) ?? {
+          date: todayKey,
+          sessionsCompleted: 0,
+          sprintsCompleted: 0,
+          activeSeconds: 0,
+        };
+        await db.dailyActivity.put({
+          ...existingActivity,
+          activeSeconds: existingActivity.activeSeconds + roundedDuration,
+        });
+      }
+
       if (fromSlip && rating === 'clean') {
-        await db.loggedSlips.update(fromSlip.id, { status: 'mastered' });
+        await db.loggedSlips.update(fromSlip.id, { status: 'mastered', updatedAt: now });
       }
     },
   );

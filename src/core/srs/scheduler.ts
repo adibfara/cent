@@ -109,7 +109,7 @@ export function buildClipQueue(params: BuildClipQueueParams): ClipQueueItem[] {
 
   const queuedSlips = slips
     .filter((s) => s.status === 'queued')
-    .sort((a, b) => b.createdAt - a.createdAt);
+    .sort((a, b) => (b.count ?? 1) - (a.count ?? 1) || b.createdAt - a.createdAt);
 
   const queue: ClipQueueItem[] = [];
   const usedIds = new Set<string>();

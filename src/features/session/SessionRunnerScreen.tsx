@@ -7,12 +7,15 @@ import { db, DEFAULT_USER_PROGRESS } from '../../core/db/database';
 import {
   completePracticeInDb,
   hideClip,
+  logSlipInDb,
   recordClipRating,
   recordLiveAuditRatings,
   saveClipTranscriptOverride,
   saveLiveRecording,
 } from '../../core/db/actions';
 import { buildClipQueue, type ClipQueueItem } from '../../core/srs/scheduler';
+import { toLocalDateKey } from '../../core/streak/streakEngine';
+import type { RecordedTake } from '../../shared/audio/useAudioRecorder';
 import type { AudioRecording, Rating, VideoClip } from '../../core/types/entities';
 import { FEATURE_META, type FeatureTag } from '../../core/types/taxonomy';
 import { useAudioRecorder } from '../../shared/audio/useAudioRecorder';
@@ -66,6 +69,8 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
   const currentStep = steps[stepIdx] ?? 'summary';
 
   const sessionStartRef = useRef<number>(Date.now());
+  const cardStartRef = useRef<number>(Date.now());
+  const recordedCardSecondsRef = useRef<number>(0);
   const ratingInFlightRef = useRef(false);
   const [queue, setQueue] = useState<ClipQueueItem[] | null>(null);
   const [cardIndex, setCardIndex] = useState(0);
@@ -105,6 +110,10 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
   ]);
 
   const currentCard = queue?.[cardIndex];
+
+  useEffect(() => {
+    cardStartRef.current = Date.now();
+  }, [currentCard?.clip.id, cardIndex]);
 
   // Live trigger pills from practiced clips' triggerWords + active slips (3-4 pills)
   const liveTriggers = useMemo(() => {
@@ -161,6 +170,13 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
     return Array.from(set).slice(0, 4);
   }, [practicedClips]);
 
+  const todayKey = toLocalDateKey();
+  const todayRecording: AudioRecording | undefined = useMemo(() => {
+    return allRecordings
+      .filter((r) => toLocalDateKey(new Date(r.createdAt)) === todayKey && r.blob.size > 0)
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+  }, [allRecordings, todayKey]);
+
   const previousUnauditedRecording: AudioRecording | undefined = useMemo(() => {
     return allRecordings
       .filter((r) => !r.auditedAt && r.id !== justRecordedId)
@@ -172,9 +188,10 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
     const nextStep = steps[nextIdx];
     if (nextStep === 'summary' && !completionInfo) {
       const elapsedSec = Math.max(1, Math.round((Date.now() - sessionStartRef.current) / 1000));
+      const remainingSec = Math.max(0, elapsedSec - recordedCardSecondsRef.current);
       const res = await completePracticeInDb(
         mode === 'sprint' ? 'sprint' : 'session',
-        elapsedSec,
+        remainingSec,
       );
       setCompletionInfo(res);
     }
@@ -185,11 +202,17 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
     if (!currentCard || ratingInFlightRef.current) return;
     ratingInFlightRef.current = true;
     try {
+      const cardSec = Math.min(
+        600,
+        Math.max(1, Math.round((Date.now() - cardStartRef.current) / 1000)),
+      );
       await recordClipRating({
         clip: currentCard.clip,
         rating,
         fromSlip: currentCard.fromSlip,
+        durationSec: cardSec,
       });
+      recordedCardSecondsRef.current += cardSec;
       setPracticedClips((prev) =>
         prev.some((c) => c.id === currentCard.clip.id)
           ? prev
@@ -396,6 +419,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
           triggers={liveTriggers}
           features={liveFeatures}
           sessionNumber={progress.sessionCounter + 1}
+          todayRecording={todayRecording}
           onSaved={(recId) => {
             setJustRecordedId(recId);
             advanceStep();
@@ -452,6 +476,7 @@ function LiveTransferBlock({
   triggers,
   features,
   sessionNumber,
+  todayRecording,
   onSaved,
   onSkip,
 }: {
@@ -459,11 +484,23 @@ function LiveTransferBlock({
   triggers: string[];
   features: FeatureTag[];
   sessionNumber: number;
+  todayRecording?: AudioRecording;
   onSaved: (recId: string) => void;
   onSkip: () => void;
 }) {
   const recorder = useAudioRecorder();
   const [usedTriggers, setUsedTriggers] = useState<string[]>([]);
+  const [todayAudioUrl, setTodayAudioUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!todayRecording || todayRecording.blob.size === 0) {
+      setTodayAudioUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(todayRecording.blob);
+    setTodayAudioUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [todayRecording?.id, todayRecording?.blob]);
 
   const toggleTrigger = (t: string) => {
     setUsedTriggers((prev) =>
@@ -471,8 +508,7 @@ function LiveTransferBlock({
     );
   };
 
-  const finishAndSave = async () => {
-    const take = await recorder.stopRecording();
+  const saveTakeToDb = async (take: RecordedTake | null) => {
     const recId = `rec-live-${Date.now()}`;
     await saveLiveRecording({
       id: recId,
@@ -486,9 +522,19 @@ function LiveTransferBlock({
       blob: take?.blob ?? new Blob([], { type: 'audio/webm' }),
       createdAt: Date.now(),
     });
-    // Do NOT force immediate playback — save for next session's Delayed Audit
     onSaved(recId);
   };
+
+  const finishAndSave = async () => {
+    const take = recorder.isRecording ? await recorder.stopRecording() : recorder.lastTake;
+    await saveTakeToDb(take);
+  };
+
+  const stopAndListen = async () => {
+    await recorder.stopRecording();
+  };
+
+  const playbackUrl = !recorder.isRecording ? (recorder.lastTake?.url ?? todayAudioUrl) : null;
 
   return (
     <Card elevated className="space-y-4">
@@ -524,20 +570,45 @@ function LiveTransferBlock({
         </div>
       )}
 
+      {playbackUrl && (
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 space-y-2">
+          <p className="text-xs font-semibold text-[var(--ink-secondary)]">
+            Today&apos;s Recording
+          </p>
+          <audio src={playbackUrl} controls className="w-full h-10" />
+        </div>
+      )}
+
       {recorder.error && (
         <p className="text-xs text-[var(--rate-slipped)]">{recorder.error}</p>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-        {!recorder.isRecording ? (
-          <Button variant="warm" size="lg" onClick={() => recorder.startRecording()}>
-            <Mic className="w-4 h-4" /> Start 60s Recording
-          </Button>
-        ) : (
-          <Button variant="primary" size="lg" onClick={finishAndSave}>
-            <Square className="w-4 h-4" /> Save Recording (Audit Tomorrow)
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {recorder.isRecording ? (
+            <>
+              <Button variant="secondary" size="lg" onClick={stopAndListen}>
+                <Square className="w-4 h-4" /> Stop &amp; Listen
+              </Button>
+              <Button variant="primary" size="lg" onClick={finishAndSave}>
+                <Square className="w-4 h-4" /> Save Recording (Audit Tomorrow)
+              </Button>
+            </>
+          ) : recorder.lastTake ? (
+            <>
+              <Button variant="primary" size="lg" onClick={finishAndSave}>
+                <CheckCircle2 className="w-4 h-4" /> Save Recording (Audit Tomorrow)
+              </Button>
+              <Button variant="secondary" size="md" onClick={() => recorder.startRecording()}>
+                <Mic className="w-4 h-4" /> Re-record
+              </Button>
+            </>
+          ) : (
+            <Button variant="warm" size="lg" onClick={() => recorder.startRecording()}>
+              <Mic className="w-4 h-4" /> Start 60s Recording
+            </Button>
+          )}
+        </div>
 
         {!recorder.isRecording && (
           <Button variant="ghost" size="sm" onClick={onSkip}>
@@ -597,13 +668,10 @@ function DelayedAuditBlock({
     if (onFlagSlip) {
       onFlagSlip(trimmed, recording.features.slice(0, 2));
     } else {
-      await db.loggedSlips.put({
-        id: `slip-audit-${Date.now()}`,
+      await logSlipInDb({
         wordOrPhrase: trimmed,
         contextNote: 'Flagged during Delayed Audit',
         features: recording.features.slice(0, 2),
-        createdAt: Date.now(),
-        status: 'queued',
       });
     }
     setFlagWord('');

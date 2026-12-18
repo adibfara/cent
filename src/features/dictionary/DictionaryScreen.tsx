@@ -13,6 +13,7 @@ import {
   Scissors,
   Search,
 } from 'lucide-react';
+import { logSlipInDb } from '../../core/db/actions';
 import { db } from '../../core/db/database';
 import {
   findSpokenExamples,
@@ -201,10 +202,13 @@ export function DictionaryView({
   );
   const hiddenExamplesCount = displayedExamples.length - visibleExamples.length;
 
-  const inSlipLog = useMemo(
+  const slipCount = useMemo(
     () =>
-      Boolean(selectedWord) &&
-      queuedSlips.some((s) => normalizeWordKey(s.wordOrPhrase) === selectedWord),
+      selectedWord
+        ? queuedSlips
+            .filter((s) => normalizeWordKey(s.wordOrPhrase) === selectedWord)
+            .reduce((sum, s) => sum + (s.count ?? 1), 0)
+        : 0,
     [queuedSlips, selectedWord],
   );
 
@@ -242,13 +246,10 @@ export function DictionaryView({
   };
 
   const handleLogSlip = async () => {
-    if (!selectedWord || inSlipLog) return;
-    await db.loggedSlips.put({
-      id: `slip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    if (!selectedWord) return;
+    await logSlipInDb({
       wordOrPhrase: selectedWord,
       features: (breakdown?.features.map((f) => f.feature) ?? []).slice(0, 2),
-      createdAt: Date.now(),
-      status: 'queued',
     });
   };
 
@@ -260,10 +261,10 @@ export function DictionaryView({
       {!inDialog && (
         <div>
           <h1 className="text-xl font-bold text-[var(--ink-primary)]">
-            Modern RP Dictionary
+            Word Dictionary
           </h1>
           <p className="text-xs text-[var(--ink-muted)]">
-            UK IPA, Modern SSB cues, and spoken examples from your video transcripts.
+            UK IPA, pronunciation cues, and spoken examples from your video transcripts.
           </p>
         </div>
       )}
@@ -274,7 +275,7 @@ export function DictionaryView({
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" />
           <input
             type="search"
-            aria-label="Search Modern RP dictionary"
+            aria-label="Search dictionary"
             value={query}
             onFocus={() => setShowSuggestions(true)}
             onChange={(e) => {
@@ -387,23 +388,24 @@ export function DictionaryView({
                 )}
               </div>
 
-              {inSlipLog ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--rate-clean-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--rate-clean)]">
-                  <CheckCircle2 className="w-4 h-4" /> In Slip Log
-                </span>
-              ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                {slipCount > 0 && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--rate-clean-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--rate-clean)]">
+                    <CheckCircle2 className="w-4 h-4" /> In Slip Log ({slipCount}×)
+                  </span>
+                )}
                 <Button variant="warm" size="sm" onClick={handleLogSlip}>
                   <AlertCircle className="w-4 h-4" /> + Log Slip
                 </Button>
-              )}
+              </div>
             </div>
           </Card>
 
-          {/* 2. MODERN RP (SSB) BREAKDOWN */}
+          {/* 2. PRONUNCIATION BREAKDOWN */}
           {breakdown && (
             <Card className="space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)]">
-                Modern RP (SSB) Breakdown
+                Pronunciation Breakdown
               </h3>
 
               {breakdown.weakFormNote && (
@@ -448,7 +450,7 @@ export function DictionaryView({
                 !breakdown.weakFormNote && (
                   <p className="text-xs text-[var(--ink-muted)]">
                     {selectedEntry
-                      ? 'Standard Modern SSB articulation — no special L1 trap flags triggered in isolation.'
+                      ? 'Standard articulation — no special trap flags triggered in isolation.'
                       : 'Add an override in custom-ipa.json if you want phonetic cues for this word.'}
                   </p>
                 )

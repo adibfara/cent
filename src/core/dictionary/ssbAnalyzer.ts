@@ -213,19 +213,19 @@ export function analyzeWordForModernSsb(
   if (hasStressedAe) {
     symbolNotes.push({
       symbol: 'æ → /a/',
-      note: 'Modern SSB uses open front /a/ (TRAP) — wider jaw than Persian /ɛ/.',
+      note: 'Target accent uses open front /a/ (TRAP) — wider jaw than Persian /ɛ/.',
     });
   }
   if (hasStressedU) {
     symbolNotes.push({
       symbol: 'uː → /ʉw/',
-      note: 'Modern SSB fronts GOOSE to /ʉw/ with relaxed, lightly rounded lips.',
+      note: 'Target accent fronts GOOSE to /ʉw/ with relaxed, lightly rounded lips.',
     });
   }
   if (hasCure) {
     symbolNotes.push({
       symbol: 'ʊə → /oː/',
-      note: 'Usually merged to a single /oː/ (THOUGHT/CURE) in Modern SSB.',
+      note: 'Usually merged to a single /oː/ (THOUGHT/CURE) in the target accent.',
     });
   }
   if (hasTurnedA) {

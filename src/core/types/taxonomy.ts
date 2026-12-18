@@ -79,7 +79,7 @@ export const FEATURE_META: Record<FeatureTag, FeatureMeta> = {
     id: 'trap-a',
     label: 'TRAP /a/',
     shortHint: 'Open front-low /a/, distinct from /ɛ/',
-    tip: 'Drop your jaw wider for open Modern SSB /a/ — Persian speakers often raise it into DRESS /ɛ/.',
+    tip: 'Drop your jaw wider for open target /a/ — Persian speakers often raise it into DRESS /ɛ/.',
   },
   'goose-front': {
     id: 'goose-front',

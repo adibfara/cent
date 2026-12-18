@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { AuthContext, type AuthContextValue } from '../core/auth/AuthProvider';
 import { db, DEFAULT_USER_PROGRESS } from '../core/db/database';
 import { createInitialSrs } from '../core/srs/scheduler';
-import { DataStoreManager } from '../core/storage/dataStoreManager';
+import { DataStoreManager, SYNCED_UID_STORAGE_KEY } from '../core/storage/dataStoreManager';
 import { stripUndefined } from '../core/storage/firestoreDataStore';
 import {
   deserializeRecording,
@@ -90,6 +90,7 @@ beforeEach(async () => {
   window.localStorage.removeItem(THEME_STORAGE_KEY);
   window.localStorage.removeItem(SESSION_MODE_STORAGE_KEY);
   window.localStorage.removeItem(LOOP_STORAGE_KEY);
+  window.localStorage.removeItem(SYNCED_UID_STORAGE_KEY);
   await db.delete();
   await db.open();
 });
@@ -555,5 +556,85 @@ describe('Storage Wrapper & Firebase Sync Architecture', () => {
     expect(screen.getByText(/Data exists both locally and in the cloud/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Merge Local & Cloud/i }));
     expect(resolveConflict).toHaveBeenCalledWith('merge');
+  });
+
+  it('attaches without conflict when local and remote snapshots contain identical data', async () => {
+    const now = 1_700_000_000_000;
+    await db.loggedSlips.put({
+      id: 'slip-same',
+      wordOrPhrase: 'water',
+      features: ['glottal-t'],
+      createdAt: now,
+      status: 'queued',
+      count: 2,
+    });
+    await db.userProgress.put({
+      id: 'singleton',
+      sessionCounter: 4,
+      streakCount: 1,
+      lastActiveDate: '2026-12-18',
+    });
+
+    const remoteData = makeEmptySnapshot({
+      updatedAt: now + 99999,
+      loggedSlips: [
+        {
+          id: 'slip-same',
+          wordOrPhrase: 'water',
+          features: ['glottal-t'],
+          createdAt: now,
+          status: 'queued',
+          count: 2,
+        },
+      ],
+      userProgress: {
+        id: 'singleton',
+        sessionCounter: 4,
+        streakCount: 1,
+        lastActiveDate: '2026-12-18',
+      },
+    });
+
+    const remote = new InMemoryRemoteStore(remoteData);
+    activeManager = new DataStoreManager(localDataStore, 10);
+
+    await activeManager.attachRemote(remote, 'uid-identical');
+
+    expect(activeManager.getState().status).toBe('synced');
+    expect(activeManager.getState().pendingConflict).toBeNull();
+  });
+
+  it('treats server as authoritative without conflict when re-attaching a known accountId', async () => {
+    await db.loggedSlips.put({
+      id: 'stale-local-slip',
+      wordOrPhrase: 'stale',
+      features: ['dark-l'],
+      createdAt: 1000,
+      status: 'queued',
+    });
+
+    const remoteData = makeEmptySnapshot({
+      updatedAt: 5000,
+      loggedSlips: [
+        {
+          id: 'server-slip',
+          wordOrPhrase: 'authoritative',
+          features: ['clusters'],
+          createdAt: 2000,
+          status: 'queued',
+          count: 3,
+        },
+      ],
+    });
+
+    window.localStorage.setItem(SYNCED_UID_STORAGE_KEY, 'uid-returning');
+    const remote = new InMemoryRemoteStore(remoteData);
+    activeManager = new DataStoreManager(localDataStore, 10);
+
+    await activeManager.attachRemote(remote, 'uid-returning');
+
+    expect(activeManager.getState().status).toBe('synced');
+    expect(activeManager.getState().pendingConflict).toBeNull();
+    expect((await db.loggedSlips.toArray()).map((s) => s.id)).toEqual(['server-slip']);
   });
 });

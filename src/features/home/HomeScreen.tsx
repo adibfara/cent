@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useNavigate } from 'react-router-dom';
 import { Flame, Play, Crosshair, Zap } from 'lucide-react';
 import { useAllClips } from '../../core/clips/useClips';
+import { countQueuedSlips } from '../../core/db/actions';
 import { db, DEFAULT_USER_PROGRESS } from '../../core/db/database';
 import {
   getSessionModePreference,
@@ -19,6 +20,7 @@ import type { SessionMode } from '../../core/types/progress';
 import { CORE_FEATURES, FEATURE_META, type FeatureTag } from '../../core/types/taxonomy';
 import { Button } from '../../shared/ui/Button';
 import { Card } from '../../shared/ui/Card';
+import { PracticeDurationPanel } from './PracticeDurationPanel';
 
 export { SESSION_MODE_STORAGE_KEY };
 
@@ -42,9 +44,14 @@ export function HomeScreen() {
   const progress =
     useLiveQuery(() => db.userProgress.get('singleton'), []) ?? DEFAULT_USER_PROGRESS;
   const activities = useLiveQuery(() => db.dailyActivity.toArray(), []) ?? [];
+  const ratingEvents = useLiveQuery(() => db.ratingEvents.toArray(), []) ?? [];
   const { visibleClips } = useAllClips();
   const queuedSlipsCount =
-    useLiveQuery(() => db.loggedSlips.where('status').equals('queued').count(), []) ?? 0;
+    useLiveQuery(
+      async () => countQueuedSlips(await db.loggedSlips.where('status').equals('queued').toArray()),
+      [],
+      0,
+    ) ?? 0;
 
   const todayKey = toLocalDateKey();
   const streak = useMemo(
@@ -241,6 +248,12 @@ export function HomeScreen() {
           </Button>
         </div>
       </Card>
+
+      <PracticeDurationPanel
+        activities={activities}
+        ratingEvents={ratingEvents}
+        todayKey={todayKey}
+      />
     </div>
   );
 }

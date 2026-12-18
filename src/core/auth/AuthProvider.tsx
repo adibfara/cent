@@ -88,7 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(toUserSummary(firebaseUser));
           try {
             const remoteStore = new FirestoreDataStore(firebaseUser.uid);
-            void dataStoreManager.attachRemote(remoteStore);
+            void dataStoreManager.attachRemote(remoteStore, firebaseUser.uid);
           } catch (err) {
             setAuthError(
               err instanceof Error ? err.message : 'Unable to initialize cloud database.',
@@ -138,6 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     setAuthError(null);
     const auth = getFirebaseAuth();
+    dataStoreManager.clearSyncedAccountId();
     dataStoreManager.detachRemote();
     setUser(null);
     if (auth) {
