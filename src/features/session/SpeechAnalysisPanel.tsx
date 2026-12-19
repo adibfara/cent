@@ -4,7 +4,6 @@ import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
-  Loader2,
   Mic,
   RotateCcw,
   Settings2,
@@ -325,10 +324,35 @@ export function SpeechAnalysisPanel({
   const hasNewer = historyIndex > 0;
   const hasOlder = historyIndex < analyses.length - 1;
 
+  const analyzeButton = analyzing ? (
+    <Button
+      variant="secondary"
+      size="sm"
+      aria-label="Cancel analysis"
+      title="Cancel analysis"
+      onClick={cancelInFlight}
+      className="px-2 shrink-0"
+    >
+      <X className="w-3.5 h-3.5" />
+    </Button>
+  ) : (
+    <Button
+      variant="secondary"
+      size="sm"
+      disabled={!canAnalyze}
+      aria-label={alreadyAnalyzedThisTake ? 'Re-analyze Take' : 'AI Analyze'}
+      title={alreadyAnalyzedThisTake ? 'Re-analyze Take' : 'AI Analyze'}
+      onClick={() => void runAnalysis()}
+      className={`px-2 shrink-0${alreadyAnalyzedThisTake ? ' opacity-55' : ''}`}
+    >
+      <Sparkles className="w-3.5 h-3.5" />
+    </Button>
+  );
+
   return (
     <div className="space-y-2.5">
-      {/* Full-width grouped Record + AI Analyze bar directly beneath recording */}
-      <div className="flex w-full items-stretch">
+      {/* Full-width Record bar directly beneath recording */}
+      <div className="flex w-full items-stretch gap-1.5">
         {!isRecording ? (
           <Button
             variant="primary"
@@ -336,7 +360,7 @@ export function SpeechAnalysisPanel({
             aria-label="Record"
             title="Record"
             onClick={onStartRecording}
-            className="flex-1 justify-center rounded-r-none"
+            className="flex-1 justify-center"
           >
             <Mic className="w-4 h-4" />
             <span>{lastTake ? 'Re-record' : 'Record'}</span>
@@ -348,45 +372,14 @@ export function SpeechAnalysisPanel({
             aria-label="Stop recording"
             title="Stop recording"
             onClick={onStopRecording}
-            className="flex-1 justify-center rounded-r-none"
+            className="flex-1 justify-center"
           >
             <Square className="w-3.5 h-3.5" />
             <span>Stop ({elapsedSec}s)</span>
           </Button>
         )}
 
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={!canAnalyze}
-          onClick={() => void runAnalysis()}
-          className={`flex-1 justify-center rounded-l-none -ml-px${alreadyAnalyzedThisTake && !analyzing ? ' opacity-55' : ''}`}
-        >
-          {analyzing ? (
-            <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Comparing...
-            </>
-          ) : (
-            <>
-              <Sparkles className="w-3.5 h-3.5" />
-              {alreadyAnalyzedThisTake ? 'Re-analyze Take' : 'AI Analyze'}
-            </>
-          )}
-        </Button>
-
-        {analyzing && (
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="Cancel analysis"
-            title="Cancel analysis"
-            onClick={cancelInFlight}
-            className="ml-1 shrink-0"
-          >
-            <X className="w-3.5 h-3.5" />
-          </Button>
-        )}
+        {!current && analyzeButton}
       </div>
 
       {/* Inline error state */}
@@ -455,8 +448,10 @@ export function SpeechAnalysisPanel({
               </div>
             </div>
 
-            {analyses.length > 1 && (
-              <div className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
+              {analyzeButton}
+              {analyses.length > 1 && (
+                <div className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5 shrink-0">
                 <button
                   type="button"
                   aria-label="Older analysis"
@@ -479,7 +474,8 @@ export function SpeechAnalysisPanel({
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
-            )}
+              )}
+            </div>
           </div>
 
           {/* Tiny attempt score trend graph */}
