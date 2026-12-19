@@ -260,6 +260,7 @@ export const UnifiedClipPlayer = forwardRef<UnifiedClipPlayerHandle, UnifiedClip
             p.seekTo(latestProps.current.startSec, true);
           } else {
             p.pauseVideo();
+            p.seekTo(latestProps.current.startSec, true);
             latestProps.current.onRangeEnd?.();
           }
         }
@@ -393,6 +394,7 @@ export const UnifiedClipPlayer = forwardRef<UnifiedClipPlayerHandle, UnifiedClip
           el.play().catch(() => {});
         } else {
           el.pause();
+          el.currentTime = effectiveStartSec;
           onRangeEnd?.();
         }
       }

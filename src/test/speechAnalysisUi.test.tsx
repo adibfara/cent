@@ -234,14 +234,30 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
 
     // Disabled when no recording exists
     const { rerender, unmount } = render(
-      <SpeechAnalysisPanel clip={clip} lastTake={null} isRecording={false} dictIndex={null} />,
+      <SpeechAnalysisPanel
+        clip={clip}
+        lastTake={null}
+        isRecording={false}
+        elapsedSec={0}
+        dictIndex={null}
+        onStartRecording={vi.fn()}
+        onStopRecording={vi.fn()}
+      />,
     );
     expect(screen.getByRole('button', { name: /AI Analyze/i })).toBeDisabled();
     expect(await screen.findByText('Older attempt verdict.')).toBeInTheDocument();
 
     // Enabled once a recording exists; clicking without API key opens modal
     rerender(
-      <SpeechAnalysisPanel clip={clip} lastTake={take} isRecording={false} dictIndex={null} />,
+      <SpeechAnalysisPanel
+        clip={clip}
+        lastTake={take}
+        isRecording={false}
+        elapsedSec={4}
+        dictIndex={null}
+        onStartRecording={vi.fn()}
+        onStopRecording={vi.fn()}
+      />,
     );
     const analyzeBtn = screen.getByRole('button', { name: /AI Analyze/i });
     expect(analyzeBtn).toBeEnabled();
@@ -267,7 +283,15 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
     // Simulate app restart (unmount + remount) and confirm history persists
     unmount();
     render(
-      <SpeechAnalysisPanel clip={clip} lastTake={null} isRecording={false} dictIndex={null} />,
+      <SpeechAnalysisPanel
+        clip={clip}
+        lastTake={null}
+        isRecording={false}
+        elapsedSec={0}
+        dictIndex={null}
+        onStartRecording={vi.fn()}
+        onStopRecording={vi.fn()}
+      />,
     );
     await waitFor(() => {
       expect(screen.getByText('Newer attempt verdict.')).toBeInTheDocument();

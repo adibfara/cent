@@ -5,9 +5,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
+  Mic,
   RotateCcw,
   Settings2,
   Sparkles,
+  Square,
   X,
 } from 'lucide-react';
 import { getAiConfig, hasAiApiKey } from '../../core/ai/aiConfig';
@@ -27,7 +29,10 @@ interface SpeechAnalysisPanelProps {
   clip: VideoClip;
   lastTake: RecordedTake | null;
   isRecording: boolean;
+  elapsedSec: number;
   dictIndex: DictionaryIndex | null;
+  onStartRecording: () => void;
+  onStopRecording: () => void;
 }
 
 const RUBRIC_ITEMS: ReadonlyArray<{
@@ -68,7 +73,10 @@ export function SpeechAnalysisPanel({
   clip,
   lastTake,
   isRecording,
+  elapsedSec,
   dictIndex,
+  onStartRecording,
+  onStopRecording,
 }: SpeechAnalysisPanelProps) {
   const queryData =
     useLiveQuery(
@@ -217,19 +225,45 @@ export function SpeechAnalysisPanel({
 
   return (
     <div className="space-y-2.5">
-      {/* Trigger button directly beneath recording area */}
-      <div className="flex items-center gap-1.5">
+      {/* Full-width grouped Record + AI Analyze bar directly beneath recording */}
+      <div className="flex w-full items-stretch">
+        {!isRecording ? (
+          <Button
+            variant="primary"
+            size="sm"
+            aria-label="Record"
+            title="Record"
+            onClick={onStartRecording}
+            className="flex-1 justify-center rounded-r-none"
+          >
+            <Mic className="w-4 h-4" />
+            <span>{lastTake ? 'Re-record' : 'Record'}</span>
+          </Button>
+        ) : (
+          <Button
+            variant="warm"
+            size="sm"
+            aria-label="Stop recording"
+            title="Stop recording"
+            onClick={onStopRecording}
+            className="flex-1 justify-center rounded-r-none"
+          >
+            <Square className="w-3.5 h-3.5" />
+            <span>Stop ({elapsedSec}s)</span>
+          </Button>
+        )}
+
         <Button
-          variant="primary"
+          variant="secondary"
           size="sm"
           disabled={!canAnalyze}
           onClick={() => void runAnalysis()}
-          className="flex-1 justify-center"
+          className={`flex-1 justify-center rounded-l-none -ml-px${alreadyAnalyzedThisTake && !analyzing ? ' opacity-55' : ''}`}
         >
           {analyzing ? (
             <>
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Comparing against speaker...
+              Comparing...
             </>
           ) : (
             <>
@@ -246,6 +280,7 @@ export function SpeechAnalysisPanel({
             aria-label="Cancel analysis"
             title="Cancel analysis"
             onClick={cancelInFlight}
+            className="ml-1 shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </Button>
