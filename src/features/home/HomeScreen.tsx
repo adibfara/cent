@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useNavigate } from 'react-router-dom';
-import { Flame, Play, Crosshair, Zap, Sparkles } from 'lucide-react';
+import { Flame, Play, Crosshair, Zap, Sparkles, Mic } from 'lucide-react';
 import { useAllClips } from '../../core/clips/useClips';
 import { computeAverageBestScore, countQueuedSlips } from '../../core/db/actions';
 import { db, DEFAULT_USER_PROGRESS } from '../../core/db/database';
@@ -269,6 +269,20 @@ export function HomeScreen() {
           >
             <Zap className="w-3.5 h-3.5" />
             Slip Buster ({queuedSlipsCount})
+          </Button>
+        </div>
+
+        <div className="pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs text-[var(--ink-secondary)]">
+            Speak freely and get AI feedback on your Modern RP
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => navigate('/free-speech')}
+          >
+            <Mic className="w-3.5 h-3.5" />
+            Free Speech
           </Button>
         </div>
       </Card>

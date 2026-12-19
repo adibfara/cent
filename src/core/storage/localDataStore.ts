@@ -8,6 +8,7 @@ import type {
   ClipBestScoreRecord,
   ClipSrsRecord,
   ClipTextOverrideRecord,
+  FreeSpeechAnalysisRecord,
   HiddenClipRecord,
   LoggedSlip,
   RatingEvent,
@@ -107,6 +108,7 @@ export class LocalDataStore implements DataStoreAdapter {
       userProgressRaw,
       clipAnalyses,
       clipBestScores,
+      freeSpeechAnalyses,
     ] = await db.transaction(
       'r',
       [
@@ -121,6 +123,7 @@ export class LocalDataStore implements DataStoreAdapter {
         db.userProgress,
         db.clipAnalyses,
         db.clipBestScores,
+        db.freeSpeechAnalyses,
       ],
       async () =>
         Promise.all([
@@ -135,6 +138,7 @@ export class LocalDataStore implements DataStoreAdapter {
           db.userProgress.get('singleton'),
           db.clipAnalyses.toArray(),
           db.clipBestScores.toArray(),
+          db.freeSpeechAnalyses.toArray(),
         ]),
     );
 
@@ -156,6 +160,7 @@ export class LocalDataStore implements DataStoreAdapter {
       userProgress: userProgressRaw ?? { ...DEFAULT_USER_PROGRESS },
       clipAnalyses,
       clipBestScores,
+      freeSpeechAnalyses,
     };
   }
 
@@ -177,6 +182,7 @@ export class LocalDataStore implements DataStoreAdapter {
           db.userProgress,
           db.clipAnalyses,
           db.clipBestScores,
+          db.freeSpeechAnalyses,
         ],
         async () => {
           await Promise.all([
@@ -191,6 +197,7 @@ export class LocalDataStore implements DataStoreAdapter {
             db.userProgress.clear(),
             db.clipAnalyses.clear(),
             db.clipBestScores.clear(),
+            db.freeSpeechAnalyses.clear(),
           ]);
 
           if (snapshot.videoClips.length > 0) {
@@ -226,6 +233,10 @@ export class LocalDataStore implements DataStoreAdapter {
           if (bestScores.length > 0) {
             await db.clipBestScores.bulkPut(bestScores);
           }
+          const freeSpeech = snapshot.freeSpeechAnalyses ?? [];
+          if (freeSpeech.length > 0) {
+            await db.freeSpeechAnalyses.bulkPut(freeSpeech);
+          }
         },
       );
 
@@ -248,7 +259,8 @@ export function isEmptySnapshot(snapshot: UserDataSnapshot | null): boolean {
     snapshot.ratingEvents.length > 0 ||
     snapshot.dailyActivity.length > 0 ||
     (snapshot.clipAnalyses?.length ?? 0) > 0 ||
-    (snapshot.clipBestScores?.length ?? 0) > 0;
+    (snapshot.clipBestScores?.length ?? 0) > 0 ||
+    (snapshot.freeSpeechAnalyses?.length ?? 0) > 0;
 
   if (hasRecords) return false;
 
@@ -309,6 +321,7 @@ function normalizeSnapshotForComparison(snapshot: UserDataSnapshot): string {
     userProgress: cleaned.userProgress,
     clipAnalyses: sortByStr(cleaned.clipAnalyses ?? [], (a) => a.id),
     clipBestScores: sortByStr(cleaned.clipBestScores ?? [], (b) => b.clipId),
+    freeSpeechAnalyses: sortByStr(cleaned.freeSpeechAnalyses ?? [], (a) => a.id),
   };
 
   return JSON.stringify(canonicalizeValue(normalized));
@@ -515,6 +528,13 @@ export function mergeSnapshots(
     }
   }
 
+  const freeSpeechAnalyses = mergeByKey<FreeSpeechAnalysisRecord>(
+    local.freeSpeechAnalyses ?? [],
+    remote.freeSpeechAnalyses ?? [],
+    (a) => a.id,
+    (a, b) => (a.createdAt >= b.createdAt ? a : b),
+  ).sort((a, b) => a.createdAt - b.createdAt);
+
   return {
     schemaVersion: Math.max(local.schemaVersion, remote.schemaVersion, SNAPSHOT_SCHEMA_VERSION),
     updatedAt: Date.now(),
@@ -530,5 +550,6 @@ export function mergeSnapshots(
     userProgress,
     clipAnalyses,
     clipBestScores: Array.from(bestMap.values()),
+    freeSpeechAnalyses,
   };
 }

@@ -23,6 +23,17 @@ import type { ClipAnalysisRecord, VideoClip } from '../../core/types/entities';
 import type { RecordedTake } from '../../shared/audio/useAudioRecorder';
 import { Button } from '../../shared/ui/Button';
 import { AiSettingsModal } from '../ai/AiSettingsModal';
+import {
+  getScoreBadgeClasses,
+  ScoreDelta,
+  ScoreTrendSparkline,
+} from '../speech-analysis/ScoreTrendChart';
+
+export {
+  getScoreBadgeClasses,
+  getScoreColorVar,
+  ScoreTrendSparkline,
+} from '../speech-analysis/ScoreTrendChart';
 
 interface SpeechAnalysisPanelProps {
   clip: VideoClip;
@@ -45,22 +56,6 @@ const RUBRIC_ITEMS: ReadonlyArray<{
   { key: 'intonation', label: 'Tone' },
 ];
 
-export function getScoreColorVar(score: number): string {
-  if (score >= 80) return 'var(--rate-clean)';
-  if (score >= 60) return 'var(--rate-shaky)';
-  return 'var(--rate-slipped)';
-}
-
-export function getScoreBadgeClasses(score: number): string {
-  if (score >= 80) {
-    return 'bg-[var(--rate-clean-soft)] text-[var(--rate-clean)] border-[var(--rate-clean)]/25';
-  }
-  if (score >= 60) {
-    return 'bg-[var(--rate-shaky-soft)] text-[var(--rate-shaky)] border-[var(--rate-shaky)]/25';
-  }
-  return 'bg-[var(--rate-slipped-soft)] text-[var(--rate-slipped)] border-[var(--rate-slipped)]/25';
-}
-
 function formatAnalysisTimestamp(ts: number): string {
   try {
     return new Date(ts).toLocaleString(undefined, {
@@ -72,100 +67,6 @@ function formatAnalysisTimestamp(ts: number): string {
   } catch {
     return '';
   }
-}
-
-function ScoreDelta({ delta, className = '' }: { delta: number; className?: string }) {
-  if (delta === 0) return null;
-  const colorClass = delta > 0 ? 'text-[var(--rate-clean)]' : 'text-[var(--rate-slipped)]';
-  const label = delta > 0 ? `+${delta}` : `${delta}`;
-  return (
-    <span className={`text-[9px] font-bold tabular-nums leading-none ${colorClass} ${className}`}>
-      {label}
-    </span>
-  );
-}
-
-export function ScoreTrendSparkline({
-  analyses,
-  activeId,
-}: {
-  analyses: ClipAnalysisRecord[];
-  activeId: string;
-}) {
-  if (analyses.length < 2) return null;
-
-  // Chronological order (oldest -> newest)
-  const ordered = [...analyses].reverse();
-  const scores = ordered.map((a) => a.overallScore);
-  const rawMin = Math.min(...scores);
-  const rawMax = Math.max(...scores);
-  const yMin = Math.max(0, rawMin - 10);
-  const yMax = Math.min(100, rawMax + 20);
-  const ySpan = Math.max(1, yMax - yMin);
-
-  const width = 260;
-  const height = 38;
-  const padX = 6;
-  const padY = 5;
-  const plotW = width - padX * 2;
-  const plotH = height - padY * 2;
-
-  const coords = ordered.map((a, idx) => {
-    const x = padX + (idx / (ordered.length - 1)) * plotW;
-    const y = padY + plotH - ((a.overallScore - yMin) / ySpan) * plotH;
-    return { x, y, attempt: idx + 1, score: a.overallScore, id: a.id };
-  });
-
-  const linePoints = coords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-
-  return (
-    <div className="flex items-center gap-1.5" aria-label="Score trend across attempts">
-      <div className="flex flex-col justify-between h-[38px] text-[8px] leading-none text-[var(--ink-muted)] tabular-nums shrink-0 text-right w-5">
-        <span>{Math.round(yMax)}</span>
-        <span>{Math.round(yMin)}</span>
-      </div>
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-[38px] overflow-visible"
-        role="img"
-        aria-label="Attempt scores over time"
-      >
-        <line
-          x1={padX}
-          x2={width - padX}
-          y1={height - padY}
-          y2={height - padY}
-          stroke="var(--border-subtle)"
-          strokeWidth="1"
-        />
-        <polyline
-          fill="none"
-          stroke="var(--accent-primary)"
-          strokeWidth="1.75"
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          points={linePoints}
-        />
-        {coords.map((p) => {
-          const isActive = p.id === activeId;
-          const dotColor = getScoreColorVar(p.score);
-          return (
-            <circle
-              key={p.id}
-              cx={p.x}
-              cy={p.y}
-              r={isActive ? 3.2 : 2.1}
-              fill={isActive ? dotColor : 'var(--bg-surface)'}
-              stroke={dotColor}
-              strokeWidth="1.5"
-            >
-              <title>{`#${p.attempt}: ${p.score}/100`}</title>
-            </circle>
-          );
-        })}
-      </svg>
-    </div>
-  );
 }
 
 export function SpeechAnalysisPanel({

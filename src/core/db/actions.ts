@@ -10,6 +10,7 @@ import type {
   AudioRecording,
   ClipAnalysisRecord,
   ClipBestScoreRecord,
+  FreeSpeechAnalysisRecord,
   LoggedSlip,
   Rating,
   VideoClip,
@@ -294,6 +295,12 @@ export async function saveClipAnalysis(
     await db.clipBestScores.put(nextBest);
     return nextBest;
   });
+}
+
+export async function saveFreeSpeechAnalysis(
+  record: FreeSpeechAnalysisRecord,
+): Promise<void> {
+  await db.freeSpeechAnalyses.put(record);
 }
 
 export function computeAverageBestScore(

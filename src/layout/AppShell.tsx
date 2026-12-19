@@ -3,8 +3,9 @@ import { Link, NavLink } from 'react-router-dom';
 import {
   Home,
   BookA,
-  Scissors,
+  Mic,
   Library,
+  Scissors,
   AlertCircle,
   Sun,
   Moon,
@@ -24,7 +25,7 @@ interface AppShellProps {
 const NAV_ITEMS = [
   { to: '/', label: 'Home', mobileLabel: 'Home', icon: Home, end: true },
   { to: '/dictionary', label: 'Dictionary', mobileLabel: 'Dictionary', icon: BookA },
-  { to: '/clipper', label: 'Quick Clipper', mobileLabel: 'Clipper', icon: Scissors },
+  { to: '/free-speech', label: 'Speak', mobileLabel: 'Speak', icon: Mic },
   { to: '/library', label: 'Library & Progress', mobileLabel: 'Library', icon: Library },
 ];
 
@@ -83,6 +84,14 @@ export function AppShell({
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <Link
+              to="/clipper"
+              title="Quick Clipper"
+              aria-label="Quick Clipper"
+              className="p-2 rounded-lg border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+            >
+              <Scissors className="w-4 h-4" />
+            </Link>
             <button
               type="button"
               onClick={onOpenAccountSync}

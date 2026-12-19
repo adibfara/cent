@@ -13,6 +13,7 @@ import type {
   ClipBestScoreRecord,
   ClipSrsRecord,
   ClipTextOverrideRecord,
+  FreeSpeechAnalysisRecord,
   HiddenClipRecord,
   LoggedSlip,
   RatingEvent,
@@ -38,6 +39,7 @@ const SYNCED_TABLE_DOCS = [
   'dailyActivity',
   'clipAnalyses',
   'clipBestScores',
+  'freeSpeechAnalyses',
 ] as const;
 
 type SyncedTableDocName = (typeof SYNCED_TABLE_DOCS)[number];
@@ -156,6 +158,7 @@ export class FirestoreDataStore implements DataStoreAdapter {
       userProgress: rootData.userProgress ?? { ...DEFAULT_USER_PROGRESS },
       clipAnalyses: (tableMap.get('clipAnalyses') ?? []) as ClipAnalysisRecord[],
       clipBestScores: (tableMap.get('clipBestScores') ?? []) as ClipBestScoreRecord[],
+      freeSpeechAnalyses: (tableMap.get('freeSpeechAnalyses') ?? []) as FreeSpeechAnalysisRecord[],
     };
   }
 
@@ -186,6 +189,7 @@ export class FirestoreDataStore implements DataStoreAdapter {
       dailyActivity: snapshot.dailyActivity,
       clipAnalyses: snapshot.clipAnalyses ?? [],
       clipBestScores: snapshot.clipBestScores ?? [],
+      freeSpeechAnalyses: snapshot.freeSpeechAnalyses ?? [],
     };
 
     for (const tableName of SYNCED_TABLE_DOCS) {

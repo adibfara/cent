@@ -204,6 +204,7 @@ export class DataStoreManager {
         userProgress: { id: 'singleton', sessionCounter: 0, streakCount: 0 },
         clipAnalyses: [],
         clipBestScores: [],
+        freeSpeechAnalyses: [],
       };
 
       const localEmpty = isEmptySnapshot(safeLocal);

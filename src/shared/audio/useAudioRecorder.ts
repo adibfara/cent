@@ -167,6 +167,29 @@ export function useAudioRecorder() {
     });
   }, []);
 
+  const resetRecording = useCallback(() => {
+    const rec = recorderRef.current;
+    if (rec && rec.state !== 'inactive') {
+      rec.onstop = null;
+      rec.ondataavailable = null;
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
+    }
+    recorderRef.current = null;
+    chunksRef.current = [];
+    cleanupStreams();
+    setLastTake((prev) => {
+      if (prev?.url) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+    setIsRecording(false);
+    setElapsedSec(0);
+    setError(null);
+  }, [cleanupStreams]);
+
   return {
     isRecording,
     elapsedSec,
@@ -176,5 +199,6 @@ export function useAudioRecorder() {
     startRecording,
     stopRecording,
     clearTake,
+    resetRecording,
   };
 }

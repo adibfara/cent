@@ -21,6 +21,7 @@ import {
 } from '../../core/types/taxonomy';
 import { WordQuickPopover } from '../dictionary/WordQuickPopover';
 import { useAudioRecorder } from '../../shared/audio/useAudioRecorder';
+import { RecordingPlayback } from '../../shared/audio/RecordingPlayback';
 import {
   UnifiedClipPlayer,
   type UnifiedClipPlayerHandle,
@@ -276,9 +277,7 @@ export function ClipPracticeCard({
                 <p className="text-xs text-[var(--rate-slipped)]">{recorder.error}</p>
               )}
 
-              {recorder.lastTake && (
-                <audio src={recorder.lastTake.url} controls className="w-full h-8" />
-              )}
+              <RecordingPlayback take={recorder.lastTake} />
             </div>
 
             {/* Grouped Record + AI Analyze bar & verdict directly beneath recording area */}

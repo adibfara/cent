@@ -6,6 +6,7 @@ interface AiSettingsModalProps {
   onClose: () => void;
   onSaved?: () => void;
   reason?: string | null;
+  subtitle?: string;
 }
 
 export function AiSettingsModal({
@@ -13,13 +14,14 @@ export function AiSettingsModal({
   onClose,
   onSaved,
   reason,
+  subtitle = 'Add your own API key for AI transcription and Modern RP feedback',
 }: AiSettingsModalProps) {
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="Gemini AI Settings"
-      subtitle="Add your own API key to compare recordings against YouTube clips"
+      subtitle={subtitle}
     >
       <AiSettingsForm
         errorMessage={reason}

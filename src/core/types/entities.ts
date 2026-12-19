@@ -102,6 +102,12 @@ export interface SpeechAnalysisTip {
   fix: string;
 }
 
+export interface FreeSpeechAnalysisTip {
+  word: string;
+  youDid: string;
+  fix: string;
+}
+
 export interface SpeechRubricScores {
   vowels: number;                    // 0–20
   consonantsAndNonRhoticity: number; // 0–20
@@ -128,4 +134,15 @@ export interface ClipBestScoreRecord {
   bestAnalysisId: string;
   attemptsCount: number;
   updatedAt: number;
+}
+
+export interface FreeSpeechAnalysisRecord {
+  id: string;
+  transcript: string;
+  modelId: string;
+  overallScore: number; // 0–100
+  rubric: SpeechRubricScores;
+  verdict: string;
+  tips: FreeSpeechAnalysisTip[];
+  createdAt: number;
 }

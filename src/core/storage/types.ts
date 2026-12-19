@@ -4,6 +4,7 @@ import type {
   ClipBestScoreRecord,
   ClipSrsRecord,
   ClipTextOverrideRecord,
+  FreeSpeechAnalysisRecord,
   HiddenClipRecord,
   LoggedSlip,
   RatingEvent,
@@ -43,6 +44,7 @@ export interface UserDataSnapshot {
   userProgress: UserProgress;
   clipAnalyses?: ClipAnalysisRecord[];
   clipBestScores?: ClipBestScoreRecord[];
+  freeSpeechAnalyses?: FreeSpeechAnalysisRecord[];
 }
 
 export interface DataStoreAdapter {

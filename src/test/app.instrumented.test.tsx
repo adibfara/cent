@@ -437,14 +437,22 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
       'href',
       '/dictionary',
     );
-    expect(within(primaryNav).getByRole('link', { name: 'Quick Clipper' })).toHaveAttribute(
+    expect(within(primaryNav).getByRole('link', { name: 'Speak' })).toHaveAttribute(
       'href',
-      '/clipper',
+      '/free-speech',
     );
     expect(within(primaryNav).getByRole('link', { name: 'Library & Progress' })).toHaveAttribute(
       'href',
       '/library',
     );
+    expect(within(primaryNav).queryByRole('link', { name: 'Quick Clipper' })).toBeNull();
+
+    const clipperLink = within(banner).getByRole('link', { name: 'Quick Clipper' });
+    expect(clipperLink).toHaveAttribute('href', '/clipper');
+    const profileButton = within(banner).getByRole('button', { name: /Sign in for cloud sync/i });
+    expect(
+      clipperLink.compareDocumentPosition(profileButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     expect(screen.getAllByRole('button', { name: /Toggle theme/i })).toHaveLength(1);
     const logSlipButtons = screen.getAllByRole('button', { name: /\+ Log Slip/i });
@@ -516,13 +524,21 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     const recBtn = screen.getByRole('button', { name: /^Record$/i });
     expect(recBtn.textContent?.trim()).toBe('Record');
 
+    // Playback is always visible and disabled until a take is recorded.
+    const initialAudio = document.querySelector('audio');
+    expect(initialAudio).toBeInTheDocument();
+    expect(initialAudio?.parentElement).toHaveAttribute('aria-disabled', 'true');
+
     await user.click(recBtn);
     const stopBtn = await screen.findByRole('button', { name: /Stop recording/i });
     expect(stopBtn.textContent?.trim()).toMatch(/^Stop \(\d+s\)$/);
     await user.click(stopBtn);
 
-    // After recording, audio element renders above grouped Record + AI Analyze bar, and no Replay button exists
-    expect(document.querySelector('audio')).toBeInTheDocument();
+    // After recording, playback is enabled above grouped Record + AI Analyze bar, and no Replay button exists
+    const recordedAudio = document.querySelector('audio');
+    expect(recordedAudio).toBeInTheDocument();
+    expect(recordedAudio?.parentElement).toHaveAttribute('aria-disabled', 'false');
+    expect(recordedAudio).toHaveAttribute('src');
     expect(screen.queryByRole('button', { name: /Replay/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Record$/i })).toBeInTheDocument();
 

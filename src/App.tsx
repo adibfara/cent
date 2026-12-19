@@ -9,6 +9,7 @@ import type { FeatureTag } from './core/types/taxonomy';
 import { AccountSyncModal } from './features/account/AccountSyncModal';
 import { ClipperScreen } from './features/clipper/ClipperScreen';
 import { DictionaryScreen } from './features/dictionary/DictionaryScreen';
+import { FreeSpeechScreen } from './features/free-speech/FreeSpeechScreen';
 import { HomeScreen } from './features/home/HomeScreen';
 import { LibraryScreen } from './features/library/LibraryScreen';
 import { SessionRunnerScreen } from './features/session/SessionRunnerScreen';
@@ -80,6 +81,7 @@ export function AppContent() {
     >
       <Routes>
         <Route path="/" element={<HomeScreen />} />
+        <Route path="/free-speech" element={<FreeSpeechScreen />} />
         <Route path="/dictionary" element={<DictionaryScreen />} />
         <Route
           path="/session"

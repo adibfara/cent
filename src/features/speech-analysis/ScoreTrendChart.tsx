@@ -1,0 +1,262 @@
+interface ScoreAnalysisPoint {
+  id: string;
+  overallScore: number;
+}
+
+export function getScoreColorVar(score: number): string {
+  if (score >= 80) return 'var(--rate-clean)';
+  if (score >= 60) return 'var(--rate-shaky)';
+  return 'var(--rate-slipped)';
+}
+
+export function getScoreBadgeClasses(score: number): string {
+  if (score >= 80) {
+    return 'bg-[var(--rate-clean-soft)] text-[var(--rate-clean)] border-[var(--rate-clean)]/25';
+  }
+  if (score >= 60) {
+    return 'bg-[var(--rate-shaky-soft)] text-[var(--rate-shaky)] border-[var(--rate-shaky)]/25';
+  }
+  return 'bg-[var(--rate-slipped-soft)] text-[var(--rate-slipped)] border-[var(--rate-slipped)]/25';
+}
+
+export function ScoreDelta({ delta, className = '' }: { delta: number; className?: string }) {
+  if (delta === 0) return null;
+  const colorClass = delta > 0 ? 'text-[var(--rate-clean)]' : 'text-[var(--rate-slipped)]';
+  const label = delta > 0 ? `+${delta}` : `${delta}`;
+  return (
+    <span className={`text-[9px] font-bold tabular-nums leading-none ${colorClass} ${className}`}>
+      {label}
+    </span>
+  );
+}
+
+export function ScoreTrendSparkline({
+  analyses,
+  activeId,
+}: {
+  analyses: ScoreAnalysisPoint[];
+  activeId: string;
+}) {
+  if (analyses.length < 2) return null;
+
+  // Chronological order (oldest -> newest)
+  const ordered = [...analyses].reverse();
+  const scores = ordered.map((a) => a.overallScore);
+  const rawMin = Math.min(...scores);
+  const rawMax = Math.max(...scores);
+  const yMin = Math.max(0, rawMin - 10);
+  const yMax = Math.min(100, rawMax + 20);
+  const ySpan = Math.max(1, yMax - yMin);
+
+  const width = 260;
+  const height = 38;
+  const padX = 6;
+  const padY = 5;
+  const plotW = width - padX * 2;
+  const plotH = height - padY * 2;
+
+  const coords = ordered.map((a, idx) => {
+    const x = padX + (idx / (ordered.length - 1)) * plotW;
+    const y = padY + plotH - ((a.overallScore - yMin) / ySpan) * plotH;
+    return { x, y, attempt: idx + 1, score: a.overallScore, id: a.id };
+  });
+
+  const linePoints = coords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+
+  return (
+    <div className="flex items-center gap-1.5" aria-label="Score trend across attempts">
+      <div className="flex flex-col justify-between h-[38px] text-[8px] leading-none text-[var(--ink-muted)] tabular-nums shrink-0 text-right w-5">
+        <span>{Math.round(yMax)}</span>
+        <span>{Math.round(yMin)}</span>
+      </div>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full h-[38px] overflow-visible"
+        role="img"
+        aria-label="Attempt scores over time"
+      >
+        <line
+          x1={padX}
+          x2={width - padX}
+          y1={height - padY}
+          y2={height - padY}
+          stroke="var(--border-subtle)"
+          strokeWidth="1"
+        />
+        <polyline
+          fill="none"
+          stroke="var(--accent-primary)"
+          strokeWidth="1.75"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          points={linePoints}
+        />
+        {coords.map((p) => {
+          const isActive = p.id === activeId;
+          const dotColor = getScoreColorVar(p.score);
+          return (
+            <circle
+              key={p.id}
+              cx={p.x}
+              cy={p.y}
+              r={isActive ? 3.2 : 2.1}
+              fill={isActive ? dotColor : 'var(--bg-surface)'}
+              stroke={dotColor}
+              strokeWidth="1.5"
+            >
+              <title>{`#${p.attempt}: ${p.score}/100`}</title>
+            </circle>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+export function ScoreTrendChart({
+  analyses,
+  activeId,
+  onSelect,
+  ariaLabel = 'Score history across attempts',
+}: {
+  analyses: ScoreAnalysisPoint[];
+  activeId: string;
+  onSelect?: (id: string) => void;
+  ariaLabel?: string;
+}) {
+  if (analyses.length === 0) return null;
+
+  // Chronological order (oldest -> newest)
+  const ordered = [...analyses].reverse();
+  const width = 640;
+  const height = 184;
+  const padLeft = 34;
+  const padRight = 16;
+  const padTop = 14;
+  const padBottom = 26;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+  const bottomY = padTop + plotH;
+
+  const coords = ordered.map((a, idx) => {
+    const score = Math.max(0, Math.min(100, a.overallScore));
+    const x =
+      ordered.length === 1
+        ? padLeft + plotW / 2
+        : padLeft + (idx / (ordered.length - 1)) * plotW;
+    const y = padTop + plotH - (score / 100) * plotH;
+    return { x, y, attempt: idx + 1, score: a.overallScore, id: a.id };
+  });
+
+  const linePoints = coords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const areaPoints =
+    coords.length > 1
+      ? `${coords[0].x.toFixed(1)},${bottomY} ${linePoints} ${coords[coords.length - 1].x.toFixed(1)},${bottomY}`
+      : null;
+
+  return (
+    <div className="w-full" role="group" aria-label={ariaLabel}>
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible">
+        {[0, 50, 100].map((tick) => {
+          const y = padTop + plotH - (tick / 100) * plotH;
+          return (
+            <g key={tick}>
+              <line
+                x1={padLeft}
+                x2={width - padRight}
+                y1={y}
+                y2={y}
+                stroke="var(--border-subtle)"
+                strokeWidth="1"
+                strokeDasharray={tick === 0 ? undefined : '3 4'}
+              />
+              <text
+                x={padLeft - 7}
+                y={y + 3}
+                textAnchor="end"
+                className="fill-[var(--ink-muted)] text-[10px] tabular-nums"
+              >
+                {tick}
+              </text>
+            </g>
+          );
+        })}
+
+        {areaPoints && (
+          <polygon points={areaPoints} fill="var(--accent-soft)" opacity="0.7" />
+        )}
+
+        {coords.length > 1 && (
+          <polyline
+            fill="none"
+            stroke="var(--accent-primary)"
+            strokeWidth="2.25"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            points={linePoints}
+          />
+        )}
+
+        {coords.map((p) => {
+          const isActive = p.id === activeId;
+          const dotColor = getScoreColorVar(p.score);
+          const interactive = Boolean(onSelect);
+          return (
+            <g
+              key={p.id}
+              role={interactive ? 'button' : undefined}
+              tabIndex={interactive ? 0 : undefined}
+              aria-label={interactive ? `Attempt ${p.attempt}: ${p.score}/100` : undefined}
+              className={interactive ? 'cursor-pointer outline-none' : undefined}
+              onClick={interactive ? () => onSelect?.(p.id) : undefined}
+              onKeyDown={
+                interactive
+                  ? (event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        onSelect?.(p.id);
+                      }
+                    }
+                  : undefined
+              }
+            >
+              <circle cx={p.x} cy={p.y} r="13" fill="transparent" />
+              {isActive && (
+                <circle cx={p.x} cy={p.y} r="9" fill={dotColor} opacity="0.16" />
+              )}
+              <circle
+                cx={p.x}
+                cy={p.y}
+                r={isActive ? 5.5 : 4}
+                fill={isActive ? dotColor : 'var(--bg-surface)'}
+                stroke={dotColor}
+                strokeWidth={isActive ? 2.5 : 2}
+              >
+                <title>{`Attempt ${p.attempt}: ${p.score}/100`}</title>
+              </circle>
+            </g>
+          );
+        })}
+
+        <text
+          x={padLeft}
+          y={height - 5}
+          textAnchor="start"
+          className="fill-[var(--ink-muted)] text-[10px]"
+        >
+          Attempt 1
+        </text>
+        {coords.length > 1 && (
+          <text
+            x={width - padRight}
+            y={height - 5}
+            textAnchor="end"
+            className="fill-[var(--ink-muted)] text-[10px]"
+          >
+            Attempt {coords.length}
+          </text>
+        )}
+      </svg>
+    </div>
+  );
+}

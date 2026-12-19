@@ -1,6 +1,7 @@
 export const GEMINI_API_KEY_STORAGE_KEY = 'ssb-studio:gemini-api-key';
 export const GEMINI_MODEL_ID_STORAGE_KEY = 'ssb-studio:gemini-model-id';
 export const DEFAULT_GEMINI_MODEL = 'gemini-helium';
+export const DEFAULT_GEMINI_TRANSCRIPTION_MODEL = 'gemini-flash-lite-latest';
 
 export interface AiConfig {
   apiKey: string;
@@ -40,7 +41,9 @@ function safeRemoveItem(key: string): void {
   }
 }
 
-function readEnv(key: 'VITE_GEMINI_API_KEY' | 'VITE_GEMINI_MODEL'): string {
+function readEnv(
+  key: 'VITE_GEMINI_API_KEY' | 'VITE_GEMINI_MODEL' | 'VITE_GEMINI_TRANSCRIPTION_MODEL',
+): string {
   const val = import.meta.env?.[key];
   return typeof val === 'string' ? val.trim() : '';
 }
@@ -65,6 +68,10 @@ export function getAiConfig(): AiConfig {
 
 export function hasAiApiKey(): boolean {
   return Boolean(getAiConfig().apiKey);
+}
+
+export function getTranscriptionModelId(): string {
+  return readEnv('VITE_GEMINI_TRANSCRIPTION_MODEL') || DEFAULT_GEMINI_TRANSCRIPTION_MODEL;
 }
 
 function notify(): void {
