@@ -17,6 +17,7 @@ import { getTranscriptClips } from '../core/transcripts/transcriptLoader';
 import type { ClipAnalysisRecord, VideoClip } from '../core/types/entities';
 import { AccountSyncModal } from '../features/account/AccountSyncModal';
 import { HomeScreen } from '../features/home/HomeScreen';
+import { LibraryScreen } from '../features/library/LibraryScreen';
 import { SpeechAnalysisPanel } from '../features/session/SpeechAnalysisPanel';
 
 function makeClip(id = '0m60QbT85Tc_162_169'): VideoClip {
@@ -321,5 +322,48 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
 
     // Best scores are 80 and 90 -> avg 85 across 2 analyzed clips
     expect(await screen.findByText('Avg 85/100 · 2 analyzed')).toBeInTheDocument();
+  });
+
+  it('shows AI-analyzed cards with trend graph in Library Accents tab and opens single-card practice popup', async () => {
+    const user = userEvent.setup();
+    const clip = getTranscriptClips()[0];
+
+    await saveClipAnalysis(
+      makeAnalysis({
+        id: 'lib-1',
+        clipId: clip.id,
+        overallScore: 68,
+        verdict: 'First library verdict.',
+        createdAt: 1000,
+      }),
+    );
+    await saveClipAnalysis(
+      makeAnalysis({
+        id: 'lib-2',
+        clipId: clip.id,
+        overallScore: 84,
+        verdict: 'Second library verdict.',
+        createdAt: 2000,
+      }),
+    );
+
+    render(
+      <MemoryRouter>
+        <LibraryScreen />
+      </MemoryRouter>,
+    );
+
+    const accentsTab = await screen.findByRole('button', { name: /Accents \(1\)/i });
+    await user.click(accentsTab);
+
+    expect(await screen.findByText('Second library verdict.')).toBeInTheDocument();
+    expect(screen.getByText('Best 84')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Score trend across attempts/i)).toBeInTheDocument();
+
+    // Open single-card practice popup
+    await user.click(screen.getByRole('button', { name: /^Practice$/i }));
+    const dialog = await screen.findByRole('dialog', { name: /Practice Card/i });
+    expect(dialog).toBeInTheDocument();
+    expect(await screen.findByText(/Step 1 · Blind Attempt/i)).toBeInTheDocument();
   });
 });

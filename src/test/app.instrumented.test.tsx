@@ -511,17 +511,17 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     await screen.findByText(/Card 1 \/ 8/);
     await user.click(screen.getByRole('button', { name: /Reveal Audio/i }));
 
-    // Record button is icon-only (no "Record & Replay" text) and Replay button is removed
+    // Grouped Record button (no "Record & Replay" text) and Replay button is removed
     expect(screen.queryByText(/Record & Replay/i)).not.toBeInTheDocument();
     const recBtn = screen.getByRole('button', { name: /^Record$/i });
-    expect(recBtn.textContent?.trim()).toBe('');
+    expect(recBtn.textContent?.trim()).toBe('Record');
 
     await user.click(recBtn);
     const stopBtn = await screen.findByRole('button', { name: /Stop recording/i });
-    expect(stopBtn.textContent?.trim()).toBe('');
+    expect(stopBtn.textContent?.trim()).toMatch(/^Stop \(\d+s\)$/);
     await user.click(stopBtn);
 
-    // After recording, audio element renders beside icon-only Record button, and no Replay button exists
+    // After recording, audio element renders above grouped Record + AI Analyze bar, and no Replay button exists
     expect(document.querySelector('audio')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Replay/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Record$/i })).toBeInTheDocument();

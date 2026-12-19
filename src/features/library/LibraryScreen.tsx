@@ -11,20 +11,37 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  Sparkles,
 } from 'lucide-react';
 import { useAllClips } from '../../core/clips/useClips';
-import { countQueuedSlips, hideClip, logSlipInDb, unhideClip } from '../../core/db/actions';
+import {
+  countQueuedSlips,
+  hideClip,
+  logSlipInDb,
+  recordClipRating,
+  saveClipTranscriptOverride,
+  unhideClip,
+} from '../../core/db/actions';
 import { db } from '../../core/db/database';
 import { computeFeatureProgress, type MasteryStatus } from '../../core/curriculum/analytics';
 import { getCorpusWordCount } from '../../core/dictionary/corpusIndex';
-import type { LoggedSlip, VideoClip } from '../../core/types/entities';
+import type {
+  ClipAnalysisRecord,
+  ClipBestScoreRecord,
+  LoggedSlip,
+  Rating,
+  VideoClip,
+} from '../../core/types/entities';
 import { CORE_FEATURES, FEATURE_META, type FeatureTag } from '../../core/types/taxonomy';
+import { ClipPracticeCard } from '../session/ClipPracticeCard';
+import { getScoreBadgeClasses, ScoreTrendSparkline } from '../session/SpeechAnalysisPanel';
 import { UnifiedClipPlayer } from '../../shared/media/UnifiedClipPlayer';
 import { Button } from '../../shared/ui/Button';
 import { Card } from '../../shared/ui/Card';
+import { Modal } from '../../shared/ui/Modal';
 import { EmptyState, FeatureChip, TagChip } from '../../shared/ui/Primitives';
 
-type LibraryTab = 'clips' | 'slips' | 'progress';
+type LibraryTab = 'accents' | 'clips' | 'slips' | 'progress';
 type ClipScope = 'visible' | 'custom' | 'hidden';
 
 const MINIMAL_PAIRS: Array<{ pair: string; focus: string }> = [
@@ -53,6 +70,46 @@ export function LibraryScreen() {
   const slips =
     useLiveQuery(() => db.loggedSlips.orderBy('createdAt').reverse().toArray(), []) ?? [];
   const ratingEvents = useLiveQuery(() => db.ratingEvents.toArray(), []) ?? [];
+  const accentData =
+    useLiveQuery(
+      async () => {
+        const [analyses, bestScores] = await Promise.all([
+          db.clipAnalyses.toArray(),
+          db.clipBestScores.toArray(),
+        ]);
+        return { analyses, bestScores };
+      },
+      [],
+      { analyses: [] as ClipAnalysisRecord[], bestScores: [] as ClipBestScoreRecord[] },
+    ) ?? { analyses: [], bestScores: [] };
+
+  const accentGroups = useMemo(() => {
+    const clipMap = new Map(allClips.map((c) => [c.id, c]));
+    const bestMap = new Map(accentData.bestScores.map((b) => [b.clipId, b]));
+    const grouped = new Map<string, ClipAnalysisRecord[]>();
+
+    for (const a of accentData.analyses) {
+      if (!clipMap.has(a.clipId)) continue;
+      const list = grouped.get(a.clipId);
+      if (list) list.push(a);
+      else grouped.set(a.clipId, [a]);
+    }
+
+    return Array.from(grouped.entries())
+      .map(([clipId, list]) => {
+        const analyses = list.sort((a, b) => b.createdAt - a.createdAt);
+        const latest = analyses[0];
+        const bestScore =
+          bestMap.get(clipId)?.bestScore ?? Math.max(...analyses.map((a) => a.overallScore));
+        return {
+          clip: clipMap.get(clipId)!,
+          analyses,
+          latest,
+          bestScore,
+        };
+      })
+      .sort((a, b) => b.latest.createdAt - a.latest.createdAt);
+  }, [allClips, accentData]);
 
   return (
     <div className="space-y-4">
@@ -73,9 +130,10 @@ export function LibraryScreen() {
         </div>
       </div>
 
-      {/* 3-Tab Switcher */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[var(--bg-subtle)] p-1">
+      {/* 4-Tab Switcher */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl bg-[var(--bg-subtle)] p-1">
         {([
+          { id: 'accents', label: `Accents (${accentGroups.length})` },
           { id: 'clips', label: `Clips (${visibleClips.length})` },
           { id: 'slips', label: `Slip Log (${countQueuedSlips(slips)})` },
           { id: 'progress', label: 'Feature Progress' },
@@ -95,6 +153,7 @@ export function LibraryScreen() {
         ))}
       </div>
 
+      {tab === 'accents' && <AccentsTab groups={accentGroups} />}
       {tab === 'clips' && (
         <ClipVaultTab
           allClips={allClips}
@@ -110,6 +169,121 @@ export function LibraryScreen() {
           onStartSprint={(feat) => navigate(`/session?mode=sprint&feat=${encodeURIComponent(feat)}`)}
         />
       )}
+    </div>
+  );
+}
+
+/* ==================== 0. ACCENTS (AI-ANALYZED CARDS) ==================== */
+interface AccentCardGroup {
+  clip: VideoClip;
+  analyses: ClipAnalysisRecord[];
+  latest: ClipAnalysisRecord;
+  bestScore: number;
+}
+
+function AccentsTab({ groups }: { groups: AccentCardGroup[] }) {
+  const [practiceClipId, setPracticeClipId] = useState<string | null>(null);
+  const practiceClip = useMemo(
+    () => groups.find((g) => g.clip.id === practiceClipId)?.clip ?? null,
+    [groups, practiceClipId],
+  );
+
+  const handleRate = async (rating: Rating) => {
+    if (!practiceClip) return;
+    await recordClipRating({ clip: practiceClip, rating });
+    setPracticeClipId(null);
+  };
+
+  const handleUpdateTranscript = async (clip: VideoClip, transcript: string) => {
+    await saveClipTranscriptOverride(clip, transcript);
+  };
+
+  if (groups.length === 0) {
+    return (
+      <EmptyState
+        icon={<Sparkles className="w-7 h-7" />}
+        title="No AI-analyzed cards yet"
+        description="Record yourself during a practice session and tap AI Analyze to track your score trend here."
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {groups.map(({ clip, analyses, latest, bestScore }) => (
+        <Card key={clip.id} className="space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-baseline gap-0.5 rounded-lg border px-2 py-0.5 text-sm font-bold tabular-nums ${getScoreBadgeClasses(latest.overallScore)}`}
+                >
+                  {latest.overallScore}
+                  <span className="text-[10px] font-semibold opacity-80">/100</span>
+                </span>
+                {analyses.length > 1 && (
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
+                    Best {bestScore}
+                  </span>
+                )}
+                <FeatureChip feature={clip.primaryFeat} />
+                <span className="text-[11px] text-[var(--ink-muted)]">
+                  {analyses.length} attempt{analyses.length === 1 ? '' : 's'}
+                </span>
+              </div>
+
+              <p className="text-sm font-medium text-[var(--ink-primary)] leading-snug">
+                {clip.transcript || '(no transcript)'}
+              </p>
+
+              <p className="text-xs text-[var(--ink-secondary)] leading-snug">
+                {latest.verdict}
+              </p>
+
+              <div className="text-[11px] text-[var(--ink-muted)]">
+                {[clip.speaker, clip.chapter].filter(Boolean).join(' · ')}
+              </div>
+            </div>
+
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setPracticeClipId(clip.id)}
+              className="shrink-0"
+            >
+              <Play className="w-3.5 h-3.5" />
+              Practice
+            </Button>
+          </div>
+
+          {analyses.length > 1 && (
+            <div className="pt-1 border-t border-[var(--border-subtle)]">
+              <ScoreTrendSparkline analyses={analyses} activeId={latest.id} />
+            </div>
+          )}
+        </Card>
+      ))}
+
+      <Modal
+        open={Boolean(practiceClip)}
+        onClose={() => setPracticeClipId(null)}
+        title="Practice Card"
+        subtitle={
+          practiceClip
+            ? [practiceClip.speaker, practiceClip.chapter].filter(Boolean).join(' · ')
+            : undefined
+        }
+        maxWidth="max-w-5xl"
+      >
+        {practiceClip && (
+          <ClipPracticeCard
+            key={practiceClip.id}
+            clip={practiceClip}
+            onRate={(rating) => void handleRate(rating)}
+            onUpdateTranscript={handleUpdateTranscript}
+          />
+        )}
+      </Modal>
     </div>
   );
 }

@@ -46,7 +46,13 @@ const RUBRIC_ITEMS: ReadonlyArray<{
   { key: 'intonation', label: 'Tone' },
 ];
 
-function getScoreBadgeClasses(score: number): string {
+export function getScoreColorVar(score: number): string {
+  if (score >= 80) return 'var(--rate-clean)';
+  if (score >= 60) return 'var(--rate-shaky)';
+  return 'var(--rate-slipped)';
+}
+
+export function getScoreBadgeClasses(score: number): string {
   if (score >= 80) {
     return 'bg-[var(--rate-clean-soft)] text-[var(--rate-clean)] border-[var(--rate-clean)]/25';
   }
@@ -80,7 +86,7 @@ function ScoreDelta({ delta, className = '' }: { delta: number; className?: stri
   );
 }
 
-function ScoreTrendSparkline({
+export function ScoreTrendSparkline({
   analyses,
   activeId,
 }: {
@@ -143,14 +149,15 @@ function ScoreTrendSparkline({
         />
         {coords.map((p) => {
           const isActive = p.id === activeId;
+          const dotColor = getScoreColorVar(p.score);
           return (
             <circle
               key={p.id}
               cx={p.x}
               cy={p.y}
               r={isActive ? 3.2 : 2.1}
-              fill={isActive ? 'var(--accent-primary)' : 'var(--bg-surface)'}
-              stroke="var(--accent-primary)"
+              fill={isActive ? dotColor : 'var(--bg-surface)'}
+              stroke={dotColor}
               strokeWidth="1.5"
             >
               <title>{`#${p.attempt}: ${p.score}/100`}</title>
