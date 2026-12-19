@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   analyzeRecordingWithGemini,
   buildGeminiRequestBody,
+  buildSpeechComparisonPrompt,
   canonicalizeYouTubeUrl,
   formatOffsetSec,
   GeminiAnalysisError,
@@ -108,6 +109,32 @@ describe('geminiSpeechAnalyzer', () => {
     expect(body.generationConfig.responseMimeType).toBe('application/json');
   });
 
+  it('omits heuristic stress/weak-form annotations and instructs audio-first verification', () => {
+    const clip = makeClip({
+      transcript:
+        'That single sentence makes the game sound interesting and unique. To help with this, you can try to imagine...',
+      primaryFeat: 'weak-forms',
+      matches: {
+        'weak-forms': ['That', 'the', 'and', 'To', 'you', 'can'],
+        'glottal-t': ['That'],
+        'dark-l': ['single'],
+      },
+    });
+
+    const prompt = buildSpeechComparisonPrompt(clip, null);
+
+    expect(prompt).toContain(clip.transcript!);
+    expect(prompt).toContain('Weak Forms');
+    // Must not inject text-heuristic weak-form parens or cue annotations that contradict speaker audio
+    expect(prompt).not.toContain('Stress & cue guide');
+    expect(prompt).not.toContain('(to)');
+    expect(prompt).not.toContain('(that)');
+    expect(prompt).not.toContain('Reduced function words: can, to, for, of');
+    // Must instruct acoustic-first verification and allow zero tips when clean
+    expect(prompt).toContain('Attachment 1 ACTUALLY produces');
+    expect(prompt).toContain('empty array []');
+  });
+
   it('clamps rubric sub-scores and sums them deterministically into overallScore', () => {
     const parsed = parseGeminiAnalysisJson(
       JSON.stringify({
@@ -140,6 +167,22 @@ describe('geminiSpeechAnalyzer', () => {
     expect(parsed.overallScore).toBe(62);
     expect(parsed.verdict).toBe('Final L stayed too bright; vowels drifted on move.');
     expect(parsed.tips).toHaveLength(1);
+
+    const cleanParsed = parseGeminiAnalysisJson(
+      JSON.stringify({
+        rubric: {
+          vowels: 19,
+          consonantsAndNonRhoticity: 19,
+          stressAndWeakForms: 20,
+          linkingAndRhythm: 19,
+          intonation: 19,
+        },
+        verdict: 'Natural Modern RP throughout with accurate vowels and stress.',
+        tips: [],
+      }),
+    );
+    expect(cleanParsed.overallScore).toBe(96);
+    expect(cleanParsed.tips).toEqual([]);
   });
 
   it('calls the configured Gemini model endpoint with x-goog-api-key and parses response', async () => {

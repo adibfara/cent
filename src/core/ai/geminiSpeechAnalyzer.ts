@@ -1,5 +1,4 @@
 import type { DictionaryIndex } from '../dictionary/dictionaryService';
-import { buildSpeechTabSegments } from '../notation/speechTab';
 import type {
   ClipAnalysisRecord,
   SpeechAnalysisTip,
@@ -176,82 +175,26 @@ export async function encodeAudioBlobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-export function buildStressContextLine(
-  clip: VideoClip,
-  dictIndex: DictionaryIndex | null,
-): string {
-  const text = clip.transcript?.trim();
-  if (!text) return '';
-
-  const segments = buildSpeechTabSegments({
-    text,
-    matches: clip.matches,
-    activeFeat: clip.primaryFeat,
-    mode: 'full',
-    dictIndex,
-  });
-
-  const parts: string[] = [];
-  for (const seg of segments) {
-    if (seg.kind === 'sep') {
-      parts.push(seg.text);
-      continue;
-    }
-
-    let rendered = seg.surface;
-    if (seg.isWeakForm) {
-      rendered = `(${rendered.toLowerCase()})`;
-    } else if (seg.stressSpan && seg.stressSpan.end > seg.stressSpan.start) {
-      const { start, end } = seg.stressSpan;
-      rendered =
-        rendered.slice(0, start) +
-        rendered.slice(start, end).toUpperCase() +
-        rendered.slice(end);
-    }
-
-    if (seg.cues.length > 0) {
-      let out = '';
-      let cursor = 0;
-      for (const cue of seg.cues) {
-        if (cue.pos >= cursor && cue.pos <= rendered.length) {
-          out += rendered.slice(cursor, cue.pos) + cue.symbol;
-          cursor = cue.pos;
-        }
-      }
-      out += rendered.slice(cursor);
-      rendered = out;
-    }
-
-    parts.push(rendered);
-  }
-
-  return parts.join('').replace(/\s+/g, ' ').trim();
-}
-
 export function buildSpeechComparisonPrompt(
   clip: VideoClip,
-  dictIndex: DictionaryIndex | null,
+  _dictIndex?: DictionaryIndex | null,
 ): string {
   const transcript = clip.transcript?.trim() || '(no transcript provided)';
-  const stressLine = buildStressContextLine(clip, dictIndex);
   const featMeta = FEATURE_META[clip.primaryFeat];
-  const targetLabel = featMeta ? `${featMeta.label} — ${featMeta.shortHint}` : clip.primaryFeat;
+  const targetLabel = featMeta ? featMeta.label : clip.primaryFeat;
 
   const lines = [
-    'Evaluate the attached user audio recording for natural Modern RP (Southern Standard British / SSB) pronunciation, using the speaker in the attached YouTube video segment strictly as a Modern RP pronunciation reference.',
-    'Do NOT grade mimicry or performance style: ignore show-host/presenter energy, excitement, dramatic pitch swings, speaking speed, volume, voice timbre, and mic quality. A calmer, everyday tone in natural Modern RP deserves full marks.',
+    'Evaluate Attachment 2 (the user audio recording) for natural Modern RP (Southern Standard British / SSB) pronunciation, using the speaker in Attachment 1 (the YouTube video segment) strictly as a real-audio Modern RP pronunciation reference.',
+    '',
+    'CRITICAL — Audit the actual audio of BOTH clips before judging (never fall back on generic textbook RP rules):',
+    '- First listen carefully to what the video speaker in Attachment 1 ACTUALLY produces on each word — their real vowel qualities, consonant releases, and which words they stress or articulate strongly.',
+    '- Real native speakers frequently stress or use strong/full forms on words that textbooks assume are reduced (e.g. emphasised, contrastive, demonstrative, or clause-initial function words like "to", "that", "for", "of", "can", "you", "and" spoken with full vowels instead of schwa; clearly released /t/ instead of glottal /ʔ/; or un-elided consonants).',
+    '- NEVER claim the video speaker reduced a word to schwa /ə/, glottalised a /t/, dropped a syllable, or linked across a pause unless you genuinely heard them do so in Attachment 1.',
+    '- If the video speaker stressed a word or used a strong/full pronunciation and the user matched it, that is CORRECT — never penalise it or advise reducing/weakening it.',
+    '- Do NOT grade mimicry or performance style: ignore show-host/presenter energy, excitement, dramatic pitch swings, speaking speed, volume, voice timbre, and mic quality. A calmer, everyday tone in natural Modern RP (including other equally natural Modern RP stress/reduction choices) deserves full marks.',
     '',
     `Exact transcript: "${transcript}"`,
-  ];
-
-  if (stressLine && stressLine !== transcript) {
-    lines.push(
-      `Stress & cue guide (CAPS=stressed syllable, (word)=weak form, ɫ=dark L, ʔ=glottal T, ʰ=aspirated stop, ¦=pre-fortis clipping): ${stressLine}`,
-    );
-  }
-
-  lines.push(
-    `Primary focus feature: ${targetLabel}`,
+    `Lesson focus tag (context only — do NOT assume the video speaker applied this feature to every matching word; verify from Attachment 1 audio): ${targetLabel}`,
     '',
     'Score each of the 5 criteria strictly from 0 to 20 (consistent rubric across attempts):',
     '  0-5: Major drift / clear non-SSB habit throughout.',
@@ -260,23 +203,24 @@ export function buildSpeechComparisonPrompt(
     '  16-20: Natural, convincing Modern RP (even with a calmer or different personal tone).',
     '',
     'Criteria:',
-    '1. vowels — TRAP /a/, GOOSE fronting /ʉw/, THOUGHT-CURE /oː/, schwa /ə/, KIT vs FLEECE, pre-fortis clipping.',
-    '2. consonantsAndNonRhoticity — non-rhotic coda /r/, dark /ɫ/, glottal /ʔ/, aspirated /p,t,k/, clean clusters without extra vowels.',
-    '3. stressAndWeakForms — natural lexical stress vs reduced unstressed/function words.',
-    '4. linkingAndRhythm — linking/intrusive /r/, smooth word joins, natural stress-timed flow.',
+    '1. vowels — TRAP /a/, GOOSE fronting /ʉw/, THOUGHT-CURE /oː/, schwa /ə/ (only on genuinely unstressed syllables), KIT vs FLEECE, pre-fortis clipping.',
+    '2. consonantsAndNonRhoticity — non-rhotic coda /r/, dark /ɫ/, natural /t/ realization (only expect glottal /ʔ/ where natural or actually used by the speaker — never fault a released /t/ the speaker also released), aspirated /p,t,k/, clean clusters without extra vowels.',
+    '3. stressAndWeakForms — accurate lexical stress and natural strong-vs-weak contrast: reduce genuinely unstressed function words (where the speaker reduced them or where a full vowel sounds non-SSB), while respecting strong/full vowels on stressed, demonstrative, clause-initial, or speaker-emphasised words.',
+    '4. linkingAndRhythm — natural linking/intrusive /r/ (where no pause occurs), smooth word joins, natural stress-timed flow.',
     '5. intonation — plausible, natural Modern RP cadence and phrase-end contours (do NOT penalise a neutral, conversational tone vs. excited or show-host delivery).',
     '',
     'Output rules (strict — zero filler, zero cheerleading, zero fluff):',
     '- verdict: 1 short, plain-English sentence (max 18 words) naming the single biggest Modern RP giveaway or confirming it sounds natural.',
     '- Do not write "Great job", "Overall", or generic encouragement. Skip trivial style/energy differences.',
-    '- tips: 1 to 4 highest-impact accent giveaways only (ordered most noticeable first). If pronunciation is already solid Modern RP, return 1 small refinement.',
+    '- tips: 0 to 4 clearly audible, highest-impact Modern RP giveaways only (ordered most noticeable first). If pronunciation already sounds natural Modern RP with no clear slips, return an empty array [] rather than inventing a textbook nitpick.',
+    '  - Verification gate for EVERY tip: before including a word, verify directly from the audio that (1) Attachment 1 genuinely produced what you write in speakerDid, (2) Attachment 2 audibly differed in youDid, and (3) the user version is an actual non-SSB giveaway (not matching the speaker\'s real stress/strong form, and not a valid Modern RP variant). If uncertain, omit the tip.',
     '  - word: the exact word or short phrase where the accent slipped.',
-    '  - speakerDid: brief plain-English note of the Modern RP sound the video speaker used (max 10 words).',
-    '  - youDid: brief plain-English note of what the user actually did (max 10 words).',
+    '  - speakerDid: brief plain-English note of what you literally heard the video speaker pronounce on this word (max 10 words).',
+    '  - youDid: brief plain-English note of what you literally heard the user pronounce on this word (max 10 words).',
     '  - fix: one concrete physical/mouth cue to try next take (max 14 words).',
     '- If the user audio is silent, unintelligible, or a completely different sentence, score low across criteria and state that plainly in verdict.',
-    '- Judge solely from the audio you actually hear; never invent differences.',
-  );
+    '- Judge solely from the audio you actually hear; never invent differences or cite generic RP rules that contradict the video.',
+  ];
 
   return lines.join('\n');
 }
@@ -306,9 +250,9 @@ export function buildGeminiRequestBody(params: {
   clip: VideoClip;
   audioBase64: string;
   audioMimeType: string;
-  dictIndex: DictionaryIndex | null;
+  dictIndex?: DictionaryIndex | null;
 }): GeminiRequestBody {
-  const { clip, audioBase64, audioMimeType, dictIndex } = params;
+  const { clip, audioBase64, audioMimeType, dictIndex = null } = params;
   const canonicalUrl = canonicalizeYouTubeUrl(clip.videoUrl);
 
   if (!Number.isFinite(clip.startSec) || !Number.isFinite(clip.endSec) || clip.endSec <= clip.startSec) {
