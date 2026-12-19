@@ -6,7 +6,14 @@ import {
   computeStreakFromActivities,
   toLocalDateKey,
 } from '../streak/streakEngine';
-import type { AudioRecording, LoggedSlip, Rating, VideoClip } from '../types/entities';
+import type {
+  AudioRecording,
+  ClipAnalysisRecord,
+  ClipBestScoreRecord,
+  LoggedSlip,
+  Rating,
+  VideoClip,
+} from '../types/entities';
 import type { FeatureTag } from '../types/taxonomy';
 
 export const MAX_STORED_RECORDINGS = 20;
@@ -260,4 +267,50 @@ export async function findMatchingClipsForText(
 
   matches.sort((a, b) => b.score - a.score);
   return matches.slice(0, limit).map((m) => m.clip);
+}
+
+export async function saveClipAnalysis(
+  record: ClipAnalysisRecord,
+): Promise<ClipBestScoreRecord> {
+  return db.transaction('rw', [db.clipAnalyses, db.clipBestScores], async () => {
+    await db.clipAnalyses.put(record);
+    const existing = await db.clipBestScores.get(record.clipId);
+    const isNewBest = !existing || record.overallScore >= existing.bestScore;
+    const nextBest: ClipBestScoreRecord = existing
+      ? {
+          clipId: record.clipId,
+          bestScore: isNewBest ? record.overallScore : existing.bestScore,
+          bestAnalysisId: isNewBest ? record.id : existing.bestAnalysisId,
+          attemptsCount: existing.attemptsCount + 1,
+          updatedAt: Math.max(existing.updatedAt, record.createdAt),
+        }
+      : {
+          clipId: record.clipId,
+          bestScore: record.overallScore,
+          bestAnalysisId: record.id,
+          attemptsCount: 1,
+          updatedAt: record.createdAt,
+        };
+    await db.clipBestScores.put(nextBest);
+    return nextBest;
+  });
+}
+
+export function computeAverageBestScore(
+  bestScores: ClipBestScoreRecord[],
+  visibleClipIds?: Set<string>,
+): { average: number | null; attemptedCount: number } {
+  const filtered = visibleClipIds
+    ? bestScores.filter((b) => visibleClipIds.has(b.clipId))
+    : bestScores;
+
+  if (filtered.length === 0) {
+    return { average: null, attemptedCount: 0 };
+  }
+
+  const total = filtered.reduce((sum, item) => sum + item.bestScore, 0);
+  return {
+    average: Math.round(total / filtered.length),
+    attemptedCount: filtered.length,
+  };
 }

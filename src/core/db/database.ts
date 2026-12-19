@@ -2,6 +2,8 @@ import Dexie, { type DBCore, type Table } from 'dexie';
 import { createInitialSrs } from '../srs/scheduler';
 import type {
   AudioRecording,
+  ClipAnalysisRecord,
+  ClipBestScoreRecord,
   ClipSrsRecord,
   ClipTextOverrideRecord,
   HiddenClipRecord,
@@ -23,6 +25,8 @@ export class AccentTrainerDB extends Dexie {
   ratingEvents!: Table<RatingEvent, number>;
   dailyActivity!: Table<DailyActivity, string>;
   userProgress!: Table<UserProgress, 'singleton'>;
+  clipAnalyses!: Table<ClipAnalysisRecord, string>;
+  clipBestScores!: Table<ClipBestScoreRecord, string>;
 
   constructor(name = 'ModernRPAccentTrainerDB') {
     super(name);
@@ -148,6 +152,20 @@ export class AccentTrainerDB extends Dexie {
       userProgress: 'id',
     });
 
+    this.version(5).stores({
+      videoClips: 'id, speaker, primaryFeat, *secondaryFeats, createdAt',
+      clipSrs: 'clipId',
+      hiddenClips: 'clipId',
+      clipTextOverrides: 'clipId',
+      loggedSlips: 'id, status, createdAt',
+      recordings: 'id, createdAt, auditedAt',
+      ratingEvents: '++id, feature, mode, rating, createdAt',
+      dailyActivity: 'date',
+      userProgress: 'id',
+      clipAnalyses: 'id, clipId, createdAt, [clipId+createdAt]',
+      clipBestScores: 'clipId, bestScore, updatedAt',
+    });
+
     this.use({
       stack: 'dbcore',
       name: 'StorageSyncHook',
@@ -190,6 +208,8 @@ export const ALL_DB_TABLE_NAMES = [
   'ratingEvents',
   'dailyActivity',
   'userProgress',
+  'clipAnalyses',
+  'clipBestScores',
 ] as const;
 
 export type DbTableName = (typeof ALL_DB_TABLE_NAMES)[number];

@@ -9,6 +9,8 @@ import {
 } from 'firebase/firestore';
 import { DEFAULT_USER_PROGRESS } from '../db/database';
 import type {
+  ClipAnalysisRecord,
+  ClipBestScoreRecord,
   ClipSrsRecord,
   ClipTextOverrideRecord,
   HiddenClipRecord,
@@ -34,6 +36,8 @@ const SYNCED_TABLE_DOCS = [
   'loggedSlips',
   'ratingEvents',
   'dailyActivity',
+  'clipAnalyses',
+  'clipBestScores',
 ] as const;
 
 type SyncedTableDocName = (typeof SYNCED_TABLE_DOCS)[number];
@@ -150,6 +154,8 @@ export class FirestoreDataStore implements DataStoreAdapter {
       ratingEvents: (tableMap.get('ratingEvents') ?? []) as RatingEvent[],
       dailyActivity: (tableMap.get('dailyActivity') ?? []) as DailyActivity[],
       userProgress: rootData.userProgress ?? { ...DEFAULT_USER_PROGRESS },
+      clipAnalyses: (tableMap.get('clipAnalyses') ?? []) as ClipAnalysisRecord[],
+      clipBestScores: (tableMap.get('clipBestScores') ?? []) as ClipBestScoreRecord[],
     };
   }
 
@@ -178,6 +184,8 @@ export class FirestoreDataStore implements DataStoreAdapter {
       loggedSlips: snapshot.loggedSlips,
       ratingEvents: snapshot.ratingEvents,
       dailyActivity: snapshot.dailyActivity,
+      clipAnalyses: snapshot.clipAnalyses ?? [],
+      clipBestScores: snapshot.clipBestScores ?? [],
     };
 
     for (const tableName of SYNCED_TABLE_DOCS) {

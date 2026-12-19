@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useNavigate } from 'react-router-dom';
-import { Flame, Play, Crosshair, Zap } from 'lucide-react';
+import { Flame, Play, Crosshair, Zap, Sparkles } from 'lucide-react';
 import { useAllClips } from '../../core/clips/useClips';
-import { countQueuedSlips } from '../../core/db/actions';
+import { computeAverageBestScore, countQueuedSlips } from '../../core/db/actions';
 import { db, DEFAULT_USER_PROGRESS } from '../../core/db/database';
 import {
   getSessionModePreference,
@@ -45,7 +45,16 @@ export function HomeScreen() {
     useLiveQuery(() => db.userProgress.get('singleton'), []) ?? DEFAULT_USER_PROGRESS;
   const activities = useLiveQuery(() => db.dailyActivity.toArray(), []) ?? [];
   const ratingEvents = useLiveQuery(() => db.ratingEvents.toArray(), []) ?? [];
+  const clipBestScores = useLiveQuery(() => db.clipBestScores.toArray(), []) ?? [];
   const { visibleClips } = useAllClips();
+  const visibleClipIds = useMemo(
+    () => new Set(visibleClips.map((c) => c.id)),
+    [visibleClips],
+  );
+  const avgBest = useMemo(
+    () => computeAverageBestScore(clipBestScores, visibleClipIds),
+    [clipBestScores, visibleClipIds],
+  );
   const queuedSlipsCount =
     useLiveQuery(
       async () => countQueuedSlips(await db.loggedSlips.where('status').equals('queued').toArray()),
@@ -105,6 +114,21 @@ export function HomeScreen() {
           <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-warm-soft)] px-3.5 py-1.5 text-sm font-bold text-[var(--accent-warm)]">
             <Flame className="w-4 h-4" />
             <span>{streak}d streak</span>
+          </div>
+          <div
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-bold text-[var(--accent-primary)] tabular-nums"
+            title={
+              avgBest.average !== null
+                ? `Average of your best AI speech scores across ${avgBest.attemptedCount} analyzed clip${avgBest.attemptedCount === 1 ? '' : 's'}`
+                : 'Analyze a recording during practice to track your average best score'
+            }
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {avgBest.average !== null
+                ? `Avg ${avgBest.average}/100 · ${avgBest.attemptedCount} analyzed`
+                : 'AI Avg —'}
+            </span>
           </div>
           <div className="text-xs text-[var(--ink-muted)]">
             {visibleClips.length} clips · {queuedSlipsCount} queued slip{queuedSlipsCount === 1 ? '' : 's'}

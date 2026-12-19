@@ -202,6 +202,8 @@ export class DataStoreManager {
         ratingEvents: [],
         dailyActivity: [],
         userProgress: { id: 'singleton', sessionCounter: 0, streakCount: 0 },
+        clipAnalyses: [],
+        clipBestScores: [],
       };
 
       const localEmpty = isEmptySnapshot(safeLocal);

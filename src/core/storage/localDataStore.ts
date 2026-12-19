@@ -4,6 +4,8 @@ import { computeStreakFromActivities, toLocalDateKey } from '../streak/streakEng
 import { stripUndefined } from './firestoreDataStore';
 import type {
   AudioRecording,
+  ClipAnalysisRecord,
+  ClipBestScoreRecord,
   ClipSrsRecord,
   ClipTextOverrideRecord,
   HiddenClipRecord,
@@ -103,6 +105,8 @@ export class LocalDataStore implements DataStoreAdapter {
       ratingEvents,
       dailyActivity,
       userProgressRaw,
+      clipAnalyses,
+      clipBestScores,
     ] = await db.transaction(
       'r',
       [
@@ -115,6 +119,8 @@ export class LocalDataStore implements DataStoreAdapter {
         db.ratingEvents,
         db.dailyActivity,
         db.userProgress,
+        db.clipAnalyses,
+        db.clipBestScores,
       ],
       async () =>
         Promise.all([
@@ -127,6 +133,8 @@ export class LocalDataStore implements DataStoreAdapter {
           db.ratingEvents.toArray(),
           db.dailyActivity.toArray(),
           db.userProgress.get('singleton'),
+          db.clipAnalyses.toArray(),
+          db.clipBestScores.toArray(),
         ]),
     );
 
@@ -146,6 +154,8 @@ export class LocalDataStore implements DataStoreAdapter {
       ratingEvents,
       dailyActivity,
       userProgress: userProgressRaw ?? { ...DEFAULT_USER_PROGRESS },
+      clipAnalyses,
+      clipBestScores,
     };
   }
 
@@ -165,6 +175,8 @@ export class LocalDataStore implements DataStoreAdapter {
           db.ratingEvents,
           db.dailyActivity,
           db.userProgress,
+          db.clipAnalyses,
+          db.clipBestScores,
         ],
         async () => {
           await Promise.all([
@@ -177,6 +189,8 @@ export class LocalDataStore implements DataStoreAdapter {
             db.ratingEvents.clear(),
             db.dailyActivity.clear(),
             db.userProgress.clear(),
+            db.clipAnalyses.clear(),
+            db.clipBestScores.clear(),
           ]);
 
           if (snapshot.videoClips.length > 0) {
@@ -204,6 +218,14 @@ export class LocalDataStore implements DataStoreAdapter {
             await db.dailyActivity.bulkPut(snapshot.dailyActivity);
           }
           await db.userProgress.put(snapshot.userProgress ?? { ...DEFAULT_USER_PROGRESS });
+          const analyses = snapshot.clipAnalyses ?? [];
+          if (analyses.length > 0) {
+            await db.clipAnalyses.bulkPut(analyses);
+          }
+          const bestScores = snapshot.clipBestScores ?? [];
+          if (bestScores.length > 0) {
+            await db.clipBestScores.bulkPut(bestScores);
+          }
         },
       );
 
@@ -224,7 +246,9 @@ export function isEmptySnapshot(snapshot: UserDataSnapshot | null): boolean {
     snapshot.loggedSlips.length > 0 ||
     snapshot.recordings.length > 0 ||
     snapshot.ratingEvents.length > 0 ||
-    snapshot.dailyActivity.length > 0;
+    snapshot.dailyActivity.length > 0 ||
+    (snapshot.clipAnalyses?.length ?? 0) > 0 ||
+    (snapshot.clipBestScores?.length ?? 0) > 0;
 
   if (hasRecords) return false;
 
@@ -283,6 +307,8 @@ function normalizeSnapshotForComparison(snapshot: UserDataSnapshot): string {
     ),
     dailyActivity: sortByStr(cleaned.dailyActivity, (d) => d.date),
     userProgress: cleaned.userProgress,
+    clipAnalyses: sortByStr(cleaned.clipAnalyses ?? [], (a) => a.id),
+    clipBestScores: sortByStr(cleaned.clipBestScores ?? [], (b) => b.clipId),
   };
 
   return JSON.stringify(canonicalizeValue(normalized));
@@ -420,6 +446,75 @@ export function mergeSnapshots(
   const preferences =
     local.updatedAt >= remote.updatedAt ? local.preferences : remote.preferences;
 
+  const clipAnalyses = mergeByKey<ClipAnalysisRecord>(
+    local.clipAnalyses ?? [],
+    remote.clipAnalyses ?? [],
+    (a) => a.id,
+    (a, b) => (a.createdAt >= b.createdAt ? a : b),
+  ).sort((a, b) => a.createdAt - b.createdAt);
+
+  const clipBestScores = mergeByKey<ClipBestScoreRecord>(
+    local.clipBestScores ?? [],
+    remote.clipBestScores ?? [],
+    (b) => b.clipId,
+    (a, b) => {
+      const winner =
+        a.bestScore !== b.bestScore
+          ? a.bestScore > b.bestScore
+            ? a
+            : b
+          : a.updatedAt >= b.updatedAt
+            ? a
+            : b;
+      return {
+        clipId: a.clipId,
+        bestScore: winner.bestScore,
+        bestAnalysisId: winner.bestAnalysisId,
+        attemptsCount: Math.max(a.attemptsCount, b.attemptsCount),
+        updatedAt: Math.max(a.updatedAt, b.updatedAt),
+      };
+    },
+  );
+
+  // Ensure any newly merged analyses are accurately reflected in best scores
+  const analysisCounts = new Map<string, { count: number; best: ClipAnalysisRecord }>();
+  for (const a of clipAnalyses) {
+    const entry = analysisCounts.get(a.clipId);
+    if (!entry) {
+      analysisCounts.set(a.clipId, { count: 1, best: a });
+    } else {
+      entry.count += 1;
+      if (
+        a.overallScore > entry.best.overallScore ||
+        (a.overallScore === entry.best.overallScore && a.createdAt >= entry.best.createdAt)
+      ) {
+        entry.best = a;
+      }
+    }
+  }
+  const bestMap = new Map(clipBestScores.map((b) => [b.clipId, b]));
+  for (const [clipId, info] of analysisCounts.entries()) {
+    const existing = bestMap.get(clipId);
+    if (!existing) {
+      bestMap.set(clipId, {
+        clipId,
+        bestScore: info.best.overallScore,
+        bestAnalysisId: info.best.id,
+        attemptsCount: info.count,
+        updatedAt: info.best.createdAt,
+      });
+    } else {
+      const isAnalysisBetter = info.best.overallScore > existing.bestScore;
+      bestMap.set(clipId, {
+        clipId,
+        bestScore: isAnalysisBetter ? info.best.overallScore : existing.bestScore,
+        bestAnalysisId: isAnalysisBetter ? info.best.id : existing.bestAnalysisId,
+        attemptsCount: Math.max(existing.attemptsCount, info.count),
+        updatedAt: Math.max(existing.updatedAt, info.best.createdAt),
+      });
+    }
+  }
+
   return {
     schemaVersion: Math.max(local.schemaVersion, remote.schemaVersion, SNAPSHOT_SCHEMA_VERSION),
     updatedAt: Date.now(),
@@ -433,5 +528,7 @@ export function mergeSnapshots(
     ratingEvents,
     dailyActivity,
     userProgress,
+    clipAnalyses,
+    clipBestScores: Array.from(bestMap.values()),
   };
 }

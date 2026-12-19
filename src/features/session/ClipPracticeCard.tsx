@@ -30,6 +30,7 @@ import {
 import { useLoopPreference } from '../../shared/media/useLoopPreference';
 import { SpeechTabText } from '../../shared/notation/SpeechTabText';
 import { SpeechTabGuideButton } from '../../shared/notation/SpeechTabGuideButton';
+import { SpeechAnalysisPanel } from './SpeechAnalysisPanel';
 import { Button } from '../../shared/ui/Button';
 import { Card } from '../../shared/ui/Card';
 import { FeatureChip, TagChip } from '../../shared/ui/Primitives';
@@ -215,7 +216,7 @@ export function ClipPracticeCard({
               videoUrl={clip.videoUrl}
               startSec={clip.startSec}
               endSec={clip.endSec}
-              paddingSec={1}
+              paddingSec={0.2}
               loop={loop}
               playbackRate={speed}
               maxHeightClass="max-h-[235px]"
@@ -264,7 +265,7 @@ export function ClipPracticeCard({
             </div>
 
             {/* Sequential Record & Replay directly underneath */}
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 space-y-2 mt-auto">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-[var(--ink-secondary)]">
                   {recorder.isRecording
@@ -326,6 +327,14 @@ export function ClipPracticeCard({
                 </div>
               )}
             </div>
+
+            {/* AI Speech Comparison directly beneath recording area */}
+            <SpeechAnalysisPanel
+              clip={clip}
+              lastTake={recorder.lastTake}
+              isRecording={recorder.isRecording}
+              dictIndex={dictIndex}
+            />
           </div>
 
           {/* RIGHT COLUMN: Speech Tab + Tip + Lens + Bottom-Anchored Rating Buttons */}

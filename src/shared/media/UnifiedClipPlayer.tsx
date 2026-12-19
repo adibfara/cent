@@ -129,12 +129,17 @@ export const UnifiedClipPlayer = forwardRef<UnifiedClipPlayerHandle, UnifiedClip
     const mediaRef = useRef<HTMLVideoElement | HTMLAudioElement | null>(null);
     const ytContainerRef = useRef<HTMLDivElement | null>(null);
     const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
+    const needsExactStartSeekRef = useRef(true);
 
     const [ytError, setYtError] = useState(false);
     const [isPlaying, setIsPlaying] = useState(false);
 
     const effectiveStartSec = Math.max(0, startSec - paddingSec);
     const effectiveEndSec = endSec !== undefined ? endSec + paddingSec : undefined;
+
+    useEffect(() => {
+      needsExactStartSeekRef.current = true;
+    }, [ytId, effectiveStartSec]);
 
     const latestProps = useRef({
       startSec: effectiveStartSec,
@@ -196,6 +201,22 @@ export const UnifiedClipPlayer = forwardRef<UnifiedClipPlayerHandle, UnifiedClip
             },
             onStateChange: (ev) => {
               const playing = ev.data === 1;
+              if (
+                playing &&
+                latestProps.current.constrainToRange &&
+                needsExactStartSeekRef.current
+              ) {
+                needsExactStartSeekRef.current = false;
+                const cur = ytPlayerRef.current?.getCurrentTime?.() ?? 0;
+                const targetStart = latestProps.current.startSec;
+                const targetEnd = latestProps.current.endSec;
+                if (
+                  targetStart > 0 &&
+                  (cur < targetStart - 0.05 || (targetEnd && cur >= targetEnd))
+                ) {
+                  ytPlayerRef.current?.seekTo?.(targetStart, true);
+                }
+              }
               setIsPlaying(playing);
               latestProps.current.onPlayingChange?.(playing);
             },
@@ -242,7 +263,7 @@ export const UnifiedClipPlayer = forwardRef<UnifiedClipPlayerHandle, UnifiedClip
             latestProps.current.onRangeEnd?.();
           }
         }
-      }, 100);
+      }, 40);
       return () => window.clearInterval(timer);
     }, [ytId, isPlaying]);
 
@@ -255,8 +276,10 @@ export const UnifiedClipPlayer = forwardRef<UnifiedClipPlayerHandle, UnifiedClip
     const playFrom = (forceSeekToStart: boolean) => {
       if (ytId && ytPlayerRef.current) {
         if (forceSeekToStart) {
+          needsExactStartSeekRef.current = false;
           ytPlayerRef.current.seekTo?.(effectiveStartSec, true);
         } else if (constrainToRange) {
+          needsExactStartSeekRef.current = false;
           const cur = ytPlayerRef.current.getCurrentTime?.() ?? 0;
           if (cur < effectiveStartSec || (effectiveEndSec && cur >= effectiveEndSec)) {
             ytPlayerRef.current.seekTo?.(effectiveStartSec, true);

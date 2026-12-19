@@ -7,9 +7,11 @@ import {
   Laptop,
   LogOut,
   RefreshCw,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../../core/auth/AuthProvider';
 import type { UserDataSnapshot } from '../../core/storage/types';
+import { AiSettingsForm } from '../ai/AiSettingsForm';
 import { Button } from '../../shared/ui/Button';
 import { Modal } from '../../shared/ui/Modal';
 
@@ -256,6 +258,21 @@ export function AccountSyncModal({ open, onClose }: AccountSyncModalProps) {
             )}
           </div>
         )}
+
+        <div className="border-t border-[var(--border-subtle)] pt-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[var(--accent-primary)]" />
+            <div>
+              <h3 className="text-sm font-bold text-[var(--ink-primary)]">
+                AI Speech Analysis (Gemini)
+              </h3>
+              <p className="text-[11px] text-[var(--ink-muted)]">
+                Configure your local Gemini API key and model ID
+              </p>
+            </div>
+          </div>
+          <AiSettingsForm compact />
+        </div>
       </div>
     </Modal>
   );

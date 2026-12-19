@@ -185,7 +185,7 @@ export function LogSlipModal({
                       videoUrl={clip.videoUrl}
                       startSec={clip.startSec}
                       endSec={clip.endSec}
-                      paddingSec={1}
+                      paddingSec={0.2}
                       loop={false}
                       showReplayButton
                       compact

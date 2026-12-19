@@ -1,0 +1,301 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import {
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_API_KEY_STORAGE_KEY,
+  GEMINI_MODEL_ID_STORAGE_KEY,
+  getAiConfig,
+} from '../core/ai/aiConfig';
+import { AuthContext, type AuthContextValue } from '../core/auth/AuthProvider';
+import { computeAverageBestScore, saveClipAnalysis } from '../core/db/actions';
+import { db } from '../core/db/database';
+import { createInitialSrs } from '../core/srs/scheduler';
+import { localDataStore, mergeSnapshots } from '../core/storage/localDataStore';
+import { getTranscriptClips } from '../core/transcripts/transcriptLoader';
+import type { ClipAnalysisRecord, VideoClip } from '../core/types/entities';
+import { AccountSyncModal } from '../features/account/AccountSyncModal';
+import { HomeScreen } from '../features/home/HomeScreen';
+import { SpeechAnalysisPanel } from '../features/session/SpeechAnalysisPanel';
+
+function makeClip(id = '0m60QbT85Tc_162_169'): VideoClip {
+  return {
+    id,
+    source: 'transcript',
+    videoUrl: 'https://www.youtube.com/watch?v=0m60QbT85Tc&t=10s',
+    videoId: '0m60QbT85Tc',
+    startSec: 162,
+    endSec: 169,
+    speaker: 'Mark',
+    transcript: 'We could move a game into a different medium.',
+    primaryFeat: 'dark-l',
+    srs: createInitialSrs(0),
+    createdAt: 0,
+    updatedAt: 0,
+  };
+}
+
+function makeAnalysis(overrides: Partial<ClipAnalysisRecord> = {}): ClipAnalysisRecord {
+  return {
+    id: `anl-${Math.random().toString(36).slice(2, 8)}`,
+    clipId: '0m60QbT85Tc_162_169',
+    transcript: 'We could move a game into a different medium.',
+    modelId: DEFAULT_GEMINI_MODEL,
+    overallScore: 80,
+    rubric: {
+      vowels: 16,
+      consonantsAndNonRhoticity: 16,
+      stressAndWeakForms: 16,
+      linkingAndRhythm: 16,
+      intonation: 16,
+    },
+    verdict: 'Tight rhythm; soften the final L.',
+    tips: [
+      {
+        word: 'medium',
+        speakerDid: 'Smooth weak ending',
+        youDid: 'Stressed the final vowel',
+        fix: 'Relax the final syllable to schwa.',
+      },
+    ],
+    createdAt: 1_700_000_000_000,
+    ...overrides,
+  };
+}
+
+function makeAuthStub(): AuthContextValue {
+  return {
+    user: null,
+    loading: false,
+    isConfigured: false,
+    authError: null,
+    syncState: {
+      status: 'offline',
+      lastSyncedAt: null,
+      errorMessage: null,
+      pendingConflict: null,
+      isConnected: false,
+    },
+    signInWithGoogle: vi.fn(),
+    signOut: vi.fn(),
+    syncNow: vi.fn(),
+    resolveConflict: vi.fn(),
+    clearAuthError: vi.fn(),
+  };
+}
+
+beforeEach(async () => {
+  cleanup();
+  window.localStorage.clear();
+  await db.delete();
+  await db.open();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Avg', () => {
+  it('persists all analyses, tracks best score safely, and round-trips via LocalDataStore & mergeSnapshots', async () => {
+    const first = makeAnalysis({ id: 'a1', clipId: 'c1', overallScore: 86, createdAt: 1000 });
+    const second = makeAnalysis({ id: 'a2', clipId: 'c1', overallScore: 72, createdAt: 2000 });
+    const other = makeAnalysis({ id: 'a3', clipId: 'c2', overallScore: 90, createdAt: 3000 });
+
+    await saveClipAnalysis(first);
+    const bestAfterSecond = await saveClipAnalysis(second);
+    await saveClipAnalysis(other);
+
+    // Lower second attempt must NOT reduce bestScore
+    expect(bestAfterSecond.bestScore).toBe(86);
+    expect(bestAfterSecond.bestAnalysisId).toBe('a1');
+    expect(bestAfterSecond.attemptsCount).toBe(2);
+
+    const avgAll = computeAverageBestScore(await db.clipBestScores.toArray());
+    expect(avgAll).toEqual({ average: 88, attemptedCount: 2 });
+
+    const avgFiltered = computeAverageBestScore(
+      await db.clipBestScores.toArray(),
+      new Set(['c1']),
+    );
+    expect(avgFiltered).toEqual({ average: 86, attemptedCount: 1 });
+
+    // Round-trip through LocalDataStore snapshot
+    const snapshot = await localDataStore.readSnapshot();
+    expect(snapshot.clipAnalyses).toHaveLength(3);
+    expect(snapshot.clipBestScores).toHaveLength(2);
+
+    await db.delete();
+    await db.open();
+    await localDataStore.writeSnapshot(snapshot);
+    expect(await db.clipAnalyses.count()).toBe(3);
+    expect((await db.clipBestScores.get('c1'))?.bestScore).toBe(86);
+
+    // Merge snapshot takes higher best score and unions analyses
+    const remote = {
+      ...snapshot,
+      clipAnalyses: [makeAnalysis({ id: 'a4', clipId: 'c1', overallScore: 94, createdAt: 4000 })],
+      clipBestScores: [
+        { clipId: 'c1', bestScore: 94, bestAnalysisId: 'a4', attemptsCount: 1, updatedAt: 4000 },
+      ],
+    };
+    const merged = mergeSnapshots(snapshot, remote);
+    expect(merged.clipAnalyses).toHaveLength(4);
+    const mergedC1 = merged.clipBestScores?.find((b) => b.clipId === 'c1');
+    expect(mergedC1?.bestScore).toBe(94);
+    expect(mergedC1?.attemptsCount).toBe(3);
+  });
+
+  it('lets the user configure Gemini API key and model ID inside the profile dialog (localStorage only)', async () => {
+    const user = userEvent.setup();
+    render(
+      <AuthContext.Provider value={makeAuthStub()}>
+        <AccountSyncModal open={true} onClose={vi.fn()} />
+      </AuthContext.Provider>,
+    );
+
+    expect(screen.getByText(/AI Speech Analysis \(Gemini\)/i)).toBeInTheDocument();
+    const keyInput = screen.getByLabelText(/Gemini API Key/i);
+    const modelInput = screen.getByLabelText(/Model ID/i);
+    expect(modelInput).toHaveValue('gemini-helium');
+
+    await user.type(keyInput, 'AIzaTestLocalKey');
+    await user.clear(modelInput);
+    await user.type(modelInput, 'gemini-custom-model');
+    await user.click(screen.getByRole('button', { name: /Save AI Settings/i }));
+
+    expect(window.localStorage.getItem(GEMINI_API_KEY_STORAGE_KEY)).toBe('AIzaTestLocalKey');
+    expect(window.localStorage.getItem(GEMINI_MODEL_ID_STORAGE_KEY)).toBe('gemini-custom-model');
+    expect(getAiConfig().apiKey).toBe('AIzaTestLocalKey');
+    expect(getAiConfig().modelId).toBe('gemini-custom-model');
+
+    // Verify API key is NEVER included in synced snapshots
+    const snapshot = await localDataStore.readSnapshot();
+    expect(JSON.stringify(snapshot)).not.toContain('AIzaTestLocalKey');
+  });
+
+  it('prompts for API key on first try, runs analysis after saving, and pages through persisted history', async () => {
+    const user = userEvent.setup();
+    const clip = makeClip();
+    const take = {
+      blob: new Blob(['mock-audio'], { type: 'audio/webm' }),
+      mimeType: 'audio/webm;codecs=opus',
+      durationSec: 4,
+      url: 'blob:take-1',
+    };
+
+    // Pre-seed an older analysis so we can verify history paging after new analysis completes
+    await saveClipAnalysis(
+      makeAnalysis({
+        id: 'old-1',
+        clipId: clip.id,
+        overallScore: 65,
+        verdict: 'Older attempt verdict.',
+        createdAt: 1000,
+      }),
+    );
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      rubric: {
+                        vowels: 17,
+                        consonantsAndNonRhoticity: 16,
+                        stressAndWeakForms: 18,
+                        linkingAndRhythm: 17,
+                        intonation: 16,
+                      },
+                      verdict: 'Newer attempt verdict.',
+                      tips: [
+                        {
+                          word: 'different',
+                          speakerDid: '2 syllables',
+                          youDid: '3 syllables',
+                          fix: 'Drop the middle vowel.',
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    // Disabled when no recording exists
+    const { rerender, unmount } = render(
+      <SpeechAnalysisPanel clip={clip} lastTake={null} isRecording={false} dictIndex={null} />,
+    );
+    expect(screen.getByRole('button', { name: /AI Analyze/i })).toBeDisabled();
+    expect(await screen.findByText('Older attempt verdict.')).toBeInTheDocument();
+
+    // Enabled once a recording exists; clicking without API key opens modal
+    rerender(
+      <SpeechAnalysisPanel clip={clip} lastTake={take} isRecording={false} dictIndex={null} />,
+    );
+    const analyzeBtn = screen.getByRole('button', { name: /AI Analyze/i });
+    expect(analyzeBtn).toBeEnabled();
+    await user.click(analyzeBtn);
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Gemini API Key/i), 'AIzaFromPopup');
+    await user.click(screen.getByRole('button', { name: /Save AI Settings/i }));
+
+    // Automatically runs analysis and shows newer verdict + 5-axis rubric + tip
+    expect(await screen.findByText('Newer attempt verdict.')).toBeInTheDocument();
+    expect(screen.getByText('84')).toBeInTheDocument();
+    expect(await screen.findByText('Best 84')).toBeInTheDocument();
+    expect(screen.getByText('18/20')).toBeInTheDocument();
+    expect(screen.getByText('Drop the middle vowel.')).toBeInTheDocument();
+    expect(screen.getByText('2 / 2')).toBeInTheDocument();
+
+    // Page left to older verdict
+    await user.click(screen.getByRole('button', { name: /Older analysis/i }));
+    expect(screen.getByText('Older attempt verdict.')).toBeInTheDocument();
+    expect(screen.getByText('1 / 2')).toBeInTheDocument();
+
+    // Simulate app restart (unmount + remount) and confirm history persists
+    unmount();
+    render(
+      <SpeechAnalysisPanel clip={clip} lastTake={null} isRecording={false} dictIndex={null} />,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Newer attempt verdict.')).toBeInTheDocument();
+    });
+    expect(screen.getByText('2 / 2')).toBeInTheDocument();
+  });
+
+  it('displays the average of best scores (attempted visible clips only) on HomeScreen', async () => {
+    const visibleSample = getTranscriptClips().slice(0, 2);
+    expect(visibleSample).toHaveLength(2);
+
+    await saveClipAnalysis(
+      makeAnalysis({ id: 'h1', clipId: visibleSample[0].id, overallScore: 80, createdAt: 1000 }),
+    );
+    await saveClipAnalysis(
+      makeAnalysis({ id: 'h2', clipId: visibleSample[0].id, overallScore: 60, createdAt: 2000 }),
+    );
+    await saveClipAnalysis(
+      makeAnalysis({ id: 'h3', clipId: visibleSample[1].id, overallScore: 90, createdAt: 3000 }),
+    );
+
+    render(
+      <MemoryRouter>
+        <HomeScreen />
+      </MemoryRouter>,
+    );
+
+    // Best scores are 80 and 90 -> avg 85 across 2 analyzed clips
+    expect(await screen.findByText('Avg 85/100 · 2 analyzed')).toBeInTheDocument();
+  });
+});

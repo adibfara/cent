@@ -658,7 +658,7 @@ function ExampleCard({
             videoUrl={segment.youtubeUrl}
             startSec={segment.startSec}
             endSec={segment.endSec}
-            paddingSec={1}
+            paddingSec={0.2}
             loop={loop}
             playbackRate={speed}
             compact

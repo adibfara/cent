@@ -1,5 +1,7 @@
 import type {
   AudioRecording,
+  ClipAnalysisRecord,
+  ClipBestScoreRecord,
   ClipSrsRecord,
   ClipTextOverrideRecord,
   HiddenClipRecord,
@@ -39,6 +41,8 @@ export interface UserDataSnapshot {
   ratingEvents: RatingEvent[];
   dailyActivity: DailyActivity[];
   userProgress: UserProgress;
+  clipAnalyses?: ClipAnalysisRecord[];
+  clipBestScores?: ClipBestScoreRecord[];
 }
 
 export interface DataStoreAdapter {

@@ -94,3 +94,38 @@ export interface RatingEvent {
   durationSec?: number;
   createdAt: number;
 }
+
+export interface SpeechAnalysisTip {
+  word: string;
+  speakerDid: string;
+  youDid: string;
+  fix: string;
+}
+
+export interface SpeechRubricScores {
+  vowels: number;                    // 0–20
+  consonantsAndNonRhoticity: number; // 0–20
+  stressAndWeakForms: number;        // 0–20
+  linkingAndRhythm: number;          // 0–20
+  intonation: number;                // 0–20
+}
+
+export interface ClipAnalysisRecord {
+  id: string;
+  clipId: string;
+  transcript: string;
+  modelId: string;
+  overallScore: number; // 0–100
+  rubric: SpeechRubricScores;
+  verdict: string;
+  tips: SpeechAnalysisTip[];
+  createdAt: number;
+}
+
+export interface ClipBestScoreRecord {
+  clipId: string;
+  bestScore: number; // 0–100
+  bestAnalysisId: string;
+  attemptsCount: number;
+  updatedAt: number;
+}
