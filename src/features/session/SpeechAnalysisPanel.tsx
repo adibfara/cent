@@ -69,6 +69,99 @@ function formatAnalysisTimestamp(ts: number): string {
   }
 }
 
+function ScoreDelta({ delta, className = '' }: { delta: number; className?: string }) {
+  if (delta === 0) return null;
+  const colorClass = delta > 0 ? 'text-[var(--rate-clean)]' : 'text-[var(--rate-slipped)]';
+  const label = delta > 0 ? `+${delta}` : `${delta}`;
+  return (
+    <span className={`text-[9px] font-bold tabular-nums leading-none ${colorClass} ${className}`}>
+      {label}
+    </span>
+  );
+}
+
+function ScoreTrendSparkline({
+  analyses,
+  activeId,
+}: {
+  analyses: ClipAnalysisRecord[];
+  activeId: string;
+}) {
+  if (analyses.length < 2) return null;
+
+  // Chronological order (oldest -> newest)
+  const ordered = [...analyses].reverse();
+  const scores = ordered.map((a) => a.overallScore);
+  const rawMin = Math.min(...scores);
+  const rawMax = Math.max(...scores);
+  const yMin = Math.max(0, rawMin - 10);
+  const yMax = Math.min(100, rawMax + 20);
+  const ySpan = Math.max(1, yMax - yMin);
+
+  const width = 260;
+  const height = 38;
+  const padX = 6;
+  const padY = 5;
+  const plotW = width - padX * 2;
+  const plotH = height - padY * 2;
+
+  const coords = ordered.map((a, idx) => {
+    const x = padX + (idx / (ordered.length - 1)) * plotW;
+    const y = padY + plotH - ((a.overallScore - yMin) / ySpan) * plotH;
+    return { x, y, attempt: idx + 1, score: a.overallScore, id: a.id };
+  });
+
+  const linePoints = coords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+
+  return (
+    <div className="flex items-center gap-1.5" aria-label="Score trend across attempts">
+      <div className="flex flex-col justify-between h-[38px] text-[8px] leading-none text-[var(--ink-muted)] tabular-nums shrink-0 text-right w-5">
+        <span>{Math.round(yMax)}</span>
+        <span>{Math.round(yMin)}</span>
+      </div>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full h-[38px] overflow-visible"
+        role="img"
+        aria-label="Attempt scores over time"
+      >
+        <line
+          x1={padX}
+          x2={width - padX}
+          y1={height - padY}
+          y2={height - padY}
+          stroke="var(--border-subtle)"
+          strokeWidth="1"
+        />
+        <polyline
+          fill="none"
+          stroke="var(--accent-primary)"
+          strokeWidth="1.75"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          points={linePoints}
+        />
+        {coords.map((p) => {
+          const isActive = p.id === activeId;
+          return (
+            <circle
+              key={p.id}
+              cx={p.x}
+              cy={p.y}
+              r={isActive ? 3.2 : 2.1}
+              fill={isActive ? 'var(--accent-primary)' : 'var(--bg-surface)'}
+              stroke="var(--accent-primary)"
+              strokeWidth="1.5"
+            >
+              <title>{`#${p.attempt}: ${p.score}/100`}</title>
+            </circle>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
 export function SpeechAnalysisPanel({
   clip,
   lastTake,
@@ -216,6 +309,8 @@ export function SpeechAnalysisPanel({
   const canAnalyze = Boolean(lastTake) && !isRecording && !analyzing;
   const alreadyAnalyzedThisTake = Boolean(lastTake && analyzedTakeUrl === lastTake.url);
   const current = analyses[historyIndex] ?? null;
+  const previous = analyses[historyIndex + 1] ?? null;
+  const overallDelta = current && previous ? current.overallScore - previous.overallScore : null;
   const bestScore =
     bestRecord !== null
       ? Math.max(bestRecord.bestScore, ...analyses.map((a) => a.overallScore))
@@ -341,9 +436,10 @@ export function SpeechAnalysisPanel({
               </span>
 
               <div className="min-w-0">
-                {bestScore !== null && analyses.length > 1 && (
-                  <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
-                    Best {bestScore}
+                {(overallDelta !== null || (bestScore !== null && analyses.length > 1)) && (
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
+                    {overallDelta !== null && <ScoreDelta delta={overallDelta} />}
+                    {bestScore !== null && analyses.length > 1 && <span>Best {bestScore}</span>}
                   </div>
                 )}
                 <div className="text-[11px] text-[var(--ink-muted)] truncate">
@@ -379,6 +475,9 @@ export function SpeechAnalysisPanel({
             )}
           </div>
 
+          {/* Tiny attempt score trend graph */}
+          <ScoreTrendSparkline analyses={analyses} activeId={current.id} />
+
           {/* Short Verdict */}
           <p className="text-xs font-medium text-[var(--ink-primary)] leading-snug">
             {current.verdict}
@@ -388,13 +487,22 @@ export function SpeechAnalysisPanel({
           <div className="grid grid-cols-5 gap-1 pt-0.5">
             {RUBRIC_ITEMS.map(({ key, label }) => {
               const val = current.rubric[key];
+              const delta = previous ? val - previous.rubric[key] : null;
               return (
                 <div
                   key={key}
                   className="rounded-md bg-[var(--bg-subtle)]/70 px-1.5 py-1 text-center"
                 >
                   <div className="text-[10px] text-[var(--ink-muted)] leading-tight">
-                    {label}
+                    <span className="relative inline-block">
+                      {label}
+                      {delta !== null && (
+                        <ScoreDelta
+                          delta={delta}
+                          className="absolute left-full top-1/2 -translate-y-1/2 ml-0.5"
+                        />
+                      )}
+                    </span>
                   </div>
                   <div className="text-[11px] font-bold tabular-nums text-[var(--ink-primary)] leading-tight mt-0.5">
                     {val}/20
