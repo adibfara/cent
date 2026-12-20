@@ -9,6 +9,67 @@ export function getScoreColorVar(score: number): string {
   return 'var(--rate-slipped)';
 }
 
+interface TrendPoint {
+  x: number;
+  y: number;
+  attempt: number;
+  score: number;
+  id: string;
+}
+
+function buildTrendPoints(
+  analyses: ScoreAnalysisPoint[],
+  params: {
+    plotLeft: number;
+    plotWidth: number;
+    mapScoreToY: (score: number) => number;
+  },
+): TrendPoint[] {
+  // Chronological order (oldest -> newest)
+  const ordered = [...analyses].reverse();
+  return ordered.map((a, idx) => {
+    const clampedScore = Math.max(0, Math.min(100, a.overallScore));
+    const x =
+      ordered.length === 1
+        ? params.plotLeft + params.plotWidth / 2
+        : params.plotLeft + (idx / (ordered.length - 1)) * params.plotWidth;
+    return {
+      x,
+      y: params.mapScoreToY(clampedScore),
+      attempt: idx + 1,
+      score: a.overallScore,
+      id: a.id,
+    };
+  });
+}
+
+function TrendEdges({
+  points,
+  strokeWidth,
+}: {
+  points: TrendPoint[];
+  strokeWidth: number;
+}) {
+  return (
+    <>
+      {points.slice(1).map((point, idx) => {
+        const previous = points[idx];
+        return (
+          <polyline
+            key={`${previous.id}-${point.id}`}
+            fill="none"
+            stroke={getScoreColorVar(point.score)}
+            strokeWidth={strokeWidth}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            points={`${previous.x.toFixed(1)},${previous.y.toFixed(1)} ${point.x.toFixed(1)},${point.y.toFixed(1)}`}
+          />
+        );
+      })}
+    </>
+  );
+}
+
 export function getScoreBadgeClasses(score: number): string {
   if (score >= 80) {
     return 'bg-[var(--rate-clean-soft)] text-[var(--rate-clean)] border-[var(--rate-clean)]/25';
@@ -39,9 +100,7 @@ export function ScoreTrendSparkline({
 }) {
   if (analyses.length < 2) return null;
 
-  // Chronological order (oldest -> newest)
-  const ordered = [...analyses].reverse();
-  const scores = ordered.map((a) => a.overallScore);
+  const scores = analyses.map((a) => a.overallScore);
   const rawMin = Math.min(...scores);
   const rawMax = Math.max(...scores);
   const yMin = Math.max(0, rawMin - 10);
@@ -55,13 +114,11 @@ export function ScoreTrendSparkline({
   const plotW = width - padX * 2;
   const plotH = height - padY * 2;
 
-  const coords = ordered.map((a, idx) => {
-    const x = padX + (idx / (ordered.length - 1)) * plotW;
-    const y = padY + plotH - ((a.overallScore - yMin) / ySpan) * plotH;
-    return { x, y, attempt: idx + 1, score: a.overallScore, id: a.id };
+  const coords = buildTrendPoints(analyses, {
+    plotLeft: padX,
+    plotWidth: plotW,
+    mapScoreToY: (score) => padY + plotH - ((score - yMin) / ySpan) * plotH,
   });
-
-  const linePoints = coords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
   return (
     <div className="flex items-center gap-1.5" aria-label="Score trend across attempts">
@@ -83,14 +140,7 @@ export function ScoreTrendSparkline({
           stroke="var(--border-subtle)"
           strokeWidth="1"
         />
-        <polyline
-          fill="none"
-          stroke="var(--accent-primary)"
-          strokeWidth="1.75"
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          points={linePoints}
-        />
+        <TrendEdges points={coords} strokeWidth={1.75} />
         {coords.map((p) => {
           const isActive = p.id === activeId;
           const dotColor = getScoreColorVar(p.score);
@@ -126,8 +176,6 @@ export function ScoreTrendChart({
 }) {
   if (analyses.length === 0) return null;
 
-  // Chronological order (oldest -> newest)
-  const ordered = [...analyses].reverse();
   const width = 640;
   const height = 184;
   const padLeft = 34;
@@ -138,14 +186,10 @@ export function ScoreTrendChart({
   const plotH = height - padTop - padBottom;
   const bottomY = padTop + plotH;
 
-  const coords = ordered.map((a, idx) => {
-    const score = Math.max(0, Math.min(100, a.overallScore));
-    const x =
-      ordered.length === 1
-        ? padLeft + plotW / 2
-        : padLeft + (idx / (ordered.length - 1)) * plotW;
-    const y = padTop + plotH - (score / 100) * plotH;
-    return { x, y, attempt: idx + 1, score: a.overallScore, id: a.id };
+  const coords = buildTrendPoints(analyses, {
+    plotLeft: padLeft,
+    plotWidth: plotW,
+    mapScoreToY: (score) => padTop + plotH - (score / 100) * plotH,
   });
 
   const linePoints = coords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
@@ -186,16 +230,7 @@ export function ScoreTrendChart({
           <polygon points={areaPoints} fill="var(--accent-soft)" opacity="0.7" />
         )}
 
-        {coords.length > 1 && (
-          <polyline
-            fill="none"
-            stroke="var(--accent-primary)"
-            strokeWidth="2.25"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            points={linePoints}
-          />
-        )}
+        {coords.length > 1 && <TrendEdges points={coords} strokeWidth={2.25} />}
 
         {coords.map((p) => {
           const isActive = p.id === activeId;

@@ -5,6 +5,7 @@ interface ModalProps {
   open: boolean;
   onClose: () => void;
   title: string;
+  titleAccessory?: React.ReactNode;
   subtitle?: string;
   maxWidth?: string;
   children: React.ReactNode;
@@ -14,6 +15,7 @@ export function Modal({
   open,
   onClose,
   title,
+  titleAccessory,
   subtitle,
   maxWidth = 'max-w-lg',
   children,
@@ -44,7 +46,10 @@ export function Modal({
       >
         <div className="flex items-start justify-between gap-3 mb-4">
           <div>
-            <h2 className="text-lg font-semibold text-[var(--ink-primary)]">{title}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-semibold text-[var(--ink-primary)]">{title}</h2>
+              {titleAccessory}
+            </div>
             {subtitle && (
               <p className="text-xs text-[var(--ink-muted)] mt-0.5">{subtitle}</p>
             )}

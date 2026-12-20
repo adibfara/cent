@@ -136,16 +136,20 @@ describe('Modern RP Dictionary & SSB Breakdown', () => {
     expect(await screen.findByRole('heading', { name: /^jump$/i })).toBeInTheDocument();
     expect(screen.getByText('/dʒˈʌmp/')).toBeInTheDocument();
 
-    // Log slip 1-click -> updates to 'In Slip Log (1×)' and allows logging multiple times
+    // Log slip 1-click -> shows pluralized count next to the word and allows logging multiple times
+    const main = screen.getByRole('main');
     await user.click(
-      within(screen.getByRole('main')).getByRole('button', { name: /\+ Log Slip/i }),
+      within(main).getByRole('button', { name: /\+ Log Slip/i }),
     );
-    expect(await screen.findByText(/In Slip Log \(1×\)/i)).toBeInTheDocument();
+    expect(await within(main).findByText(/^1 slip$/i)).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByText(/^1 slip$/i)).toBeInTheDocument();
 
     await user.click(
-      within(screen.getByRole('main')).getByRole('button', { name: /\+ Log Slip/i }),
+      within(main).getByRole('button', { name: /\+ Log Slip/i }),
     );
-    expect(await screen.findByText(/In Slip Log \(2×\)/i)).toBeInTheDocument();
+    expect(await within(main).findByText(/^2 slips$/i)).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByText(/^2 slips$/i)).toBeInTheDocument();
+    expect(screen.queryByText(/In Slip Log/i)).not.toBeInTheDocument();
 
     // Toggle inflections (e.g. jumps / jumping from transcripts)
     const inflectionsToggle = screen.getByRole('checkbox', { name: /Include inflections/i });

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, BookOpen } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, BookOpen } from 'lucide-react';
 import { logSlipInDb } from '../../core/db/actions';
 import { db } from '../../core/db/database';
 import { getCorpusWordCount } from '../../core/dictionary/corpusIndex';
@@ -93,6 +93,13 @@ export function WordQuickPopover({ word, onClose }: WordQuickPopoverProps) {
       onClose={onClose}
       maxWidth={fullDictionaryOpen ? 'max-w-3xl' : 'max-w-lg'}
       title={fullDictionaryOpen ? 'Word Dictionary' : normalized || word || 'Word Lookup'}
+      titleAccessory={
+        !fullDictionaryOpen && slipCount > 0 ? (
+          <span className="inline-flex items-center rounded-full bg-[var(--accent-warm-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-warm)]">
+            {slipCount} {slipCount === 1 ? 'slip' : 'slips'}
+          </span>
+        ) : undefined
+      }
       subtitle={
         fullDictionaryOpen
           ? 'Closing returns directly to your active practice card.'
@@ -165,16 +172,9 @@ export function WordQuickPopover({ word, onClose }: WordQuickPopoverProps) {
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {slipCount > 0 && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--rate-clean-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--rate-clean)]">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> In Slip Log ({slipCount}×)
-                </span>
-              )}
-              <Button variant="warm" size="sm" onClick={handleQuickLogSlip}>
-                <AlertCircle className="w-3.5 h-3.5" /> + Log Slip
-              </Button>
-            </div>
+            <Button variant="warm" size="sm" onClick={handleQuickLogSlip}>
+              <AlertCircle className="w-3.5 h-3.5" /> + Log Slip
+            </Button>
 
             <Button
               variant="primary"

@@ -4,7 +4,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   BookOpen,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Pause,
@@ -374,9 +373,16 @@ export function DictionaryView({
           <Card elevated className="space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="text-2xl font-bold tracking-tight text-[var(--ink-primary)]">
-                  {selectedWord}
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-2xl font-bold tracking-tight text-[var(--ink-primary)]">
+                    {selectedWord}
+                  </h2>
+                  {slipCount > 0 && (
+                    <span className="inline-flex items-center rounded-full bg-[var(--accent-warm-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-warm)]">
+                      {slipCount} {slipCount === 1 ? 'slip' : 'slips'}
+                    </span>
+                  )}
+                </div>
                 {selectedEntry ? (
                   <p className="mono-phonetic text-base font-medium text-[var(--accent-primary)] mt-0.5">
                     {selectedEntry.variants.join('  ·  ')}
@@ -389,11 +395,6 @@ export function DictionaryView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {slipCount > 0 && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--rate-clean-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--rate-clean)]">
-                    <CheckCircle2 className="w-4 h-4" /> In Slip Log ({slipCount}×)
-                  </span>
-                )}
                 <Button variant="warm" size="sm" onClick={handleLogSlip}>
                   <AlertCircle className="w-4 h-4" /> + Log Slip
                 </Button>
