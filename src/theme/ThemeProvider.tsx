@@ -24,15 +24,8 @@ const ThemeContext = createContext<ThemeContextValue>({
   cycleTheme: () => {},
 });
 
-function getSystemTheme(): 'light' | 'dark' {
-  if (typeof window === 'undefined' || !window.matchMedia) return 'light';
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(getThemePreference);
-
-  const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(getSystemTheme);
 
   useEffect(() => {
     return subscribePreferences(({ preferences }) => {
@@ -40,15 +33,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const handler = (e: MediaQueryListEvent) => setSystemTheme(e.matches ? 'dark' : 'light');
-    mq.addEventListener?.('change', handler);
-    return () => mq.removeEventListener?.('change', handler);
-  }, []);
-
-  const resolved = preference === 'system' ? systemTheme : preference;
+  const resolved = preference;
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', resolved);
@@ -60,9 +45,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   };
 
   const cycleTheme = () => {
-    const order: ThemePreference[] = ['light', 'dark', 'system'];
-    const idx = order.indexOf(preference);
-    setPreference(order[(idx + 1) % order.length]);
+    setPreference(preference === 'dark' ? 'light' : 'dark');
   };
 
   return (

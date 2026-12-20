@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { BarChart3 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { AlertTriangle, BarChart3 } from 'lucide-react';
 import {
   computeDurationAnalytics,
   formatDuration,
@@ -39,6 +40,7 @@ export function PracticeDurationPanel({
   ratingEvents,
   todayKey,
 }: PracticeDurationPanelProps) {
+  const navigate = useNavigate();
   const [view, setView] = useState<ChartViewMode>('daily');
 
   const analytics = useMemo(
@@ -48,6 +50,7 @@ export function PracticeDurationPanel({
 
   const activeData = view === 'daily' ? analytics.daily : analytics.card;
   const hasAnyDuration = activeData.series.some((pt) => pt.seconds > 0);
+  const needsPracticeToday = activeData.todaySec <= 0;
 
   const maxSec = useMemo(() => {
     const peak = Math.max(
@@ -119,20 +122,41 @@ export function PracticeDurationPanel({
 
       {/* Trading-style KPI row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 space-y-1">
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
-              {view === 'daily' ? 'Today' : 'Today Avg / Card'}
-            </span>
-            <DeltaBadge delta={activeData.todayDelta} />
+        {needsPracticeToday ? (
+          <button
+            type="button"
+            onClick={() => navigate('/session')}
+            className="text-left rounded-xl border border-[var(--rate-slipped)] bg-[var(--rate-slipped-soft)] p-3 space-y-1 transition-colors hover:brightness-95 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rate-slipped)]"
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[11px] font-semibold text-[var(--rate-slipped)]">
+                {view === 'daily' ? 'Today' : 'Today Avg / Card'}
+              </span>
+              <AlertTriangle className="w-3.5 h-3.5 text-[var(--rate-slipped)]" aria-hidden="true" />
+            </div>
+            <div className="text-lg font-bold text-[var(--rate-slipped)]">
+              Practice now!
+            </div>
+            <div className="text-[11px] text-[var(--ink-muted)]">
+              Yesterday: {formatDuration(activeData.yesterdaySec)}
+            </div>
+          </button>
+        ) : (
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 space-y-1">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                {view === 'daily' ? 'Today' : 'Today Avg / Card'}
+              </span>
+              <DeltaBadge delta={activeData.todayDelta} />
+            </div>
+            <div className="text-lg font-bold text-[var(--ink-primary)]">
+              {formatDuration(activeData.todaySec)}
+            </div>
+            <div className="text-[11px] text-[var(--ink-muted)]">
+              Yesterday: {formatDuration(activeData.yesterdaySec)}
+            </div>
           </div>
-          <div className="text-lg font-bold text-[var(--ink-primary)]">
-            {formatDuration(activeData.todaySec)}
-          </div>
-          <div className="text-[11px] text-[var(--ink-muted)]">
-            Yesterday: {formatDuration(activeData.yesterdaySec)}
-          </div>
-        </div>
+        )}
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 space-y-1">
           <div className="flex items-center justify-between gap-1.5">

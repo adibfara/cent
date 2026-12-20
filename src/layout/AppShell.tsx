@@ -9,7 +9,6 @@ import {
   AlertCircle,
   Sun,
   Moon,
-  Monitor,
   LogIn,
 } from 'lucide-react';
 import { useAuth } from '../core/auth/AuthProvider';
@@ -38,8 +37,7 @@ export function AppShell({
   const { preference, cycleTheme } = useTheme();
   const { user, syncState } = useAuth();
 
-  const ThemeIcon =
-    preference === 'dark' ? Moon : preference === 'light' ? Sun : Monitor;
+  const ThemeIcon = preference === 'dark' ? Moon : Sun;
 
   const statusDotClass =
     syncState.status === 'conflict'

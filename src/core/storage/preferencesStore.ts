@@ -39,7 +39,7 @@ function safeSetItem(key: string, value: string): void {
 
 export function getThemePreference(): ThemePreference {
   const saved = safeGetItem(THEME_STORAGE_KEY);
-  if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
+  if (saved === 'dark') return 'dark';
   return 'light';
 }
 

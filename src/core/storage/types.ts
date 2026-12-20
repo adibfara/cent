@@ -12,7 +12,7 @@ import type {
 } from '../types/entities';
 import type { DailyActivity, SessionMode, UserProgress } from '../types/progress';
 
-export type ThemePreference = 'light' | 'dark' | 'system';
+export type ThemePreference = 'light' | 'dark';
 
 /** Raw audio blobs larger than 700 KB are skipped during cloud serialization to stay under Firestore's 1 MiB document limit. */
 export const MAX_SYNC_BLOB_BYTES = 700_000;
