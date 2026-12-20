@@ -63,6 +63,16 @@ export interface BuildClipQueueParams {
   filterSpeaker?: string;
   onlySlips?: boolean;
   clipId?: string;
+  randomize?: boolean;
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
 }
 
 function slipMatchesClip(slip: LoggedSlip, clip: VideoClip): boolean {
@@ -87,6 +97,7 @@ export function buildClipQueue(params: BuildClipQueueParams): ClipQueueItem[] {
     filterSpeaker,
     onlySlips = false,
     clipId,
+    randomize = false,
   } = params;
 
   if (clipId) {
@@ -114,12 +125,22 @@ export function buildClipQueue(params: BuildClipQueueParams): ClipQueueItem[] {
   const queue: ClipQueueItem[] = [];
   const usedIds = new Set<string>();
 
+  const sortByDue = (a: VideoClip, b: VideoClip) => {
+    const aDue = a.srs.dueAt <= now ? 1 : 0;
+    const bDue = b.srs.dueAt <= now ? 1 : 0;
+    if (aDue !== bDue) return bDue - aDue;
+    return a.srs.dueAt - b.srs.dueAt;
+  };
+
+  const orderByDue = (items: VideoClip[]) =>
+    randomize ? shuffle(items) : items.sort(sortByDue);
+
   // 1. Prioritize clips whose transcript contains a queued slip word
   for (const slip of queuedSlips) {
     if (queue.length >= limit) break;
-    const match = primaryEligible
-      .filter((c) => !usedIds.has(c.id) && slipMatchesClip(slip, c))
-      .sort((a, b) => a.srs.dueAt - b.srs.dueAt)[0];
+    const match = orderByDue(
+      primaryEligible.filter((c) => !usedIds.has(c.id) && slipMatchesClip(slip, c)),
+    )[0];
 
     if (match) {
       usedIds.add(match.id);
@@ -131,9 +152,9 @@ export function buildClipQueue(params: BuildClipQueueParams): ClipQueueItem[] {
   if (onlySlips) {
     const slipFeats = new Set(queuedSlips.flatMap((s) => s.features));
     if (slipFeats.size > 0 && queue.length < limit) {
-      const featMatches = primaryEligible
-        .filter((c) => !usedIds.has(c.id) && slipFeats.has(c.primaryFeat))
-        .sort((a, b) => a.srs.dueAt - b.srs.dueAt);
+      const featMatches = orderByDue(
+        primaryEligible.filter((c) => !usedIds.has(c.id) && slipFeats.has(c.primaryFeat)),
+      );
       for (const clip of featMatches) {
         if (queue.length >= limit) break;
         usedIds.add(clip.id);
@@ -145,14 +166,7 @@ export function buildClipQueue(params: BuildClipQueueParams): ClipQueueItem[] {
   }
 
   // 3. Fill remaining slots from primaryEligible: due clips first, then earliest dueAt
-  const sortByDue = (a: VideoClip, b: VideoClip) => {
-    const aDue = a.srs.dueAt <= now ? 1 : 0;
-    const bDue = b.srs.dueAt <= now ? 1 : 0;
-    if (aDue !== bDue) return bDue - aDue;
-    return a.srs.dueAt - b.srs.dueAt;
-  };
-
-  for (const clip of primaryEligible.filter((c) => !usedIds.has(c.id)).sort(sortByDue)) {
+  for (const clip of orderByDue(primaryEligible.filter((c) => !usedIds.has(c.id)))) {
     if (queue.length >= limit) break;
     usedIds.add(clip.id);
     queue.push({ clip });
@@ -161,14 +175,14 @@ export function buildClipQueue(params: BuildClipQueueParams): ClipQueueItem[] {
   // 4. Fallback for Focused Sprint when fewer than `limit` clips have primaryFeat === filterFeat:
   // include clips containing `filterFeat` in `matches` / `secondaryFeats`.
   if (filterFeat && queue.length < limit) {
-    const fallbackMatches = visible
-      .filter(
+    const fallbackMatches = orderByDue(
+      visible.filter(
         (c) =>
           !usedIds.has(c.id) &&
           matchesSpeaker(c) &&
           clipHasSecondaryFeat(c, filterFeat),
-      )
-      .sort(sortByDue);
+      ),
+    );
 
     for (const clip of fallbackMatches) {
       if (queue.length >= limit) break;

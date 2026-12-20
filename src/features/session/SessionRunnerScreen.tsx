@@ -51,6 +51,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
   const filterSpeaker = searchParams.get('speaker') || undefined;
   const onlySlips = searchParams.get('slipBuster') === '1';
   const targetClipId = searchParams.get('clipId') || undefined;
+  const singleCard = searchParams.get('count') === '1';
 
   const progress =
     useLiveQuery(() => db.userProgress.get('singleton'), []) ?? DEFAULT_USER_PROGRESS;
@@ -84,7 +85,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
   // Snapshot queue once data is loaded
   useEffect(() => {
     if (queue === null && !clipsLoading && allSlipsRaw !== undefined) {
-      const limit = targetClipId ? 1 : mode === 'standard' ? 8 : 5;
+      const limit = targetClipId ? 1 : mode === 'standard' ? 8 : singleCard ? 1 : 5;
       const built = buildClipQueue({
         clips: targetClipId ? allClips : visibleClips,
         slips: allSlipsRaw,
@@ -93,6 +94,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
         filterSpeaker,
         onlySlips,
         clipId: targetClipId,
+        randomize: mode === 'sprint',
       });
       setQueue(built);
     }
@@ -107,6 +109,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
     filterSpeaker,
     onlySlips,
     targetClipId,
+    singleCard,
   ]);
 
   const currentCard = queue?.[cardIndex];
@@ -263,7 +266,9 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
       : mode === 'sprint'
         ? onlySlips
           ? 'Slip Buster Sprint'
-          : 'Focused 5-Card Sprint'
+          : singleCard
+            ? 'Focused 1-Card Sprint'
+            : 'Focused 5-Card Sprint'
         : '10m Standard Session';
 
   const promptText = LIVE_PROMPTS[progress.sessionCounter % LIVE_PROMPTS.length];

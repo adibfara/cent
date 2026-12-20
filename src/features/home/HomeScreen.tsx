@@ -95,8 +95,9 @@ export function HomeScreen() {
     navigate(`/session?mode=${sessionMode}`);
   };
 
-  const startSprint = () => {
+  const startSprint = (cardCount: 5 | 1 = 5) => {
     const params = new URLSearchParams({ mode: 'sprint' });
+    if (cardCount === 1) params.set('count', '1');
     if (sprintFeat) params.set('feat', sprintFeat);
     if (sprintSpeaker) params.set('speaker', sprintSpeaker);
     navigate(`/session?${params.toString()}`);
@@ -221,7 +222,7 @@ export function HomeScreen() {
               Quick Focused Practice
             </h3>
           </div>
-          <span className="text-[11px] text-[var(--ink-muted)]">5-card targeted sprint</span>
+          <span className="text-[11px] text-[var(--ink-muted)]">1 or 5 random targeted cards</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -254,9 +255,14 @@ export function HomeScreen() {
           </select>
         </div>
 
-        <Button variant="secondary" size="md" onClick={startSprint} className="w-full">
-          Start 5-Card Sprint
-        </Button>
+        <div className="grid grid-cols-2 gap-2.5">
+          <Button variant="secondary" size="md" onClick={() => startSprint(5)} className="w-full">
+            Start 5-Card Sprint
+          </Button>
+          <Button variant="secondary" size="md" onClick={() => startSprint(1)} className="w-full">
+            Start 1-Card Sprint
+          </Button>
+        </div>
 
         <div className="pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs text-[var(--ink-secondary)]">
