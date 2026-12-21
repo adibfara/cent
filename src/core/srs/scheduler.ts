@@ -1,5 +1,5 @@
 import type { LoggedSlip, Rating, SrsState, VideoClip } from '../types/entities';
-import type { FeatureTag } from '../types/taxonomy';
+import { CORE_FEATURES, type FeatureTag } from '../types/taxonomy';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -64,15 +64,32 @@ export interface BuildClipQueueParams {
   onlySlips?: boolean;
   clipId?: string;
   randomize?: boolean;
+  /**
+   * Daily Express/Standard card mix: up to 2 randomized slip-matching cards,
+   * then fill remaining slots with random clips from the least-practiced features
+   * (one clip per feature per round, based on practiced-video counts per primaryFeat).
+   */
+  dailyRoutine?: boolean;
+  rng?: () => number;
 }
 
-function shuffle<T>(items: T[]): T[] {
+function shuffle<T>(items: T[], rng: () => number = Math.random): T[] {
   const out = [...items];
   for (let i = out.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rng() * (i + 1));
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
+}
+
+function pickRandom<T>(items: T[], rng: () => number = Math.random): T | undefined {
+  if (items.length === 0) return undefined;
+  const idx = Math.min(items.length - 1, Math.max(0, Math.floor(rng() * items.length)));
+  return items[idx];
+}
+
+function isPracticedClip(clip: VideoClip): boolean {
+  return (clip.srs.history?.length ?? 0) > 0 || (clip.srs.repetitions ?? 0) > 0;
 }
 
 function slipMatchesClip(slip: LoggedSlip, clip: VideoClip): boolean {
@@ -98,6 +115,8 @@ export function buildClipQueue(params: BuildClipQueueParams): ClipQueueItem[] {
     onlySlips = false,
     clipId,
     randomize = false,
+    dailyRoutine = false,
+    rng = Math.random,
   } = params;
 
   if (clipId) {
@@ -133,7 +152,59 @@ export function buildClipQueue(params: BuildClipQueueParams): ClipQueueItem[] {
   };
 
   const orderByDue = (items: VideoClip[]) =>
-    randomize ? shuffle(items) : items.sort(sortByDue);
+    randomize ? shuffle(items, rng) : items.sort(sortByDue);
+
+  // Daily Express/Standard routine: 2 randomized slip cards + least-practiced areas.
+  if (dailyRoutine) {
+    const slipCardLimit = Math.min(2, limit);
+    for (const slip of queuedSlips) {
+      if (queue.length >= slipCardLimit) break;
+      const matches = primaryEligible.filter(
+        (c) => !usedIds.has(c.id) && slipMatchesClip(slip, c),
+      );
+      const match = pickRandom(matches, rng);
+      if (match) {
+        usedIds.add(match.id);
+        queue.push({ clip: match, fromSlip: slip });
+      }
+    }
+
+    const practicedCounts = new Map<FeatureTag, number>();
+    for (const feat of CORE_FEATURES) {
+      practicedCounts.set(
+        feat,
+        primaryEligible.filter((c) => c.primaryFeat === feat && isPracticedClip(c)).length,
+      );
+    }
+
+    const featureOrder = CORE_FEATURES.map((feat, idx) => ({ feat, idx }))
+      .filter(({ feat }) => primaryEligible.some((c) => c.primaryFeat === feat))
+      .sort(
+        (a, b) =>
+          (practicedCounts.get(a.feat) ?? 0) - (practicedCounts.get(b.feat) ?? 0) ||
+          a.idx - b.idx,
+      )
+      .map(({ feat }) => feat);
+
+    // One random unused clip per least-practiced feature per round.
+    while (queue.length < limit) {
+      let addedInRound = false;
+      for (const feat of featureOrder) {
+        if (queue.length >= limit) break;
+        const candidates = primaryEligible.filter(
+          (c) => !usedIds.has(c.id) && c.primaryFeat === feat,
+        );
+        const pick = pickRandom(candidates, rng);
+        if (!pick) continue;
+        usedIds.add(pick.id);
+        queue.push({ clip: pick });
+        addedInRound = true;
+      }
+      if (!addedInRound) break;
+    }
+
+    return queue;
+  }
 
   // 1. Prioritize clips whose transcript contains a queued slip word
   for (const slip of queuedSlips) {

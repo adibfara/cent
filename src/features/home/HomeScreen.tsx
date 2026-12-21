@@ -171,8 +171,8 @@ export function HomeScreen() {
           </h2>
           <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
             {sessionMode === 'express'
-              ? '5 due clip cards (Blind Attempt → Reveal Audio), prioritizing queued slips first.'
-              : '6–8 clip cards + 60s Live Transfer + Delayed Audit on yesterday’s recording.'}
+              ? '5 clip cards: up to 2 randomized queued-slip cards + 3 from your least-practiced areas.'
+              : '5 clip cards (2 slip + 3 least-practiced areas) + 60s Live Transfer + Delayed Audit on yesterday’s recording.'}
           </p>
         </div>
 

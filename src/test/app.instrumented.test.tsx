@@ -224,7 +224,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     expect(prog?.sessionCounter).toBe(1);
   });
 
-  it('6. Standard session runs 8 cards -> 60s Live Transfer (triggerWords pills) -> Delayed Audit', async () => {
+  it('6. Standard session runs 5 cards -> 60s Live Transfer (triggerWords pills) -> Delayed Audit', async () => {
     const user = userEvent.setup();
 
     await saveLiveRecording({
@@ -240,8 +240,8 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
     renderApp(['/session?mode=standard']);
 
-    for (let i = 0; i < 8; i += 1) {
-      await screen.findByText(new RegExp(`Card ${i + 1} / 8`));
+    for (let i = 0; i < 5; i += 1) {
+      await screen.findByText(new RegExp(`Card ${i + 1} / 5`));
       const revealBtn = screen.queryByRole('button', { name: /Reveal Audio/i });
       if (revealBtn) await user.click(revealBtn);
       await user.click(await screen.findByRole('button', { name: /^Clean$/i }));
@@ -413,14 +413,14 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
   it('13. Session progress bar fills proportionally per card and shows stage labels in Standard mode', async () => {
     renderApp(['/session?mode=standard']);
-    expect(await screen.findByText(/Card 1 \/ 8/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Card 1 \/ 5/i)).toBeInTheDocument();
     expect(screen.getByText('Drills')).toBeInTheDocument();
     expect(screen.getByText('Live')).toBeInTheDocument();
     expect(screen.getByText('Audit')).toBeInTheDocument();
 
     const drillsBar = screen.getByRole('progressbar', { name: /Drills progress/i });
-    expect(drillsBar).toHaveAttribute('aria-valuenow', '13');
-    expect(drillsBar).toHaveStyle({ width: '13%' });
+    expect(drillsBar).toHaveAttribute('aria-valuenow', '20');
+    expect(drillsBar).toHaveStyle({ width: '20%' });
   });
 
   it('14. Renders unified top toolbar with no left sidebar aside and working + Log Slip trigger', async () => {
@@ -516,7 +516,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     const user = userEvent.setup();
     renderApp(['/session?mode=standard']);
 
-    await screen.findByText(/Card 1 \/ 8/);
+    await screen.findByText(/Card 1 \/ 5/);
     await user.click(screen.getByRole('button', { name: /Reveal Audio/i }));
 
     // Grouped Record button (no "Record & Replay" text) and Replay button is removed
@@ -542,10 +542,10 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     expect(screen.queryByRole('button', { name: /Replay/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Record$/i })).toBeInTheDocument();
 
-    // Complete 8 cards to enter Live step
+    // Complete 5 cards to enter Live step
     await user.click(screen.getByRole('button', { name: /^Clean$/i }));
-    for (let i = 1; i < 8; i += 1) {
-      await screen.findByText(new RegExp(`Card ${i + 1} / 8`));
+    for (let i = 1; i < 5; i += 1) {
+      await screen.findByText(new RegExp(`Card ${i + 1} / 5`));
       const revealBtn = screen.queryByRole('button', { name: /Reveal Audio/i });
       if (revealBtn) await user.click(revealBtn);
       await user.click(await screen.findByRole('button', { name: /^Clean$/i }));

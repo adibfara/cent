@@ -85,7 +85,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
   // Snapshot queue once data is loaded
   useEffect(() => {
     if (queue === null && !clipsLoading && allSlipsRaw !== undefined) {
-      const limit = targetClipId ? 1 : mode === 'standard' ? 8 : singleCard ? 1 : 5;
+      const limit = targetClipId || singleCard ? 1 : 5;
       const built = buildClipQueue({
         clips: targetClipId ? allClips : visibleClips,
         slips: allSlipsRaw,
@@ -95,6 +95,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
         onlySlips,
         clipId: targetClipId,
         randomize: mode === 'sprint',
+        dailyRoutine: mode === 'express' || mode === 'standard',
       });
       setQueue(built);
     }
