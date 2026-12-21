@@ -20,6 +20,7 @@ import type { SessionMode } from '../../core/types/progress';
 import { CORE_FEATURES, FEATURE_META, type FeatureTag } from '../../core/types/taxonomy';
 import { Button } from '../../shared/ui/Button';
 import { Card } from '../../shared/ui/Card';
+import { BritishProficiencyPanel } from './BritishProficiencyPanel';
 import { PracticeDurationPanel } from './PracticeDurationPanel';
 
 export { SESSION_MODE_STORAGE_KEY };
@@ -46,6 +47,7 @@ export function HomeScreen() {
   const activities = useLiveQuery(() => db.dailyActivity.toArray(), []) ?? [];
   const ratingEvents = useLiveQuery(() => db.ratingEvents.toArray(), []) ?? [];
   const clipBestScores = useLiveQuery(() => db.clipBestScores.toArray(), []) ?? [];
+  const clipAnalyses = useLiveQuery(() => db.clipAnalyses.toArray(), []) ?? [];
   const { visibleClips } = useAllClips();
   const visibleClipIds = useMemo(
     () => new Set(visibleClips.map((c) => c.id)),
@@ -292,6 +294,8 @@ export function HomeScreen() {
           </Button>
         </div>
       </Card>
+
+      <BritishProficiencyPanel analyses={clipAnalyses} todayKey={todayKey} />
 
       <PracticeDurationPanel
         activities={activities}
