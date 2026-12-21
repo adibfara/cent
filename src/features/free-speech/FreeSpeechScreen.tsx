@@ -547,7 +547,7 @@ export function FreeSpeechScreen() {
                 aria-label="Free Speech transcript"
                 rows={4}
                 value={transcript}
-                disabled={recorder.isRecording || transcribing}
+                disabled={transcribing}
                 onChange={(e) => {
                   setTranscript(e.target.value);
                   setConfirmReplace(false);

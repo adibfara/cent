@@ -147,6 +147,21 @@ describe('Free Speech entry point and flow', () => {
     ).toBe(true);
   });
 
+  it('keeps the transcript editable and focusable while recording', async () => {
+    const user = userEvent.setup();
+    renderFreeSpeech();
+
+    await user.click(screen.getByRole('button', { name: /^Record$/i }));
+    expect(await screen.findByRole('button', { name: /Stop \(/i })).toBeInTheDocument();
+
+    const transcriptBox = screen.getByLabelText(/Free Speech transcript/i);
+    expect(transcriptBox).not.toBeDisabled();
+    await user.click(transcriptBox);
+    await user.type(transcriptBox, 'Typing while recording.');
+    expect(transcriptBox).toHaveValue('Typing while recording.');
+    expect(transcriptBox).toHaveFocus();
+  });
+
   it('stops an active recording when Generate is clicked', async () => {
     const user = userEvent.setup();
     renderFreeSpeech();

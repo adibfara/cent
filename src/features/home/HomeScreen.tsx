@@ -258,11 +258,11 @@ export function HomeScreen() {
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
-          <Button variant="secondary" size="md" onClick={() => startSprint(5)} className="w-full">
-            Start 5-Card Sprint
-          </Button>
           <Button variant="secondary" size="md" onClick={() => startSprint(1)} className="w-full">
             Start 1-Card Sprint
+          </Button>
+          <Button variant="secondary" size="md" onClick={() => startSprint(5)} className="w-full">
+            Start 5-Card Sprint
           </Button>
         </div>
 
