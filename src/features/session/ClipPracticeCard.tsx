@@ -180,7 +180,7 @@ export function ClipPracticeCard({
       )}
 
       {/* STEP 1: BLIND ATTEMPT */}
-      {!revealed ? (
+      {!revealed && (
         <div className="min-h-[52vh] flex flex-col justify-center max-w-2xl mx-auto space-y-5 py-4">
           <div className="space-y-1.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
@@ -205,9 +205,16 @@ export function ClipPracticeCard({
             Reveal Audio & Cues (Space)
           </Button>
         </div>
-      ) : (
-        /* STEP 2: 2-COLUMN SINGLE-SCREEN REVEAL & COMPARE */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      )}
+
+      {/* STEP 2: 2-COLUMN SINGLE-SCREEN REVEAL & COMPARE */}
+      <div
+        className={
+          revealed
+            ? 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch'
+            : 'hidden'
+        }
+      >
           {/* LEFT COLUMN: Compact Player + Playback Controls + Record & Replay */}
           <div className="lg:col-span-5 flex flex-col gap-2.5">
             <UnifiedClipPlayer
@@ -222,6 +229,8 @@ export function ClipPracticeCard({
               onPlayingChange={setPlaying}
             />
 
+            {revealed && (
+              <>
             {/* Player Controls: Play/Pause, Loop, Speed (0.75x / 0.85x / 1.0x) */}
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <div className="flex items-center gap-1.5">
@@ -290,9 +299,12 @@ export function ClipPracticeCard({
               onStartRecording={() => void recorder.startRecording()}
               onStopRecording={() => void recorder.stopRecording()}
             />
+              </>
+            )}
           </div>
 
-          {/* RIGHT COLUMN: Speech Tab + Tip + Lens + Bottom-Anchored Rating Buttons */}
+          {revealed && (
+          /* RIGHT COLUMN: Speech Tab + Tip + Lens + Bottom-Anchored Rating Buttons */
           <div className="lg:col-span-7 flex flex-col justify-between gap-3">
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-3">
               {/* Speech Tab Header: Lens Title + 3-Mode Toggle + Inline Edit Text */}
@@ -453,8 +465,8 @@ export function ClipPracticeCard({
               </Button>
             </div>
           </div>
-        </div>
-      )}
+          )}
+      </div>
 
       <WordQuickPopover word={lookupWord} onClose={() => setLookupWord(null)} />
     </Card>
