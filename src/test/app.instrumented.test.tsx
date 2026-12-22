@@ -82,33 +82,30 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     expect(screen.getByText(/Single-Feature Lens · Pre-fortis Clipping/i)).toBeInTheDocument();
     expect(screen.getByText(/^Lens:$/i)).toBeInTheDocument();
 
-    // Plain Lens is the first tab and the default mode
+    // Video is the first tab and default mode (Rhythm tab is removed); when uncached it renders Plain Lens text + ghost button
     const modeGroup = screen.getByRole('group', { name: /Speech Tab display mode/i });
     const modeButtons = within(modeGroup).getAllByRole('button');
-    expect(modeButtons[0]).toHaveTextContent('Plain Lens');
-    expect(within(modeGroup).getByRole('button', { name: /^Plain Lens$/i })).toHaveAttribute(
+    expect(modeButtons.map((b) => b.textContent)).toEqual(['Video', 'Plain Lens', 'Full Cues']);
+    expect(within(modeGroup).getByRole('button', { name: /^Video$/i })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+    expect(within(modeGroup).queryByRole('button', { name: /^Rhythm$/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Analyze video delivery/i })).toBeInTheDocument();
     const marksInitial = Array.from(document.querySelectorAll('mark')).map((m) =>
       m.textContent?.toLowerCase(),
     );
     expect(marksInitial).toEqual(['fast', 'last-minute-save', 'about']);
 
-    // Full Cues shows all matched cues (¦, ɫ, ʔ, ʰ)
+    // Full Cues shows all matched cues (¦, ɫ, ʔ, ʰ) and hides the uncached Video ghost button
     await user.click(screen.getByRole('button', { name: /^Full Cues$/i }));
+    expect(screen.queryByRole('button', { name: /Analyze video delivery/i })).not.toBeInTheDocument();
     expect(document.querySelectorAll('[data-cue="¦"]').length).toBeGreaterThan(0);
     expect(document.querySelectorAll('[data-cue="ɫ"]').length).toBeGreaterThan(0);
     expect(document.querySelectorAll('[data-cue="ʔ"]').length).toBeGreaterThan(0);
     expect(document.querySelectorAll('[data-cue="ʰ"]').length).toBeGreaterThan(0);
 
-    // Rhythm mode: weak forms dimmed, clipping cues shown
-    await user.click(screen.getByRole('button', { name: /^Rhythm$/i }));
-    expect(document.querySelectorAll('[data-weak="true"]').length).toBeGreaterThan(0);
-    expect(document.querySelectorAll('[data-cue="¦"]').length).toBeGreaterThan(0);
-    expect(document.querySelectorAll('[data-cue="ɫ"]').length).toBe(0);
-
-    // Back to Plain Lens: normal text with only active feature's matched words highlighted
+    // Plain Lens: normal text with only active feature's matched words highlighted
     await user.click(screen.getByRole('button', { name: /^Plain Lens$/i }));
     const marksAfterPlain = Array.from(document.querySelectorAll('mark')).map((m) =>
       m.textContent?.toLowerCase(),
@@ -123,8 +120,8 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     );
     expect(marksDarkL).toEqual(['tall']);
 
-    // Switch back to Rhythm and verify clickable word still opens Word Inspector popover
-    await user.click(screen.getByRole('button', { name: /^Rhythm$/i }));
+    // Switch back to Video tab and verify clickable word still opens Word Inspector popover
+    await user.click(screen.getByRole('button', { name: /^Video$/i }));
     await user.click(screen.getByRole('button', { name: 'tall' }));
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText(/\/tˈɔːl\//)).toBeInTheDocument();
@@ -578,10 +575,10 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     expect(await screen.findByText(/Practice Duration/i)).toBeInTheDocument();
     expect(screen.getByText(/7d Avg \/ Day/i)).toBeInTheDocument();
     expect(screen.getByText(/30d Avg \/ Day/i)).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /Daily practice duration bar chart/i })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Daily practice duration line chart/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /By Card/i }));
-    expect(screen.getByRole('img', { name: /Per-card practice duration bar chart/i })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Per-card practice duration line chart/i })).toBeInTheDocument();
   });
 
   it('19. Resumes an in-progress session from pinned URL step, card, and clip order', async () => {

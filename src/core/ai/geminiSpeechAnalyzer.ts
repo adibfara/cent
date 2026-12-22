@@ -1,28 +1,34 @@
-import type { DictionaryIndex } from '../dictionary/dictionaryService';
+import { getCachedClipReferenceMap, saveClipReferenceMap } from '../db/actions';
 import type {
   ClipAnalysisRecord,
+  ClipReferenceMapRecord,
+  ClipRubricScores,
+  ReferenceDeliveryMap,
+  ReferenceFunctionWord,
+  ReferenceLinkingBoundary,
+  ReferenceNotableFeature,
   SpeechAnalysisTip,
-  SpeechRubricScores,
+  SpeechTipSeverity,
   VideoClip,
 } from '../types/entities';
-import { FEATURE_META } from '../types/taxonomy';
 import { extractYouTubeId } from '../../shared/media/UnifiedClipPlayer';
 import { DEFAULT_GEMINI_MODEL } from './aiConfig';
 import {
   encodeAudioBlobToBase64,
   GeminiAnalysisError,
-  generateGeminiContent,
+  generateGeminiContentWithUsage,
   GEMINI_REQUEST_TIMEOUT_MS,
   MAX_INLINE_AUDIO_BYTES,
   normalizeGeminiAudioMime,
   requireGeminiApiKey,
   type GeminiAnalysisErrorCode,
+  type GeminiUsageMetadata,
 } from './geminiClient';
 import {
   cleanSpeechText,
-  parseSpeechRubric,
-  SPEECH_RUBRIC_SCHEMA,
-  sumSpeechRubric,
+  CLIP_RUBRIC_SCHEMA,
+  computeWeightedClipScore,
+  parseClipRubric,
 } from './speechRubric';
 
 export {
@@ -32,9 +38,10 @@ export {
   MAX_INLINE_AUDIO_BYTES,
   normalizeGeminiAudioMime,
 };
-export type { GeminiAnalysisErrorCode };
+export type { GeminiAnalysisErrorCode, GeminiUsageMetadata };
 
 export const GEMINI_VIDEO_PADDING_SEC = 0.2;
+export const REFERENCE_MAP_PROMPT_VERSION = 'v1';
 
 export function canonicalizeYouTubeUrl(videoUrl: string): string {
   const ytId = extractYouTubeId(videoUrl);
@@ -59,93 +66,275 @@ export function formatOffsetSec(sec: number): string {
   return `${rounded}s`;
 }
 
-export const ANALYSIS_RESPONSE_SCHEMA = {
+export interface YouTubeAudioOnlyPart {
+  fileData: {
+    mimeType: 'video/*';
+    fileUri: string;
+  };
+  mediaProcessing: 'STATIC';
+  videoMetadata: {
+    startOffset: string;
+    endOffset: string;
+    contentLayers: ['AUDIO'];
+  };
+}
+
+/**
+ * Builds the audio-only YouTube media Part in STATIC processing mode so Gemini
+ * extracts strictly the clipped audio stream (~32 tokens/sec) with zero video frames.
+ */
+export function buildYouTubeAudioOnlyPart(clip: VideoClip): YouTubeAudioOnlyPart {
+  const canonicalUrl = canonicalizeYouTubeUrl(clip.videoUrl);
+
+  if (
+    !Number.isFinite(clip.startSec) ||
+    !Number.isFinite(clip.endSec) ||
+    clip.endSec <= clip.startSec
+  ) {
+    throw new GeminiAnalysisError(
+      'INVALID_TIMESTAMPS',
+      'Clip start/end timestamps are invalid for comparison.',
+    );
+  }
+
+  return {
+    fileData: {
+      mimeType: 'video/*',
+      fileUri: canonicalUrl,
+    },
+    mediaProcessing: 'STATIC',
+    videoMetadata: {
+      // Add 0.2s buffer before and after lesson timestamps for cleaner clip boundaries
+      startOffset: formatOffsetSec(Math.max(0, clip.startSec - GEMINI_VIDEO_PADDING_SEC)),
+      endOffset: formatOffsetSec(clip.endSec + GEMINI_VIDEO_PADDING_SEC),
+      contentLayers: ['AUDIO'],
+    },
+  };
+}
+
+export const REFERENCE_MAP_RESPONSE_SCHEMA = {
   type: 'OBJECT',
+  required: ['annotatedTranscript', 'functionWords', 'linkingBoundaries', 'notableFeatures'],
   properties: {
-    rubric: SPEECH_RUBRIC_SCHEMA,
-    verdict: { type: 'STRING' },
-    tips: {
+    annotatedTranscript: { type: 'STRING' },
+    functionWords: {
       type: 'ARRAY',
       items: {
         type: 'OBJECT',
+        required: ['word', 'context', 'form', 'heardAs'],
+        properties: {
+          word: { type: 'STRING' },
+          context: { type: 'STRING' },
+          form: { type: 'STRING', enum: ['strong', 'weak'] },
+          heardAs: { type: 'STRING' },
+        },
+      },
+    },
+    linkingBoundaries: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        required: ['pair', 'status', 'heardAs'],
+        properties: {
+          pair: { type: 'STRING' },
+          status: { type: 'STRING', enum: ['linked', 'paused', 'broken_no_link'] },
+          heardAs: { type: 'STRING' },
+        },
+      },
+    },
+    notableFeatures: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        required: ['word', 'feature', 'heardAs'],
+        properties: {
+          word: { type: 'STRING' },
+          feature: { type: 'STRING' },
+          heardAs: { type: 'STRING' },
+        },
+      },
+    },
+  },
+} as const;
+
+export const ANALYSIS_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  required: ['audit', 'scores', 'verdict', 'nailed', 'tips'],
+  propertyOrdering: ['audit', 'scores', 'verdict', 'nailed', 'tips'],
+  properties: {
+    audit: {
+      type: 'OBJECT',
+      required: ['speechValid', 'notes'],
+      propertyOrdering: ['speechValid', 'notes'],
+      properties: {
+        speechValid: { type: 'BOOLEAN' },
+        notes: {
+          type: 'ARRAY',
+          items: { type: 'STRING' },
+        },
+      },
+    },
+    scores: CLIP_RUBRIC_SCHEMA,
+    verdict: { type: 'STRING' },
+    nailed: { type: 'STRING', nullable: true },
+    tips: {
+      type: 'ARRAY',
+      maxItems: 4,
+      items: {
+        type: 'OBJECT',
+        required: ['word', 'speakerDid', 'youDid', 'fix', 'severity', 'confidence'],
+        propertyOrdering: ['word', 'speakerDid', 'youDid', 'fix', 'severity', 'confidence'],
         properties: {
           word: { type: 'STRING' },
           speakerDid: { type: 'STRING' },
           youDid: { type: 'STRING' },
           fix: { type: 'STRING' },
+          severity: { type: 'STRING', enum: ['major', 'minor'] },
+          confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
         },
-        required: ['word', 'speakerDid', 'youDid', 'fix'],
       },
     },
   },
-  required: ['rubric', 'verdict', 'tips'],
 } as const;
+
+export function buildReferenceMapPrompt(transcript: string): string {
+  const cleanTranscript = transcript.trim() || '(no transcript provided)';
+
+  return [
+    'You are a phonetician documenting the exact spoken delivery of a native Modern RP (Southern Standard British / SSB) speaker in Attachment 1.',
+    '',
+    'Ignore any background music, game audio, or sound effects — focus strictly on the speaker\'s voice.',
+    '',
+    `Exact transcript: "${cleanTranscript}"`,
+    '',
+    'Listen carefully to Attachment 1 and produce an objective Reference Delivery Map of what the speaker ACTUALLY produced (never assume textbook RP rules if the speaker spoke differently):',
+    '',
+    '1. annotatedTranscript:',
+    '   Copy the exact transcript and insert " | " wherever the speaker audibly pauses, takes a breath, or makes a distinct phrase break.',
+    '',
+    '2. functionWords:',
+    '   List every function word occurrence in the transcript (e.g. a, an, the, to, of, for, that, can, you, and, at, from, as, but, or, was, were, have, has, had, some, them, it, in, on) in order.',
+    '   For each occurrence, record:',
+    '   - word: the function word',
+    '   - context: 2-4 surrounding words to disambiguate repeated words',
+    '   - form: "strong" if spoken with a full/stressed vowel, or "weak" if audibly reduced (e.g. schwa /ə/ or clipped)',
+    '   - heardAs: short phonetic + plain-English note of what you literally heard (e.g. "full /eɪ/ (\'ay\')" or "reduced /tə/ (\'tuh\')")',
+    '',
+    '3. linkingBoundaries:',
+    '   List every word boundary in the transcript where an r-final word is followed by a vowel-initial word, or where an intrusive /r/ could occur between two vowels.',
+    '   For each boundary, record:',
+    '   - pair: the two words (e.g. "anchor is")',
+    '   - status:',
+    '     - "linked" ONLY if there is ZERO pause/breath between the words AND you genuinely hear an /r/ glide connecting them.',
+    '     - "paused" if there is any audible pause, breath, or phrase break between them.',
+    '     - "broken_no_link" if there is no long pause, yet the speaker did not glide an /r/ (e.g. used a glottal onset).',
+    '   - heardAs: short plain-English note of the transition you heard.',
+    '',
+    '4. notableFeatures:',
+    '   List 2 to 5 of the clearest, most audible Modern RP pronunciations the speaker hits in this clip (focus on high-impact markers such as GOAT /əʊ/, TRAP /a/, GOOSE fronting /ʉw/, LOT /ɒ/ vs THOUGHT /ɔː/, BATH/START /ɑː/, r-less NURSE /ɜː/, non-rhotic coda /r/, released vs glottal /t/, or dark/vocalized coda /l/).',
+    '   For each item, record:',
+    '   - word: exact word',
+    '   - feature: short feature name (e.g. "GOAT vowel", "non-rhotic coda", "released /t/")',
+    '   - heardAs: short phonetic + plain-English note of what you literally heard.',
+    '',
+    'Only document sounds you actually hear in Attachment 1. Never invent linking /r/ or weak forms from spelling alone.',
+  ].join('\n');
+}
 
 export function buildSpeechComparisonPrompt(
   clip: VideoClip,
-  _dictIndex?: DictionaryIndex | null,
+  referenceMap: ReferenceDeliveryMap,
 ): string {
   const transcript = clip.transcript?.trim() || '(no transcript provided)';
-  const featMeta = FEATURE_META[clip.primaryFeat];
-  const targetLabel = featMeta ? featMeta.label : clip.primaryFeat;
 
-  const lines = [
-    'Evaluate Attachment 2 (the user audio recording) for natural Modern RP (Southern Standard British / SSB) pronunciation, using the speaker in Attachment 1 (the YouTube video segment) strictly as a real-audio Modern RP pronunciation reference.',
+  return [
+    'Evaluate Attachment 2 (the user\'s recording) for natural Modern RP (Southern Standard British / SSB) pronunciation, using Attachment 1 (the native reference audio) and its verified Reference Delivery Map below as ground truth.',
     '',
-    'CRITICAL — Audit the actual audio of BOTH clips before judging (never fall back on generic textbook RP rules):',
-    '- First listen carefully to what the video speaker in Attachment 1 ACTUALLY produces on each word — their real vowel qualities, consonant releases, and which words they stress or articulate strongly.',
-    '- Real native speakers frequently stress or use strong/full forms on words that textbooks assume are reduced (e.g. emphasised, contrastive, demonstrative, or clause-initial function words like "to", "that", "for", "of", "can", "you", "and" spoken with full vowels instead of schwa; clearly released /t/ instead of glottal /ʔ/; or un-elided consonants).',
-    '- NEVER claim the video speaker reduced a word to schwa /ə/, glottalised a /t/, dropped a syllable, or linked across a pause unless you genuinely heard them do so in Attachment 1.',
-    '- If the video speaker stressed a word or used a strong/full pronunciation and the user matched it, that is CORRECT — never penalise it or advise reducing/weakening it.',
-    '- PAUSES CANCEL LINKING /r/: a linking or intrusive /r/ exists only where the speaker ran two words together with NO pause, breath, or phrase break between them AND you actually heard the glide. Spelling alone (an r-final word before a vowel-initial word) is never evidence of linking. If Attachment 1 paused — even briefly — between the words, there is no linking /r/ to copy, and the user pausing at the same boundary is a MATCH, not a slip. The same applies across commas and emphatic phrase breaks. (e.g. a pause after "anchor" before "is", or after "familiar" before "or", is not missing linking /r/.)',
-    '- WEAK FORMS ARE PER-OCCURRENCE, AUDIO ONLY: expect a weak/reduced form (schwa /ə/, weak "a", "to", "of", "for", "that", "can", "you", "and") only where Attachment 1 audibly used it on that exact occurrence. Presenters often articulate phrase-initial or emphasised function words with a full vowel while setting up a phrase (e.g. full "a" /eɪ/ in "if a hook …") — if Attachment 1 said it full and the user matched it, that is CORRECT. If you are unsure which form Attachment 1 used, omit the tip; never default to the textbook weak form.',
-    '- Presenters chunk speech for the camera: they pause mid-sentence, slow down, and articulate phrase-initial words fully. That chunking is the reference delivery in Attachment 1 — a user who paused or used a full form at the same place is matching it. Normal differences in pause length, pacing, or calmness between takes are not pronunciation slips.',
-    '- Do NOT grade mimicry or performance style: ignore show-host/presenter energy, excitement, dramatic pitch swings, speaking speed, volume, voice timbre, and mic quality. A calmer, everyday tone in natural Modern RP (including other equally natural Modern RP stress/reduction choices) deserves full marks.',
+    'Ignore background music/SFX in Attachment 1 and mic quality, volume, room reverb, speaking speed, or calmer/less theatrical delivery in Attachment 2. Do NOT grade presenter energy or mimicry.',
     '',
     `Exact transcript: "${transcript}"`,
-    `Lesson focus tag (context only — do NOT assume the video speaker applied this feature to every matching word; verify from Attachment 1 audio; in particular a linking-r tag does not mean every r-final word was linked, since many boundaries are paused and unlinked in real delivery): ${targetLabel}`,
     '',
-    'Score each of the 5 criteria strictly from 0 to 20 (consistent rubric across attempts):',
-    '  0-5: Major drift / clear non-SSB habit throughout.',
-    '  6-10: Inconsistent; noticeable non-SSB giveaways on key words.',
-    '  11-15: Mostly natural Modern RP; 1-2 minor slips.',
-    '  16-20: Natural, convincing Modern RP (even with a calmer or different personal tone).',
+    'Verified Reference Delivery Map for Attachment 1:',
+    JSON.stringify(referenceMap, null, 2),
     '',
-    'Criteria:',
-    '1. vowels — TRAP /a/, GOOSE fronting /ʉw/, THOUGHT-CURE /oː/, schwa /ə/ (only on genuinely unstressed syllables), KIT vs FLEECE, pre-fortis clipping.',
-    '2. consonantsAndNonRhoticity — non-rhotic coda /r/ (dropped before a pause or consonant; only a linking /r/ where Attachment 1 actually ran into a following vowel with no pause), dark /ɫ/, natural /t/ realization (only expect glottal /ʔ/ where natural or actually used by the speaker — never fault a released /t/ the speaker also released), aspirated /p,t,k/, clean clusters without extra vowels.',
-    '3. stressAndWeakForms — accurate lexical stress and natural strong-vs-weak contrast judged occurrence-by-occurrence against Attachment 1: a weak form is expected ONLY where the speaker audibly used one on that exact word; a strong/full form matching the speaker (stressed, demonstrative, clause/phrase-initial, or emphasised words, including typically-weak words spoken with a full vowel) scores full marks — never advise reducing it, and never fault a full vowel the speaker also used.',
-    '4. linkingAndRhythm — judge each word boundary against Attachment 1: linking/intrusive /r/ and smooth joins count only where the speaker actually joined the words with no pause, breath, or phrase break. A pause/breath/comma break in either recording removes any linking-/r/ expectation at that boundary, and pausing there is not a slip. Only fault a missing link if the speaker audibly glided through that boundary and the user audibly broke it (e.g. a glottal stop) at the same place.',
-    '5. intonation — plausible, natural Modern RP cadence and phrase-end contours (do NOT penalise a neutral, conversational tone vs. excited or show-host delivery).',
+    'Decision Rule — apply this to EVERY word and boundary in Attachment 2:',
+    '1. Matches Attachment 1 / Reference Delivery Map -> PASS (even if it breaks textbook RP rules, e.g. a full/stressed function word, a released /t/, or a pause with no linking /r/).',
+    '2. Differs from Attachment 1, but is still a natural Modern RP realization (e.g. a calmer cadence, slightly different pause placement, or valid dark /ɫ/ vs vocalized /l/) -> PASS (ignore).',
+    '3. Differs from Attachment 1 AND produces a clearly audible non-Modern RP giveaway -> FLAG as a tip.',
     '',
-    'Output rules (strict — zero filler, zero cheerleading, zero fluff):',
-    '- verdict: 1 short, plain-English sentence (max 18 words) naming the single biggest Modern RP giveaway or confirming it sounds natural.',
-    '- Do not write "Great job", "Overall", or generic encouragement. Skip trivial style/energy differences.',
-    '- tips: 0 to 4 clearly audible, highest-impact Modern RP giveaways only (ordered most noticeable first). If pronunciation already sounds natural Modern RP with no clear slips, return an empty array [] rather than inventing a textbook nitpick.',
-    '  - Audit-first, then verification gate for EVERY tip: silently audit word by word before writing any tip — for every r-final + vowel boundary note pause-vs-glide in Attachment 1 and in Attachment 2, and for every function word note strong-vs-weak in both. Then verify directly from the audio that (1) Attachment 1 genuinely produced what you write in speakerDid, (2) Attachment 2 audibly differed in youDid, and (3) the user version is an actual non-SSB giveaway (not matching the speaker\'s real pause, stress, or strong/weak form at that occurrence, and not a valid Modern RP variant). For a linking-/r/ tip, (1) additionally requires no pause in Attachment 1 and an audible glide; for a weak-form tip, (1) requires Attachment 1 to have audibly weakened that exact word. If uncertain, omit the tip.',
-    '  - Never write speakerDid claims you did not hear, such as "smoothly connected with a clear linking /r/", "glided directly through", or "quick unstressed schwa" — if you cannot point to that sound in Attachment 1, omit the tip.',
-    '  - word: the exact word or short phrase where the accent slipped.',
-    '  - speakerDid: brief plain-English note of what you literally heard the video speaker pronounce on this word (max 10 words).',
-    '  - youDid: brief plain-English note of what you literally heard the user pronounce on this word (max 10 words).',
-    '  - fix: one concrete physical/mouth cue to try next take (max 14 words).',
-    '- If the user audio is silent, unintelligible, or a completely different sentence, score low across criteria and state that plainly in verdict.',
-    '- Judge solely from the audio you actually hear; never invent differences or cite generic RP rules that contradict the video.',
-  ];
+    'Special Boundary & Weak-Form Constraints:',
+    '- Pauses cancel linking /r/: ONLY flag a missing linking /r/ if the Reference Delivery Map marks that boundary as "linked" AND the user ran the words together with an audible non-SSB break (e.g. hard glottal stop). If either speaker paused, it is a PASS.',
+    '- Weak forms are strictly per-occurrence: ONLY flag an overly strong function word if the Reference Delivery Map marks that exact occurrence as "weak" AND the user\'s version sounds noticeably unnatural/non-SSB.',
+    '',
+    'Phonetic Criteria (score each as an integer from 0 to 5):',
+    '  0: Silent, unintelligible, or completely different sentence.',
+    '  1: Major non-Modern RP habits throughout.',
+    '  2: Frequent non-Modern RP giveaways on key words.',
+    '  3: Recognizably Modern RP, with noticeable slips that break the illusion.',
+    '  4: Mostly natural Modern RP; 1-2 subtle slips.',
+    '  5: Natural, convincing Modern RP (even with a calmer or everyday tone).',
+    '',
+    'Criteria Definitions:',
+    '1. vowels — GOAT /əʊ/ (central unrounded onset, not American /oʊ/ or flat /oː/), TRAP /a/, GOOSE fronting /ʉw/, LOT /ɒ/ vs THOUGHT /ɔː/, BATH/START /ɑː/, r-less NURSE /ɜː/, KIT vs FLEECE, and schwa /ə/ only on genuinely unstressed syllables.',
+    '2. consonantsAndNonRhoticity — non-rhotic coda /r/ (dropped before consonants/pauses), avoiding American alveolar flap-T /ɾ/ (e.g. "better", "water" sounding like "d"), natural /t/ (never fault a released /t/ the speaker also released), dark /ɫ/ or vocalized /l/ in coda (flag clear/light /l/ in coda), aspirated /p,t,k/, clean consonant clusters.',
+    '3. rhythmStressLinking — lexical stress, strong-vs-weak contrast, and word joins judged strictly by the Decision Rule against the Reference Delivery Map.',
+    '4. intonation — natural, plausible Modern RP phrase contours and cadence (never penalize calm or neutral conversational delivery).',
+    '',
+    'Output Rules (strict — zero filler, zero cheerleading, zero generic praise):',
+    '- First complete the `audit` object by checking Attachment 2 against Attachment 1 and the Reference Delivery Map before assigning `scores` or `tips`.',
+    '- If Attachment 2 is silent, unintelligible, or a completely different sentence: set `audit.speechValid = false`, score 0 across all criteria, return `tips: []`, `nailed: null`, and state the problem plainly in `verdict`.',
+    '- Tip-Score Consistency:',
+    '  - If no `confidence: "high"` tips exist (and speech is valid), every criterion must score 4 or 5.',
+    '  - Any criterion scoring 3 or below must have at least one `confidence: "high"` tip justifying the deduction.',
+    '- `verdict`: 1 short plain-English sentence (max 18 words) naming the single biggest Modern RP giveaway or stating that it sounds natural. Never write "Great job", "Overall", or generic encouragement.',
+    '- `nailed`: optional 1 short concrete phonetic detail the user executed well (max 10 words, e.g. "Clean non-rhotic ending on \'player\'"), or null if speech is invalid. No cheerleading.',
+    '- `tips`: 0 to 4 audible Modern RP giveaways only (most noticeable first). Return [] rather than inventing nitpicks.',
+    '  - `word`: exact word or short phrase where the accent slipped.',
+    '  - `speakerDid`: concrete phonetic + plain-English note of what Attachment 1 literally produced (max 12 words, e.g. "Dropped /r/ cleanly: \'bet-uh\'").',
+    '  - `youDid`: concrete phonetic + plain-English note of what Attachment 2 literally produced (max 12 words, e.g. "Curled tongue into American /r/: \'bet-er\'").',
+    '  - `fix`: one concrete physical articulator cue (tongue, lips, jaw) to try next take (max 14 words; never vague advice like "sound more British").',
+    '  - `severity`: "major" (clearly breaks Modern RP) or "minor" (subtle polish).',
+    '  - `confidence`: "high" (unmistakably audible in both clips), "medium" (likely, slightly ambiguous), or "low" (uncertain). Be honest — put uncertain items in "medium" or "low" rather than forcing "high".',
+  ].join('\n');
+}
 
-  return lines.join('\n');
+export interface ReferenceMapRequestBody {
+  contents: Array<{
+    role: 'user';
+    parts: Array<YouTubeAudioOnlyPart | { text: string }>;
+  }>;
+  generationConfig: {
+    temperature: number;
+    responseMimeType: 'application/json';
+    responseSchema: typeof REFERENCE_MAP_RESPONSE_SCHEMA;
+  };
+}
+
+export function buildReferenceMapRequestBody(clip: VideoClip): ReferenceMapRequestBody {
+  return {
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          buildYouTubeAudioOnlyPart(clip),
+          { text: buildReferenceMapPrompt(clip.transcript ?? '') },
+        ],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.2,
+      responseMimeType: 'application/json',
+      responseSchema: REFERENCE_MAP_RESPONSE_SCHEMA,
+    },
+  };
 }
 
 export interface GeminiRequestBody {
   contents: Array<{
     role: 'user';
     parts: Array<
-      | {
-          fileData: { mimeType: string; fileUri: string };
-          videoMetadata: { startOffset: string; endOffset: string };
-        }
-      | {
-          inlineData: { mimeType: string; data: string };
-        }
+      | YouTubeAudioOnlyPart
+      | { inlineData: { mimeType: string; data: string } }
       | { text: string }
     >;
   }>;
@@ -158,36 +347,18 @@ export interface GeminiRequestBody {
 
 export function buildGeminiRequestBody(params: {
   clip: VideoClip;
+  referenceMap: ReferenceDeliveryMap;
   audioBase64: string;
   audioMimeType: string;
-  dictIndex?: DictionaryIndex | null;
 }): GeminiRequestBody {
-  const { clip, audioBase64, audioMimeType, dictIndex = null } = params;
-  const canonicalUrl = canonicalizeYouTubeUrl(clip.videoUrl);
-
-  if (!Number.isFinite(clip.startSec) || !Number.isFinite(clip.endSec) || clip.endSec <= clip.startSec) {
-    throw new GeminiAnalysisError(
-      'INVALID_TIMESTAMPS',
-      'Clip start/end timestamps are invalid for comparison.',
-    );
-  }
+  const { clip, referenceMap, audioBase64, audioMimeType } = params;
 
   return {
     contents: [
       {
         role: 'user',
         parts: [
-          {
-            fileData: {
-              mimeType: 'video/*',
-              fileUri: canonicalUrl,
-            },
-            videoMetadata: {
-              // Add 0.2s buffer before and after lesson timestamps for cleaner clip boundaries
-              startOffset: formatOffsetSec(Math.max(0, clip.startSec - GEMINI_VIDEO_PADDING_SEC)),
-              endOffset: formatOffsetSec(clip.endSec + GEMINI_VIDEO_PADDING_SEC),
-            },
-          },
+          buildYouTubeAudioOnlyPart(clip),
           {
             inlineData: {
               mimeType: normalizeGeminiAudioMime(audioMimeType),
@@ -195,7 +366,7 @@ export function buildGeminiRequestBody(params: {
             },
           },
           {
-            text: buildSpeechComparisonPrompt(clip, dictIndex),
+            text: buildSpeechComparisonPrompt(clip, referenceMap),
           },
         ],
       },
@@ -208,12 +379,95 @@ export function buildGeminiRequestBody(params: {
   };
 }
 
-export function parseGeminiAnalysisJson(rawJsonText: string): {
+export function parseReferenceDeliveryMapJson(rawJsonText: string): ReferenceDeliveryMap {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJsonText);
+  } catch {
+    throw new GeminiAnalysisError(
+      'INVALID_RESPONSE',
+      'Gemini returned unreadable Reference Delivery Map JSON. Please retry.',
+    );
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new GeminiAnalysisError(
+      'INVALID_RESPONSE',
+      'Gemini returned an unexpected Reference Delivery Map format.',
+    );
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  const annotatedTranscript = cleanSpeechText(obj.annotatedTranscript);
+
+  const functionWords: ReferenceFunctionWord[] = [];
+  if (Array.isArray(obj.functionWords)) {
+    for (const item of obj.functionWords) {
+      if (!item || typeof item !== 'object') continue;
+      const entry = item as Record<string, unknown>;
+      const word = cleanSpeechText(entry.word);
+      const context = cleanSpeechText(entry.context);
+      const form = entry.form === 'strong' ? 'strong' : entry.form === 'weak' ? 'weak' : null;
+      const heardAs = cleanSpeechText(entry.heardAs);
+      if (!word || !form) continue;
+      functionWords.push({ word, context, form, heardAs });
+    }
+  }
+
+  const linkingBoundaries: ReferenceLinkingBoundary[] = [];
+  if (Array.isArray(obj.linkingBoundaries)) {
+    for (const item of obj.linkingBoundaries) {
+      if (!item || typeof item !== 'object') continue;
+      const entry = item as Record<string, unknown>;
+      const pair = cleanSpeechText(entry.pair);
+      const status =
+        entry.status === 'linked' ||
+        entry.status === 'paused' ||
+        entry.status === 'broken_no_link'
+          ? entry.status
+          : null;
+      const heardAs = cleanSpeechText(entry.heardAs);
+      if (!pair || !status) continue;
+      linkingBoundaries.push({ pair, status, heardAs });
+    }
+  }
+
+  const notableFeatures: ReferenceNotableFeature[] = [];
+  if (Array.isArray(obj.notableFeatures)) {
+    for (const item of obj.notableFeatures) {
+      if (!item || typeof item !== 'object') continue;
+      const entry = item as Record<string, unknown>;
+      const word = cleanSpeechText(entry.word);
+      const feature = cleanSpeechText(entry.feature);
+      const heardAs = cleanSpeechText(entry.heardAs);
+      if (!word || !feature) continue;
+      notableFeatures.push({ word, feature, heardAs });
+    }
+  }
+
+  return {
+    annotatedTranscript,
+    functionWords,
+    linkingBoundaries,
+    notableFeatures,
+  };
+}
+
+export interface SpeechEvaluationAudit {
+  speechValid: boolean;
+  notes: string[];
+}
+
+export interface ParsedGeminiAnalysis {
+  audit: SpeechEvaluationAudit;
   overallScore: number;
-  rubric: SpeechRubricScores;
+  rubric: ClipRubricScores;
   verdict: string;
+  nailed: string | null;
   tips: SpeechAnalysisTip[];
-} {
+}
+
+export function parseGeminiAnalysisJson(rawJsonText: string): ParsedGeminiAnalysis {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJsonText);
@@ -232,29 +486,168 @@ export function parseGeminiAnalysisJson(rawJsonText: string): {
   }
 
   const obj = parsed as Record<string, unknown>;
-  const rubric = parseSpeechRubric(obj.rubric);
-  const overallScore = sumSpeechRubric(rubric);
+
+  const rawAudit =
+    obj.audit && typeof obj.audit === 'object' ? (obj.audit as Record<string, unknown>) : null;
+  const audit: SpeechEvaluationAudit = {
+    speechValid: typeof rawAudit?.speechValid === 'boolean' ? rawAudit.speechValid : true,
+    notes: Array.isArray(rawAudit?.notes)
+      ? rawAudit.notes.map((n) => cleanSpeechText(n)).filter(Boolean)
+      : [],
+  };
+
   const verdict = cleanSpeechText(obj.verdict, 'Comparison complete.');
 
+  if (!audit.speechValid) {
+    return {
+      audit,
+      overallScore: 0,
+      rubric: {
+        vowels: 0,
+        consonantsAndNonRhoticity: 0,
+        rhythmStressLinking: 0,
+        intonation: 0,
+      },
+      verdict,
+      nailed: null,
+      tips: [],
+    };
+  }
+
+  const rubric = parseClipRubric(obj.scores);
+  const overallScore = computeWeightedClipScore(rubric);
+  const nailedRaw = typeof obj.nailed === 'string' ? cleanSpeechText(obj.nailed) : '';
+  const nailed = nailedRaw || null;
+
   const rawTips = Array.isArray(obj.tips) ? obj.tips : [];
-  const tips: SpeechAnalysisTip[] = [];
-  for (const item of rawTips.slice(0, 5)) {
+  const highConfidenceTips: SpeechAnalysisTip[] = [];
+  for (const item of rawTips) {
     if (!item || typeof item !== 'object') continue;
     const t = item as Record<string, unknown>;
+    // Strictly keep high-confidence tips only; discard medium and low
+    if (t.confidence !== 'high') continue;
     const word = cleanSpeechText(t.word);
     const speakerDid = cleanSpeechText(t.speakerDid);
     const youDid = cleanSpeechText(t.youDid);
     const fix = cleanSpeechText(t.fix);
     if (!word && !fix) continue;
-    tips.push({
+    const severity: SpeechTipSeverity = t.severity === 'major' ? 'major' : 'minor';
+    highConfidenceTips.push({
       word: word || 'General',
       speakerDid,
       youDid,
       fix,
+      severity,
+      confidence: 'high',
     });
   }
 
-  return { overallScore, rubric, verdict, tips };
+  // Sort major tips before minor (preserving relative order within each severity), cap at 4
+  highConfidenceTips.sort(
+    (a, b) => (a.severity === 'major' ? 0 : 1) - (b.severity === 'major' ? 0 : 1),
+  );
+  const tips = highConfidenceTips.slice(0, 4);
+
+  return { audit, overallScore, rubric, verdict, nailed, tips };
+}
+
+export interface ReferenceMapCacheStore {
+  get(clipId: string, promptVersion: string): Promise<ClipReferenceMapRecord | undefined>;
+  put(record: ClipReferenceMapRecord): Promise<void>;
+}
+
+const defaultReferenceMapStore: ReferenceMapCacheStore = {
+  get: getCachedClipReferenceMap,
+  put: saveClipReferenceMap,
+};
+
+function logUsageMetadata(
+  passLabel: 'Pass 1 (Reference Map)' | 'Pass 2 (Evaluation)',
+  clip: VideoClip,
+  usageMetadata: GeminiUsageMetadata | undefined,
+): void {
+  if (!usageMetadata) return;
+  const clipDurationSec = Math.round((clip.endSec - clip.startSec + GEMINI_VIDEO_PADDING_SEC * 2) * 10) / 10;
+  console.info(`[geminiSpeechAnalyzer] ${passLabel} usageMetadata`, {
+    clipId: clip.id,
+    clipDurationSec,
+    promptTokenCount: usageMetadata.promptTokenCount,
+    candidatesTokenCount: usageMetadata.candidatesTokenCount,
+    totalTokenCount: usageMetadata.totalTokenCount,
+    promptTokensDetails: usageMetadata.promptTokensDetails,
+  });
+}
+
+export async function getOrCreateReferenceDeliveryMap(params: {
+  clip: VideoClip;
+  apiKey: string;
+  modelId?: string;
+  promptVersion?: string;
+  referenceMapStore?: ReferenceMapCacheStore;
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
+}): Promise<{
+  referenceMap: ReferenceDeliveryMap;
+  fromCache: boolean;
+  usageMetadata?: GeminiUsageMetadata;
+}> {
+  const {
+    clip,
+    apiKey,
+    modelId = DEFAULT_GEMINI_MODEL,
+    promptVersion = REFERENCE_MAP_PROMPT_VERSION,
+    referenceMapStore = defaultReferenceMapStore,
+    signal,
+    fetchImpl = fetch,
+  } = params;
+
+  const trimmedTranscript = clip.transcript?.trim() ?? '';
+  const cached = await referenceMapStore.get(clip.id, promptVersion);
+  if (
+    cached &&
+    cached.referenceMap &&
+    (!cached.transcript || cached.transcript === trimmedTranscript)
+  ) {
+    return {
+      referenceMap: cached.referenceMap,
+      fromCache: true,
+    };
+  }
+
+  const trimmedKey = requireGeminiApiKey(apiKey);
+  const trimmedModel = modelId.trim() || DEFAULT_GEMINI_MODEL;
+  const body = buildReferenceMapRequestBody(clip);
+
+  const response = await generateGeminiContentWithUsage({
+    apiKey: trimmedKey,
+    modelId: trimmedModel,
+    body,
+    signal,
+    fetchImpl,
+    youtubeVideo: true,
+  });
+
+  logUsageMetadata('Pass 1 (Reference Map)', clip, response.usageMetadata);
+
+  const referenceMap = parseReferenceDeliveryMapJson(response.text);
+  const now = Date.now();
+
+  // Upsert on (clipId, promptVersion) to handle concurrent requests gracefully
+  await referenceMapStore.put({
+    clipId: clip.id,
+    promptVersion,
+    transcript: trimmedTranscript,
+    modelId: trimmedModel,
+    referenceMap,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  return {
+    referenceMap,
+    fromCache: false,
+    usageMetadata: response.usageMetadata,
+  };
 }
 
 export async function analyzeRecordingWithGemini(params: {
@@ -263,7 +656,8 @@ export async function analyzeRecordingWithGemini(params: {
   audioMimeType: string;
   apiKey: string;
   modelId?: string;
-  dictIndex?: DictionaryIndex | null;
+  promptVersion?: string;
+  referenceMapStore?: ReferenceMapCacheStore;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 }): Promise<ClipAnalysisRecord> {
@@ -273,7 +667,8 @@ export async function analyzeRecordingWithGemini(params: {
     audioMimeType,
     apiKey,
     modelId = DEFAULT_GEMINI_MODEL,
-    dictIndex = null,
+    promptVersion = REFERENCE_MAP_PROMPT_VERSION,
+    referenceMapStore = defaultReferenceMapStore,
     signal,
     fetchImpl = fetch,
   } = params;
@@ -281,17 +676,30 @@ export async function analyzeRecordingWithGemini(params: {
   const trimmedKey = requireGeminiApiKey(apiKey);
   const trimmedModel = modelId.trim() || DEFAULT_GEMINI_MODEL;
 
-  // Validate URL & timestamps before encoding audio
-  canonicalizeYouTubeUrl(clip.videoUrl);
+  // Validate URL, timestamps, and user audio before calling Gemini
+  buildYouTubeAudioOnlyPart(clip);
   const audioBase64 = await encodeAudioBlobToBase64(audioBlob);
-  const body = buildGeminiRequestBody({
+
+  // Pass 1: Lazy-cached Reference Delivery Map for this (clipId, promptVersion)
+  const { referenceMap } = await getOrCreateReferenceDeliveryMap({
     clip,
-    audioBase64,
-    audioMimeType,
-    dictIndex,
+    apiKey: trimmedKey,
+    modelId: trimmedModel,
+    promptVersion,
+    referenceMapStore,
+    signal,
+    fetchImpl,
   });
 
-  const textPart = await generateGeminiContent({
+  // Pass 2: Hybrid evaluation comparing user audio against reference audio + verified map
+  const body = buildGeminiRequestBody({
+    clip,
+    referenceMap,
+    audioBase64,
+    audioMimeType,
+  });
+
+  const response = await generateGeminiContentWithUsage({
     apiKey: trimmedKey,
     modelId: trimmedModel,
     body,
@@ -300,9 +708,20 @@ export async function analyzeRecordingWithGemini(params: {
     youtubeVideo: true,
   });
 
-  const parsed = parseGeminiAnalysisJson(textPart);
+  logUsageMetadata('Pass 2 (Evaluation)', clip, response.usageMetadata);
+
+  const parsed = parseGeminiAnalysisJson(response.text);
+
+  if (parsed.audit.notes.length > 0 || !parsed.audit.speechValid) {
+    console.debug('[geminiSpeechAnalyzer] Pass 2 audit', {
+      clipId: clip.id,
+      audit: parsed.audit,
+    });
+  }
+
   const now = Date.now();
 
+  // Strip internal `audit` from the persisted/UI ClipAnalysisRecord
   return {
     id: `anl-${now}-${Math.random().toString(36).slice(2, 7)}`,
     clipId: clip.id,
@@ -311,6 +730,7 @@ export async function analyzeRecordingWithGemini(params: {
     overallScore: parsed.overallScore,
     rubric: parsed.rubric,
     verdict: parsed.verdict,
+    nailed: parsed.nailed,
     tips: parsed.tips,
     createdAt: now,
   };

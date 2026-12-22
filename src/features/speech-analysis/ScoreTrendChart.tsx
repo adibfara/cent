@@ -1,9 +1,19 @@
+import {
+  buildSmoothAreaPath,
+  buildSmoothSegments,
+} from '../../shared/chart/smoothPath';
+import {
+  ChartHoverTooltip,
+  useChartTooltip,
+} from '../../shared/chart/ChartHoverTooltip';
+
 interface ScoreAnalysisPoint {
   id: string;
   overallScore: number;
 }
 
 export function getScoreColorVar(score: number): string {
+  if (score > 90) return 'var(--rate-excellent)';
   if (score >= 80) return 'var(--rate-clean)';
   if (score >= 60) return 'var(--rate-shaky)';
   return 'var(--rate-slipped)';
@@ -46,23 +56,30 @@ function buildTrendPoints(
 function TrendEdges({
   points,
   strokeWidth,
+  minY,
+  maxY,
 }: {
   points: TrendPoint[];
   strokeWidth: number;
+  minY?: number;
+  maxY?: number;
 }) {
+  const segments = buildSmoothSegments(points, { minY, maxY });
+
   return (
     <>
-      {points.slice(1).map((point, idx) => {
+      {segments.map((d, idx) => {
         const previous = points[idx];
+        const point = points[idx + 1];
         return (
-          <polyline
+          <path
             key={`${previous.id}-${point.id}`}
+            d={d}
             fill="none"
             stroke={getScoreColorVar(point.score)}
             strokeWidth={strokeWidth}
             strokeLinejoin="round"
             strokeLinecap="round"
-            points={`${previous.x.toFixed(1)},${previous.y.toFixed(1)} ${point.x.toFixed(1)},${point.y.toFixed(1)}`}
           />
         );
       })}
@@ -98,6 +115,8 @@ export function ScoreTrendSparkline({
   analyses: ScoreAnalysisPoint[];
   activeId: string;
 }) {
+  const { containerRef, hover, showTooltip, hideTooltip } = useChartTooltip();
+
   if (analyses.length < 2) return null;
 
   const scores = analyses.map((a) => a.overallScore);
@@ -119,9 +138,18 @@ export function ScoreTrendSparkline({
     plotWidth: plotW,
     mapScoreToY: (score) => padY + plotH - ((score - yMin) / ySpan) * plotH,
   });
+  const baselineY = height - padY;
+  const areaPath = buildSmoothAreaPath(coords, baselineY, {
+    minY: padY,
+    maxY: baselineY,
+  });
 
   return (
-    <div className="flex items-center gap-1.5" aria-label="Score trend across attempts">
+    <div
+      ref={containerRef}
+      className="relative flex items-center gap-1.5"
+      aria-label="Score trend across attempts"
+    >
       <div className="flex flex-col justify-between h-[38px] text-[8px] leading-none text-[var(--ink-muted)] tabular-nums shrink-0 text-right w-5">
         <span>{Math.round(yMax)}</span>
         <span>{Math.round(yMin)}</span>
@@ -140,25 +168,39 @@ export function ScoreTrendSparkline({
           stroke="var(--border-subtle)"
           strokeWidth="1"
         />
-        <TrendEdges points={coords} strokeWidth={1.75} />
+        {areaPath && (
+          <path d={areaPath} fill="var(--accent-soft)" opacity="0.65" />
+        )}
+        <TrendEdges
+          points={coords}
+          strokeWidth={1.75}
+          minY={padY}
+          maxY={baselineY}
+        />
         {coords.map((p) => {
           const isActive = p.id === activeId;
           const dotColor = getScoreColorVar(p.score);
           return (
-            <circle
+            <g
               key={p.id}
-              cx={p.x}
-              cy={p.y}
-              r={isActive ? 3.2 : 2.1}
-              fill={isActive ? dotColor : 'var(--bg-surface)'}
-              stroke={dotColor}
-              strokeWidth="1.5"
+              onMouseEnter={(event) => showTooltip(event, String(p.score))}
+              onMouseMove={(event) => showTooltip(event, String(p.score))}
+              onMouseLeave={hideTooltip}
             >
-              <title>{`#${p.attempt}: ${p.score}/100`}</title>
-            </circle>
+              <circle cx={p.x} cy={p.y} r="7" fill="transparent" />
+              <circle
+                cx={p.x}
+                cy={p.y}
+                r={isActive ? 3.2 : 2.1}
+                fill={isActive ? dotColor : 'var(--bg-surface)'}
+                stroke={dotColor}
+                strokeWidth="1.5"
+              />
+            </g>
           );
         })}
       </svg>
+      <ChartHoverTooltip hover={hover} />
     </div>
   );
 }
@@ -174,6 +216,8 @@ export function ScoreTrendChart({
   onSelect?: (id: string) => void;
   ariaLabel?: string;
 }) {
+  const { containerRef, hover, showTooltip, hideTooltip } = useChartTooltip();
+
   if (analyses.length === 0) return null;
 
   const width = 640;
@@ -192,14 +236,18 @@ export function ScoreTrendChart({
     mapScoreToY: (score) => padTop + plotH - (score / 100) * plotH,
   });
 
-  const linePoints = coords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-  const areaPoints =
+  const areaPath =
     coords.length > 1
-      ? `${coords[0].x.toFixed(1)},${bottomY} ${linePoints} ${coords[coords.length - 1].x.toFixed(1)},${bottomY}`
+      ? buildSmoothAreaPath(coords, bottomY, { minY: padTop, maxY: bottomY })
       : null;
 
   return (
-    <div className="w-full" role="group" aria-label={ariaLabel}>
+    <div
+      ref={containerRef}
+      className="relative w-full"
+      role="group"
+      aria-label={ariaLabel}
+    >
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible">
         {[0, 50, 100].map((tick) => {
           const y = padTop + plotH - (tick / 100) * plotH;
@@ -226,11 +274,18 @@ export function ScoreTrendChart({
           );
         })}
 
-        {areaPoints && (
-          <polygon points={areaPoints} fill="var(--accent-soft)" opacity="0.7" />
+        {areaPath && (
+          <path d={areaPath} fill="var(--accent-soft)" opacity="0.7" />
         )}
 
-        {coords.length > 1 && <TrendEdges points={coords} strokeWidth={2.25} />}
+        {coords.length > 1 && (
+          <TrendEdges
+            points={coords}
+            strokeWidth={2.25}
+            minY={padTop}
+            maxY={bottomY}
+          />
+        )}
 
         {coords.map((p) => {
           const isActive = p.id === activeId;
@@ -243,7 +298,17 @@ export function ScoreTrendChart({
               tabIndex={interactive ? 0 : undefined}
               aria-label={interactive ? `Attempt ${p.attempt}: ${p.score}/100` : undefined}
               className={interactive ? 'cursor-pointer outline-none' : undefined}
-              onClick={interactive ? () => onSelect?.(p.id) : undefined}
+              onMouseEnter={(event) => showTooltip(event, String(p.score))}
+              onMouseMove={(event) => showTooltip(event, String(p.score))}
+              onMouseLeave={hideTooltip}
+              onClick={
+                interactive
+                  ? () => {
+                      hideTooltip();
+                      onSelect?.(p.id);
+                    }
+                  : undefined
+              }
               onKeyDown={
                 interactive
                   ? (event) => {
@@ -266,9 +331,7 @@ export function ScoreTrendChart({
                 fill={isActive ? dotColor : 'var(--bg-surface)'}
                 stroke={dotColor}
                 strokeWidth={isActive ? 2.5 : 2}
-              >
-                <title>{`Attempt ${p.attempt}: ${p.score}/100`}</title>
-              </circle>
+              />
             </g>
           );
         })}
@@ -292,6 +355,7 @@ export function ScoreTrendChart({
           </text>
         )}
       </svg>
+      <ChartHoverTooltip hover={hover} />
     </div>
   );
 }

@@ -583,7 +583,7 @@ export function FreeSpeechScreen() {
                           </button>
                         ))}
                       </div>
-                      <SpeechTabGuideButton />
+                      <SpeechTabGuideButton variant="free-speech" />
                     </div>
                   )}
                 </div>

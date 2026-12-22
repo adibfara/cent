@@ -406,7 +406,7 @@ describe('Free Speech entry point and flow', () => {
     expect(screen.getByText('2 / 2')).toBeInTheDocument();
 
     const graph = screen.getByRole('group', { name: /Free Speech score history graph/i });
-    expect(graph.querySelectorAll('polyline').length).toBeGreaterThan(0);
+    expect(graph.querySelectorAll('path').length).toBeGreaterThan(0);
 
     // Click the first graph point to view the older attempt.
     await user.click(screen.getByRole('button', { name: /Attempt 1: 70\/100/i }));

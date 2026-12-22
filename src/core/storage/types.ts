@@ -2,6 +2,7 @@ import type {
   AudioRecording,
   ClipAnalysisRecord,
   ClipBestScoreRecord,
+  ClipReferenceMapRecord,
   ClipSrsRecord,
   ClipTextOverrideRecord,
   FreeSpeechAnalysisRecord,
@@ -45,6 +46,7 @@ export interface UserDataSnapshot {
   clipAnalyses?: ClipAnalysisRecord[];
   clipBestScores?: ClipBestScoreRecord[];
   freeSpeechAnalyses?: FreeSpeechAnalysisRecord[];
+  clipReferenceMaps?: ClipReferenceMapRecord[];
 }
 
 export interface DataStoreAdapter {

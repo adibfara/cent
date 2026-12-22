@@ -6,6 +6,7 @@ import type {
   AudioRecording,
   ClipAnalysisRecord,
   ClipBestScoreRecord,
+  ClipReferenceMapRecord,
   ClipSrsRecord,
   ClipTextOverrideRecord,
   FreeSpeechAnalysisRecord,
@@ -109,6 +110,7 @@ export class LocalDataStore implements DataStoreAdapter {
       clipAnalyses,
       clipBestScores,
       freeSpeechAnalyses,
+      clipReferenceMaps,
     ] = await db.transaction(
       'r',
       [
@@ -124,6 +126,7 @@ export class LocalDataStore implements DataStoreAdapter {
         db.clipAnalyses,
         db.clipBestScores,
         db.freeSpeechAnalyses,
+        db.clipReferenceMaps,
       ],
       async () =>
         Promise.all([
@@ -139,6 +142,7 @@ export class LocalDataStore implements DataStoreAdapter {
           db.clipAnalyses.toArray(),
           db.clipBestScores.toArray(),
           db.freeSpeechAnalyses.toArray(),
+          db.clipReferenceMaps.toArray(),
         ]),
     );
 
@@ -161,6 +165,7 @@ export class LocalDataStore implements DataStoreAdapter {
       clipAnalyses,
       clipBestScores,
       freeSpeechAnalyses,
+      clipReferenceMaps,
     };
   }
 
@@ -183,6 +188,7 @@ export class LocalDataStore implements DataStoreAdapter {
           db.clipAnalyses,
           db.clipBestScores,
           db.freeSpeechAnalyses,
+          db.clipReferenceMaps,
         ],
         async () => {
           await Promise.all([
@@ -198,6 +204,7 @@ export class LocalDataStore implements DataStoreAdapter {
             db.clipAnalyses.clear(),
             db.clipBestScores.clear(),
             db.freeSpeechAnalyses.clear(),
+            db.clipReferenceMaps.clear(),
           ]);
 
           if (snapshot.videoClips.length > 0) {
@@ -237,6 +244,10 @@ export class LocalDataStore implements DataStoreAdapter {
           if (freeSpeech.length > 0) {
             await db.freeSpeechAnalyses.bulkPut(freeSpeech);
           }
+          const referenceMaps = snapshot.clipReferenceMaps ?? [];
+          if (referenceMaps.length > 0) {
+            await db.clipReferenceMaps.bulkPut(referenceMaps);
+          }
         },
       );
 
@@ -260,7 +271,8 @@ export function isEmptySnapshot(snapshot: UserDataSnapshot | null): boolean {
     snapshot.dailyActivity.length > 0 ||
     (snapshot.clipAnalyses?.length ?? 0) > 0 ||
     (snapshot.clipBestScores?.length ?? 0) > 0 ||
-    (snapshot.freeSpeechAnalyses?.length ?? 0) > 0;
+    (snapshot.freeSpeechAnalyses?.length ?? 0) > 0 ||
+    (snapshot.clipReferenceMaps?.length ?? 0) > 0;
 
   if (hasRecords) return false;
 
@@ -322,6 +334,10 @@ function normalizeSnapshotForComparison(snapshot: UserDataSnapshot): string {
     clipAnalyses: sortByStr(cleaned.clipAnalyses ?? [], (a) => a.id),
     clipBestScores: sortByStr(cleaned.clipBestScores ?? [], (b) => b.clipId),
     freeSpeechAnalyses: sortByStr(cleaned.freeSpeechAnalyses ?? [], (a) => a.id),
+    clipReferenceMaps: sortByStr(
+      cleaned.clipReferenceMaps ?? [],
+      (m) => `${m.clipId}::${m.promptVersion}`,
+    ),
   };
 
   return JSON.stringify(canonicalizeValue(normalized));
@@ -535,6 +551,15 @@ export function mergeSnapshots(
     (a, b) => (a.createdAt >= b.createdAt ? a : b),
   ).sort((a, b) => a.createdAt - b.createdAt);
 
+  const clipReferenceMaps = mergeByKey<ClipReferenceMapRecord>(
+    local.clipReferenceMaps ?? [],
+    remote.clipReferenceMaps ?? [],
+    (m) => `${m.clipId}::${m.promptVersion}`,
+    (a, b) => (a.updatedAt >= b.updatedAt ? a : b),
+  ).sort((a, b) =>
+    `${a.clipId}::${a.promptVersion}`.localeCompare(`${b.clipId}::${b.promptVersion}`),
+  );
+
   return {
     schemaVersion: Math.max(local.schemaVersion, remote.schemaVersion, SNAPSHOT_SCHEMA_VERSION),
     updatedAt: Date.now(),
@@ -551,5 +576,6 @@ export function mergeSnapshots(
     clipAnalyses,
     clipBestScores: Array.from(bestMap.values()),
     freeSpeechAnalyses,
+    clipReferenceMaps,
   };
 }

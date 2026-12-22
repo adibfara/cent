@@ -18,6 +18,7 @@ import type { ClipAnalysisRecord, VideoClip } from '../core/types/entities';
 import { AccountSyncModal } from '../features/account/AccountSyncModal';
 import { HomeScreen } from '../features/home/HomeScreen';
 import { LibraryScreen } from '../features/library/LibraryScreen';
+import { ClipPracticeCard } from '../features/session/ClipPracticeCard';
 import { SpeechAnalysisPanel } from '../features/session/SpeechAnalysisPanel';
 
 function makeClip(id = '0m60QbT85Tc_162_169'): VideoClip {
@@ -45,19 +46,21 @@ function makeAnalysis(overrides: Partial<ClipAnalysisRecord> = {}): ClipAnalysis
     modelId: DEFAULT_GEMINI_MODEL,
     overallScore: 80,
     rubric: {
-      vowels: 16,
-      consonantsAndNonRhoticity: 16,
-      stressAndWeakForms: 16,
-      linkingAndRhythm: 16,
-      intonation: 16,
+      vowels: 4,
+      consonantsAndNonRhoticity: 4,
+      rhythmStressLinking: 4,
+      intonation: 4,
     },
     verdict: 'Tight rhythm; soften the final L.',
+    nailed: 'Clean non-rhotic ending on different',
     tips: [
       {
         word: 'medium',
         speakerDid: 'Smooth weak ending',
         youDid: 'Stressed the final vowel',
         fix: 'Relax the final syllable to schwa.',
+        severity: 'minor',
+        confidence: 'high',
       },
     ],
     createdAt: 1_700_000_000_000,
@@ -196,41 +199,105 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
       }),
     );
 
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          candidates: [
-            {
-              content: {
-                parts: [
-                  {
-                    text: JSON.stringify({
-                      rubric: {
-                        vowels: 17,
-                        consonantsAndNonRhoticity: 16,
-                        stressAndWeakForms: 18,
-                        linkingAndRhythm: 17,
-                        intonation: 16,
-                      },
-                      verdict: 'Newer attempt verdict.',
-                      tips: [
-                        {
-                          word: 'different',
-                          speakerDid: '2 syllables',
-                          youDid: '3 syllables',
-                          fix: 'Drop the middle vowel.',
-                        },
-                      ],
-                    }),
-                  },
-                ],
+    const fetchMock = vi
+      .fn()
+      // Pass 1: Reference Delivery Map
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        annotatedTranscript: 'We could move a game | into a different medium.',
+                        functionWords: [
+                          {
+                            word: 'could',
+                            context: 'We could move',
+                            form: 'weak',
+                            heardAs: 'reduced /kəd/',
+                          },
+                        ],
+                        linkingBoundaries: [],
+                        notableFeatures: [
+                          {
+                            word: 'different',
+                            feature: 'elided middle syllable',
+                            heardAs: '2 syllables: dif-ruhnt',
+                          },
+                        ],
+                      }),
+                    },
+                  ],
+                },
               },
-            },
-          ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+            ],
+            usageMetadata: { promptTokenCount: 380 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      // Pass 2: Hybrid Evaluation
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        audit: {
+                          speechValid: true,
+                          notes: ['SECRET_INTERNAL_AUDIT_NOTE'],
+                        },
+                        scores: {
+                          vowels: 4, // 24
+                          consonantsAndNonRhoticity: 4, // 24
+                          rhythmStressLinking: 5, // 25
+                          intonation: 4, // 12 -> 85
+                        },
+                        verdict: 'Newer attempt verdict.',
+                        nailed: 'Crisp weak form on could',
+                        tips: [
+                          {
+                            word: 'medium',
+                            speakerDid: 'Relaxed ending',
+                            youDid: 'Tense ending',
+                            fix: 'Soften the final vowel.',
+                            severity: 'minor',
+                            confidence: 'high',
+                          },
+                          {
+                            word: 'filtered-out-tip',
+                            speakerDid: 'Weak a',
+                            youDid: 'Strong a',
+                            fix: 'Should not appear in UI.',
+                            severity: 'major',
+                            confidence: 'medium',
+                          },
+                          {
+                            word: 'different',
+                            speakerDid: '2 syllables',
+                            youDid: '3 syllables',
+                            fix: 'Drop the middle vowel.',
+                            severity: 'major',
+                            confidence: 'high',
+                          },
+                        ],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+            usageMetadata: { promptTokenCount: 820 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
     vi.stubGlobal('fetch', fetchMock);
 
     // Disabled when no recording exists
@@ -268,13 +335,20 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
     await user.type(screen.getByLabelText(/Gemini API Key/i), 'AIzaFromPopup');
     await user.click(screen.getByRole('button', { name: /Save AI Settings/i }));
 
-    // Automatically runs analysis and shows newer verdict + 5-axis rubric + tip
+    // Automatically runs two-pass analysis and shows newer verdict + nailed + 4-axis rubric + high-confidence tips
     expect(await screen.findByText('Newer attempt verdict.')).toBeInTheDocument();
-    expect(screen.getByText('84')).toBeInTheDocument();
-    expect(await screen.findByText('Best 84')).toBeInTheDocument();
-    expect(screen.getByText('18/20')).toBeInTheDocument();
+    expect(screen.getByText('85')).toBeInTheDocument();
+    expect(await screen.findByText('Best 85')).toBeInTheDocument();
+    expect(screen.getByText('Crisp weak form on could')).toBeInTheDocument();
+    expect(screen.getByText('5/5')).toBeInTheDocument();
     expect(screen.getByText('Drop the middle vowel.')).toBeInTheDocument();
+    expect(screen.getByText('Major')).toBeInTheDocument();
+    expect(screen.getByText('Minor')).toBeInTheDocument();
+    // Medium-confidence tips and internal audit notes must never render in UI
+    expect(screen.queryByText('Should not appear in UI.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/SECRET_INTERNAL_AUDIT_NOTE/)).not.toBeInTheDocument();
     expect(screen.getByText('2 / 2')).toBeInTheDocument();
+    expect(await db.clipReferenceMaps.count()).toBe(1);
 
     // Page left to older verdict
     await user.click(screen.getByRole('button', { name: /Older analysis/i }));
@@ -365,5 +439,75 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
     const dialog = await screen.findByRole('dialog', { name: /Practice Card/i });
     expect(dialog).toBeInTheDocument();
     expect(await within(dialog).findByRole('button', { name: /^Clean$/i })).toBeInTheDocument();
+  });
+
+  it('defaults ClipPracticeCard to Video tab, fetches Pass 1 via top-right ghost button when uncached, and shows cached map on reload', async () => {
+    const user = userEvent.setup();
+    const clip = makeClip('video-tab-clip');
+    window.localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, 'AIzaVideoTabTestKey');
+
+    const pass1Map = {
+      annotatedTranscript: 'We could move a game | into a different medium.',
+      functionWords: [
+        { word: 'could', context: 'We could move', form: 'weak', heardAs: 'reduced /kəd/' },
+        { word: 'into', context: 'game into a', form: 'strong', heardAs: 'full /ˈɪntʉ/' },
+      ],
+      linkingBoundaries: [
+        { pair: 'move a', status: 'paused', heardAs: 'brief breath after game' },
+      ],
+      notableFeatures: [
+        { word: 'different', feature: 'elided middle vowel', heardAs: '2 syllables: dif-ruhnt' },
+      ],
+    };
+
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('generativelanguage.googleapis.com')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              candidates: [{ content: { parts: [{ text: JSON.stringify(pass1Map) }] } }],
+              usageMetadata: { promptTokenCount: 310 },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(new Response('', { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { unmount } = render(<ClipPracticeCard clip={clip} onRate={vi.fn()} />);
+
+    // Video tab is first and active by default; Rhythm tab is gone
+    const modeGroup = screen.getByRole('group', { name: /Speech Tab display mode/i });
+    const tabs = within(modeGroup).getAllByRole('button');
+    expect(tabs.map((t) => t.textContent)).toEqual(['Video', 'Plain Lens', 'Full Cues']);
+    expect(tabs[0]).toHaveAttribute('aria-pressed', 'true');
+
+    // Uncached: shows Plain Lens text + small top-right ghost button
+    expect(screen.getByText(/Click any word for IPA & examples/i)).toBeInTheDocument();
+    const ghostBtn = screen.getByRole('button', { name: /Analyze video delivery/i });
+    expect(ghostBtn).toBeInTheDocument();
+
+    // Clicking the ghost button runs Pass 1 and updates the Video tab with the cached map
+    await user.click(ghostBtn);
+
+    expect(await screen.findByText(/Actual speaker delivery/i)).toBeInTheDocument();
+    expect(screen.getByText(/elided middle vowel/i)).toBeInTheDocument();
+    expect(screen.getByText(/Paused/i)).toBeInTheDocument();
+    expect(screen.getByText(/full \/ˈɪntʉ\//i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Analyze video delivery/i })).not.toBeInTheDocument();
+    const geminiCalls = () =>
+      fetchMock.mock.calls.filter(([u]) => String(u).includes('generativelanguage.googleapis.com'));
+    expect(geminiCalls()).toHaveLength(1);
+    expect(await db.clipReferenceMaps.count()).toBe(1);
+
+    // Remounting reuses the cached delivery map immediately with zero additional API calls
+    unmount();
+    render(<ClipPracticeCard clip={clip} onRate={vi.fn()} />);
+    expect(await screen.findByText(/Actual speaker delivery/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Analyze video delivery/i })).not.toBeInTheDocument();
+    expect(geminiCalls()).toHaveLength(1);
   });
 });

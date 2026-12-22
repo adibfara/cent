@@ -95,11 +95,16 @@ export interface RatingEvent {
   createdAt: number;
 }
 
+export type SpeechTipSeverity = 'major' | 'minor';
+export type SpeechTipConfidence = 'high' | 'medium' | 'low';
+
 export interface SpeechAnalysisTip {
   word: string;
   speakerDid: string;
   youDid: string;
   fix: string;
+  severity?: SpeechTipSeverity;
+  confidence?: SpeechTipConfidence;
 }
 
 export interface FreeSpeechAnalysisTip {
@@ -108,6 +113,7 @@ export interface FreeSpeechAnalysisTip {
   fix: string;
 }
 
+/** Legacy 5-axis 0–20 rubric (still used by Free Speech standalone mode). */
 export interface SpeechRubricScores {
   vowels: number;                    // 0–20
   consonantsAndNonRhoticity: number; // 0–20
@@ -116,14 +122,59 @@ export interface SpeechRubricScores {
   intonation: number;                // 0–20
 }
 
+/** 4-axis weighted Modern RP clip rubric (each 0–5; weighted 30 / 30 / 25 / 15 -> 0–100). */
+export interface ClipRubricScores {
+  vowels: number;                    // 0–5 (30%)
+  consonantsAndNonRhoticity: number; // 0–5 (30%)
+  rhythmStressLinking: number;       // 0–5 (25%)
+  intonation: number;                // 0–5 (15%)
+}
+
+export interface ReferenceFunctionWord {
+  word: string;
+  context: string;
+  form: 'strong' | 'weak';
+  heardAs: string;
+}
+
+export interface ReferenceLinkingBoundary {
+  pair: string;
+  status: 'linked' | 'paused' | 'broken_no_link';
+  heardAs: string;
+}
+
+export interface ReferenceNotableFeature {
+  word: string;
+  feature: string;
+  heardAs: string;
+}
+
+export interface ReferenceDeliveryMap {
+  annotatedTranscript: string;
+  functionWords: ReferenceFunctionWord[];
+  linkingBoundaries: ReferenceLinkingBoundary[];
+  notableFeatures: ReferenceNotableFeature[];
+}
+
+export interface ClipReferenceMapRecord {
+  clipId: string;
+  promptVersion: string;
+  transcript: string;
+  modelId: string;
+  referenceMap: ReferenceDeliveryMap;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface ClipAnalysisRecord {
   id: string;
   clipId: string;
   transcript: string;
   modelId: string;
   overallScore: number; // 0–100
-  rubric: SpeechRubricScores;
+  rubric: ClipRubricScores;
   verdict: string;
+  nailed?: string | null;
   tips: SpeechAnalysisTip[];
   createdAt: number;
 }

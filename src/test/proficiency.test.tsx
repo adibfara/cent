@@ -20,12 +20,11 @@ function makeAnalysis(
     modelId: 'test-model',
     overallScore,
     rubric: {
-      vowels: 16,
-      consonantsAndNonRhoticity: 16,
-      stressAndWeakForms: 16,
-      linkingAndRhythm: 16,
-      intonation: 16,
-    } as unknown as ClipAnalysisRecord['rubric'],
+      vowels: 4,
+      consonantsAndNonRhoticity: 4,
+      rhythmStressLinking: 4,
+      intonation: 4,
+    },
     verdict: 'ok',
     tips: [],
     createdAt,
@@ -111,7 +110,7 @@ describe('British Proficiency analytics', () => {
     ).toBeTruthy();
     expect(
       screen.getByRole('img', {
-        name: /Daily British Proficiency average score bar chart/i,
+        name: /Daily British Proficiency average score line chart/i,
       }),
     ).toBeInTheDocument();
   });

@@ -207,14 +207,32 @@ function mapHttpError(
   );
 }
 
-export async function generateGeminiContent(params: {
+export interface GeminiModalityTokenCount {
+  modality?: string;
+  tokenCount?: number;
+}
+
+export interface GeminiUsageMetadata {
+  promptTokenCount?: number;
+  candidatesTokenCount?: number;
+  thoughtsTokenCount?: number;
+  totalTokenCount?: number;
+  promptTokensDetails?: GeminiModalityTokenCount[];
+}
+
+export interface GeminiGenerateContentResult {
+  text: string;
+  usageMetadata?: GeminiUsageMetadata;
+}
+
+export async function generateGeminiContentWithUsage(params: {
   apiKey: string;
   modelId?: string;
   body: unknown;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
   youtubeVideo?: boolean;
-}): Promise<string> {
+}): Promise<GeminiGenerateContentResult> {
   const {
     apiKey,
     modelId = DEFAULT_GEMINI_MODEL,
@@ -267,6 +285,7 @@ export async function generateGeminiContent(params: {
         finishReason?: string;
       }>;
       promptFeedback?: { blockReason?: string };
+      usageMetadata?: GeminiUsageMetadata;
     };
 
     if (payload.promptFeedback?.blockReason) {
@@ -288,7 +307,10 @@ export async function generateGeminiContent(params: {
       );
     }
 
-    return textPart;
+    return {
+      text: textPart,
+      usageMetadata: payload.usageMetadata,
+    };
   } catch (err) {
     if (err instanceof GeminiAnalysisError) {
       throw err;
@@ -314,4 +336,16 @@ export async function generateGeminiContent(params: {
     globalThis.clearTimeout(timeoutId);
     signal?.removeEventListener('abort', forwardAbort);
   }
+}
+
+export async function generateGeminiContent(params: {
+  apiKey: string;
+  modelId?: string;
+  body: unknown;
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
+  youtubeVideo?: boolean;
+}): Promise<string> {
+  const result = await generateGeminiContentWithUsage(params);
+  return result.text;
 }

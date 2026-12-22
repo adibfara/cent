@@ -34,6 +34,8 @@
   --rate-shaky-soft: #fdf2dc;
   --rate-slipped: #b93838;
   --rate-slipped-soft: #fce8e8;
+  --rate-excellent: #7c3aed;
+  --rate-excellent-soft: #f0e8ff;
 
   /* Heatmaps */
   --heat-empty: #e8e3d9;
@@ -78,6 +80,8 @@
   --rate-shaky-soft: rgba(240, 179, 84, 0.16);
   --rate-slipped: #f06e6e;
   --rate-slipped-soft: rgba(240, 110, 110, 0.16);
+  --rate-excellent: #b794f6;
+  --rate-excellent-soft: rgba(183, 148, 246, 0.16);
 
   /* Heatmaps */
   --heat-empty: #242b35;

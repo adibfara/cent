@@ -1,16 +1,26 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  ANALYSIS_RESPONSE_SCHEMA,
   analyzeRecordingWithGemini,
   buildGeminiRequestBody,
+  buildReferenceMapPrompt,
+  buildReferenceMapRequestBody,
   buildSpeechComparisonPrompt,
+  buildYouTubeAudioOnlyPart,
   canonicalizeYouTubeUrl,
   formatOffsetSec,
   GeminiAnalysisError,
   normalizeGeminiAudioMime,
   parseGeminiAnalysisJson,
+  parseReferenceDeliveryMapJson,
+  REFERENCE_MAP_PROMPT_VERSION,
+  REFERENCE_MAP_RESPONSE_SCHEMA,
 } from '../core/ai/geminiSpeechAnalyzer';
+import { computeWeightedClipScore, normalizeClipRubric } from '../core/ai/speechRubric';
+import { saveClipTranscriptOverride } from '../core/db/actions';
+import { db } from '../core/db/database';
 import { createInitialSrs } from '../core/srs/scheduler';
-import type { VideoClip } from '../core/types/entities';
+import type { ReferenceDeliveryMap, VideoClip } from '../core/types/entities';
 
 function makeClip(overrides: Partial<VideoClip> = {}): VideoClip {
   return {
@@ -31,7 +41,49 @@ function makeClip(overrides: Partial<VideoClip> = {}): VideoClip {
   };
 }
 
-describe('geminiSpeechAnalyzer', () => {
+function makeReferenceMap(overrides: Partial<ReferenceDeliveryMap> = {}): ReferenceDeliveryMap {
+  return {
+    annotatedTranscript: 'We could move a game | into a different medium.',
+    functionWords: [
+      { word: 'could', context: 'We could move', form: 'weak', heardAs: 'reduced /kəd/' },
+      { word: 'a', context: 'move a game', form: 'weak', heardAs: 'reduced /ə/' },
+    ],
+    linkingBoundaries: [
+      { pair: 'move a', status: 'paused', heardAs: 'brief breath before a' },
+    ],
+    notableFeatures: [
+      { word: 'move', feature: 'GOOSE fronting', heardAs: 'fronted /mʉwv/' },
+      { word: 'different', feature: 'released /t/', heardAs: 'crisp final /t/' },
+    ],
+    ...overrides,
+  };
+}
+
+function makeJsonResponse(payload: unknown, usageMetadata?: Record<string, unknown>) {
+  return new Response(
+    JSON.stringify({
+      candidates: [
+        {
+          content: {
+            parts: [
+              { text: 'internal reasoning...', thought: true },
+              { text: JSON.stringify(payload) },
+            ],
+          },
+        },
+      ],
+      ...(usageMetadata ? { usageMetadata } : {}),
+    }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } },
+  );
+}
+
+beforeEach(async () => {
+  await db.delete();
+  await db.open();
+});
+
+describe('geminiSpeechAnalyzer (two-pass cached Modern RP evaluator)', () => {
   it('canonicalizes YouTube URLs and strips query timestamps like &t=10s', () => {
     expect(canonicalizeYouTubeUrl('https://www.youtube.com/watch?v=0m60QbT85Tc&t=10s')).toBe(
       'https://www.youtube.com/watch?v=0m60QbT85Tc',
@@ -56,175 +108,324 @@ describe('geminiSpeechAnalyzer', () => {
     expect(normalizeGeminiAudioMime('audio/x-m4a')).toBe('audio/m4a');
   });
 
-  it('builds a single multimodal request with 0.2s buffer before and after timestamps (clamped at 0)', () => {
+  it('builds STATIC audio-only YouTube parts with 0.2s padding for both Pass 1 and Pass 2', () => {
     const clip = makeClip({ startSec: 162, endSec: 169 });
-    const body = buildGeminiRequestBody({
-      clip,
-      audioBase64: 'ZmFrZQ==',
-      audioMimeType: 'audio/webm;codecs=opus',
-      dictIndex: null,
-    });
+    const ytPart = buildYouTubeAudioOnlyPart(clip);
 
-    const parts = body.contents[0].parts;
-    expect(parts).toHaveLength(3);
-
-    const videoPart = parts[0] as {
-      fileData: { mimeType: string; fileUri: string };
-      videoMetadata: { startOffset: string; endOffset: string };
-    };
-    expect(videoPart.fileData.fileUri).toBe('https://www.youtube.com/watch?v=0m60QbT85Tc');
-    expect(videoPart.fileData.mimeType).toBe('video/*');
-    // Adds 0.2s buffer before and after lesson timestamps (162 -> 161.8s, 169 -> 169.2s)
-    expect(videoPart.videoMetadata).toEqual({
-      startOffset: '161.8s',
-      endOffset: '169.2s',
-    });
-
-    // Clamps startOffset at 0s when clip starts near 0
-    const earlyBody = buildGeminiRequestBody({
-      clip: makeClip({ startSec: 0.1, endSec: 3 }),
-      audioBase64: 'ZmFrZQ==',
-      audioMimeType: 'audio/webm',
-      dictIndex: null,
-    });
-    const earlyVideoPart = earlyBody.contents[0].parts[0] as {
-      videoMetadata: { startOffset: string; endOffset: string };
-    };
-    expect(earlyVideoPart.videoMetadata).toEqual({
-      startOffset: '0s',
-      endOffset: '3.2s',
-    });
-
-    const audioPart = parts[1] as { inlineData: { mimeType: string; data: string } };
-    expect(audioPart.inlineData).toEqual({
-      mimeType: 'audio/webm',
-      data: 'ZmFrZQ==',
-    });
-
-    const textPart = parts[2] as { text: string };
-    expect(textPart.text).toContain(clip.transcript!);
-    expect(textPart.text).toContain('Dark L');
-    expect(textPart.text).toContain('pronunciation reference');
-    expect(textPart.text).toContain('Do NOT grade mimicry or performance style');
-    expect(body.generationConfig.responseMimeType).toBe('application/json');
-  });
-
-  it('omits heuristic stress/weak-form annotations and instructs audio-first verification', () => {
-    const clip = makeClip({
-      transcript:
-        'That single sentence makes the game sound interesting and unique. To help with this, you can try to imagine...',
-      primaryFeat: 'weak-forms',
-      matches: {
-        'weak-forms': ['That', 'the', 'and', 'To', 'you', 'can'],
-        'glottal-t': ['That'],
-        'dark-l': ['single'],
+    expect(ytPart).toEqual({
+      fileData: {
+        mimeType: 'video/*',
+        fileUri: 'https://www.youtube.com/watch?v=0m60QbT85Tc',
+      },
+      mediaProcessing: 'STATIC',
+      videoMetadata: {
+        startOffset: '161.8s',
+        endOffset: '169.2s',
+        contentLayers: ['AUDIO'],
       },
     });
 
-    const prompt = buildSpeechComparisonPrompt(clip, null);
+    // Clamps startOffset at 0s when clip starts near 0
+    const earlyPart = buildYouTubeAudioOnlyPart(makeClip({ startSec: 0.1, endSec: 3 }));
+    expect(earlyPart.videoMetadata).toEqual({
+      startOffset: '0s',
+      endOffset: '3.2s',
+      contentLayers: ['AUDIO'],
+    });
 
-    expect(prompt).toContain(clip.transcript!);
-    expect(prompt).toContain('Weak Forms');
-    // Must not inject text-heuristic weak-form parens or cue annotations that contradict speaker audio
-    expect(prompt).not.toContain('Stress & cue guide');
-    expect(prompt).not.toContain('(to)');
-    expect(prompt).not.toContain('(that)');
-    expect(prompt).not.toContain('Reduced function words: can, to, for, of');
-    // Must instruct acoustic-first verification and allow zero tips when clean
-    expect(prompt).toContain('Attachment 1 ACTUALLY produces');
-    expect(prompt).toContain('empty array []');
+    // Pass 1 body: Attachment 1 (audio-only YouTube) + prompt
+    const pass1Body = buildReferenceMapRequestBody(clip);
+    expect(pass1Body.contents[0].parts).toHaveLength(2);
+    expect(pass1Body.contents[0].parts[0]).toEqual(ytPart);
+    expect(pass1Body.generationConfig.responseSchema).toEqual(REFERENCE_MAP_RESPONSE_SCHEMA);
+
+    // Pass 2 body: Attachment 1 (audio-only YouTube) + Attachment 2 (user audio) + prompt
+    const refMap = makeReferenceMap();
+    const pass2Body = buildGeminiRequestBody({
+      clip,
+      referenceMap: refMap,
+      audioBase64: 'ZmFrZQ==',
+      audioMimeType: 'audio/webm;codecs=opus',
+    });
+    expect(pass2Body.contents[0].parts).toHaveLength(3);
+    expect(pass2Body.contents[0].parts[0]).toEqual(ytPart);
+    expect(pass2Body.contents[0].parts[1]).toEqual({
+      inlineData: { mimeType: 'audio/webm', data: 'ZmFrZQ==' },
+    });
+    expect(pass2Body.generationConfig.responseMimeType).toBe('application/json');
+    expect(pass2Body.generationConfig.responseSchema).toEqual(ANALYSIS_RESPONSE_SCHEMA);
   });
 
-  it('clamps rubric sub-scores and sums them deterministically into overallScore', () => {
+  it('completely excludes targetLabel and lesson focus tags from both Pass 1 and Pass 2 prompts', () => {
+    const clip = makeClip({
+      transcript: 'That single sentence makes the game sound interesting and unique.',
+      primaryFeat: 'weak-forms',
+    });
+    const refMap = makeReferenceMap();
+
+    const pass1Prompt = buildReferenceMapPrompt(clip.transcript!);
+    const pass2Prompt = buildSpeechComparisonPrompt(clip, refMap);
+
+    expect(pass1Prompt).toContain(clip.transcript!);
+    expect(pass1Prompt).not.toContain('Lesson focus');
+    expect(pass1Prompt).not.toContain('Weak Forms');
+    expect(pass1Prompt).not.toContain('Dark L');
+
+    expect(pass2Prompt).toContain(clip.transcript!);
+    expect(pass2Prompt).toContain(refMap.annotatedTranscript);
+    expect(pass2Prompt).not.toContain('Lesson focus');
+    expect(pass2Prompt).not.toContain('Weak Forms');
+    expect(pass2Prompt).not.toContain('Dark L');
+    expect(pass2Prompt).toContain('Decision Rule');
+    expect(pass2Prompt).toContain('Do NOT grade presenter energy or mimicry');
+  });
+
+  it('enforces propertyOrdering in Pass 2 schema so audit precedes scores, verdict, nailed, and tips', () => {
+    expect(ANALYSIS_RESPONSE_SCHEMA.propertyOrdering).toEqual([
+      'audit',
+      'scores',
+      'verdict',
+      'nailed',
+      'tips',
+    ]);
+    expect(ANALYSIS_RESPONSE_SCHEMA.properties.audit.propertyOrdering).toEqual([
+      'speechValid',
+      'notes',
+    ]);
+    expect(ANALYSIS_RESPONSE_SCHEMA.properties.tips.maxItems).toBe(4);
+    expect(ANALYSIS_RESPONSE_SCHEMA.properties.tips.items.propertyOrdering).toEqual([
+      'word',
+      'speakerDid',
+      'youDid',
+      'fix',
+      'severity',
+      'confidence',
+    ]);
+    expect(ANALYSIS_RESPONSE_SCHEMA.properties.nailed.nullable).toBe(true);
+  });
+
+  it('computes weighted 0-100 scores (30/30/25/15), filters to high-confidence tips, and sorts major before minor', () => {
+    expect(
+      computeWeightedClipScore({
+        vowels: 5,
+        consonantsAndNonRhoticity: 5,
+        rhythmStressLinking: 5,
+        intonation: 5,
+      }),
+    ).toBe(100);
+    expect(
+      computeWeightedClipScore({
+        vowels: 4, // 24
+        consonantsAndNonRhoticity: 3, // 18
+        rhythmStressLinking: 5, // 25
+        intonation: 4, // 12 -> total 79
+      }),
+    ).toBe(79);
+
     const parsed = parseGeminiAnalysisJson(
       JSON.stringify({
-        rubric: {
-          vowels: 25,
-          consonantsAndNonRhoticity: -3,
-          stressAndWeakForms: 14.6,
-          linkingAndRhythm: 12,
-          intonation: 15,
+        audit: {
+          speechValid: true,
+          notes: ['User curled /r/ on better', 'Slightly bright coda /l/ on world'],
         },
-        verdict: '  Final L stayed too bright; vowels drifted on move.  ',
+        scores: {
+          vowels: 7, // clamped to 5 -> 30
+          consonantsAndNonRhoticity: -2, // clamped to 0 -> 0
+          rhythmStressLinking: 3.6, // rounded to 4 -> 20
+          intonation: 4, // 12 -> total 62
+        },
+        verdict: '  Curled coda /r/ on better broke the Modern RP feel.  ',
+        nailed: '  Clean GOAT vowel on move  ',
         tips: [
           {
-            word: 'different',
-            speakerDid: 'Dropped middle syllable, soft T',
-            youDid: 'Released crisp dental T',
-            fix: 'Cut airflow briefly in your throat',
+            word: 'medium',
+            speakerDid: 'Weak schwa ending',
+            youDid: 'Slightly tense vowel',
+            fix: 'Relax jaw at the end.',
+            severity: 'minor',
+            confidence: 'high',
+          },
+          {
+            word: 'maybe-slip',
+            speakerDid: 'Soft /t/',
+            youDid: 'Unclear',
+            fix: 'Keep it light.',
+            severity: 'major',
+            confidence: 'medium', // MUST be discarded
+          },
+          {
+            word: 'better',
+            speakerDid: 'Dropped /r/: "bet-uh"',
+            youDid: 'Curled American /r/: "bet-er"',
+            fix: 'Keep tongue flat on the ending vowel.',
+            severity: 'major',
+            confidence: 'high',
+          },
+          {
+            word: 'guess-slip',
+            speakerDid: 'Weak to',
+            youDid: 'Full to',
+            fix: 'Reduce to schwa.',
+            severity: 'minor',
+            confidence: 'low', // MUST be discarded
+          },
+          {
+            word: 'world',
+            speakerDid: 'Dark coda /l/',
+            youDid: 'Bright light /l/',
+            fix: 'Pull tongue back toward "oo" on the L.',
+            severity: 'major',
+            confidence: 'high',
+          },
+          {
+            word: 'could',
+            speakerDid: 'Weak /kəd/',
+            youDid: 'Heavy /kʊd/',
+            fix: 'Shorten vowel to a quick schwa.',
+            severity: 'minor',
+            confidence: 'high',
+          },
+          {
+            word: 'fifth-high-tip',
+            speakerDid: 'Short vowel',
+            youDid: 'Long vowel',
+            fix: 'Clip the vowel shorter.',
+            severity: 'minor',
+            confidence: 'high', // 5th high tip -> capped at 4
           },
         ],
       }),
     );
 
     expect(parsed.rubric).toEqual({
-      vowels: 20,
+      vowels: 5,
       consonantsAndNonRhoticity: 0,
-      stressAndWeakForms: 15,
-      linkingAndRhythm: 12,
-      intonation: 15,
+      rhythmStressLinking: 4,
+      intonation: 4,
     });
     expect(parsed.overallScore).toBe(62);
-    expect(parsed.verdict).toBe('Final L stayed too bright; vowels drifted on move.');
-    expect(parsed.tips).toHaveLength(1);
-
-    const cleanParsed = parseGeminiAnalysisJson(
-      JSON.stringify({
-        rubric: {
-          vowels: 19,
-          consonantsAndNonRhoticity: 19,
-          stressAndWeakForms: 20,
-          linkingAndRhythm: 19,
-          intonation: 19,
-        },
-        verdict: 'Natural Modern RP throughout with accurate vowels and stress.',
-        tips: [],
-      }),
-    );
-    expect(cleanParsed.overallScore).toBe(96);
-    expect(cleanParsed.tips).toEqual([]);
+    expect(parsed.verdict).toBe('Curled coda /r/ on better broke the Modern RP feel.');
+    expect(parsed.nailed).toBe('Clean GOAT vowel on move');
+    expect(parsed.audit.speechValid).toBe(true);
+    expect(parsed.tips).toHaveLength(4);
+    // Major tips sorted before minor, preserving relative order
+    expect(parsed.tips.map((t) => `${t.severity}:${t.word}`)).toEqual([
+      'major:better',
+      'major:world',
+      'minor:medium',
+      'minor:could',
+    ]);
+    expect(parsed.tips.every((t) => t.confidence === 'high')).toBe(true);
   });
 
-  it('calls the configured Gemini model endpoint with x-goog-api-key and parses response', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          candidates: [
-            {
-              content: {
-                parts: [
-                  { text: 'internal reasoning...', thought: true },
-                  {
-                    text: JSON.stringify({
-                      rubric: {
-                        vowels: 16,
-                        consonantsAndNonRhoticity: 14,
-                        stressAndWeakForms: 17,
-                        linkingAndRhythm: 15,
-                        intonation: 16,
-                      },
-                      verdict: 'Close match overall; darken the final L on world.',
-                      tips: [
-                        {
-                          word: 'world',
-                          speakerDid: 'Dark retracted L',
-                          youDid: 'Bright front L',
-                          fix: 'Pull tongue back like "oo" before L.',
-                        },
-                      ],
-                    }),
-                  },
-                ],
-              },
-            },
-          ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
+  it('zeroes scores and strips tips/nailed when audit.speechValid is false', () => {
+    const parsed = parseGeminiAnalysisJson(
+      JSON.stringify({
+        audit: { speechValid: false, notes: ['Recording was silent.'] },
+        scores: {
+          vowels: 3,
+          consonantsAndNonRhoticity: 3,
+          rhythmStressLinking: 3,
+          intonation: 3,
+        },
+        verdict: 'Recording was silent.',
+        nailed: 'Good try',
+        tips: [
+          {
+            word: 'move',
+            speakerDid: 'Spoken clearly',
+            youDid: 'Silent',
+            fix: 'Speak closer to mic.',
+            severity: 'major',
+            confidence: 'high',
+          },
+        ],
+      }),
     );
 
-    const result = await analyzeRecordingWithGemini({
-      clip: makeClip(),
+    expect(parsed.overallScore).toBe(0);
+    expect(parsed.rubric).toEqual({
+      vowels: 0,
+      consonantsAndNonRhoticity: 0,
+      rhythmStressLinking: 0,
+      intonation: 0,
+    });
+    expect(parsed.nailed).toBeNull();
+    expect(parsed.tips).toEqual([]);
+  });
+
+  it('normalizes legacy 5-axis 0-20 rubrics into 4-axis 0-5 rubrics cleanly', () => {
+    expect(
+      normalizeClipRubric({
+        vowels: 16,
+        consonantsAndNonRhoticity: 12,
+        stressAndWeakForms: 20,
+        linkingAndRhythm: 12,
+        intonation: 20,
+      }),
+    ).toEqual({
+      vowels: 4,
+      consonantsAndNonRhoticity: 3,
+      rhythmStressLinking: 4,
+      intonation: 5,
+    });
+  });
+
+  it('parses Reference Delivery Map JSON safely', () => {
+    const map = makeReferenceMap();
+    const parsed = parseReferenceDeliveryMapJson(JSON.stringify(map));
+    expect(parsed).toEqual(map);
+  });
+
+  it('runs Pass 1 on cache miss, caches in DB by (clipId, promptVersion), and reuses cache on subsequent attempts', async () => {
+    const clip = makeClip();
+    const refMap = makeReferenceMap();
+
+    const pass2Payload = {
+      audit: { speechValid: true, notes: ['Internal audit note should never leak to UI'] },
+      scores: {
+        vowels: 4, // 24
+        consonantsAndNonRhoticity: 4, // 24
+        rhythmStressLinking: 5, // 25
+        intonation: 4, // 12 -> 85
+      },
+      verdict: 'Natural rhythm; darken the final L on world.',
+      nailed: 'Clean weak forms on could and a',
+      tips: [
+        {
+          word: 'world',
+          speakerDid: 'Dark retracted coda /l/',
+          youDid: 'Bright light /l/',
+          fix: 'Pull tongue back like "oo" before the L.',
+          severity: 'major',
+          confidence: 'high',
+        },
+        {
+          word: 'medium',
+          speakerDid: 'Unstressed ending',
+          youDid: 'Slightly long',
+          fix: 'Relax ending.',
+          severity: 'minor',
+          confidence: 'medium',
+        },
+      ],
+    };
+
+    const fetchMock = vi
+      .fn()
+      // 1st attempt: Pass 1 (cache miss)
+      .mockResolvedValueOnce(makeJsonResponse(refMap, { promptTokenCount: 410 }))
+      // 1st attempt: Pass 2
+      .mockResolvedValueOnce(makeJsonResponse(pass2Payload, { promptTokenCount: 890 }))
+      // 2nd attempt: Pass 2 ONLY (Pass 1 cache hit!)
+      .mockResolvedValueOnce(makeJsonResponse(pass2Payload, { promptTokenCount: 895 }))
+      // 3rd attempt with bumped promptVersion: Pass 1 (new version miss) + Pass 2
+      .mockResolvedValueOnce(makeJsonResponse(refMap, { promptTokenCount: 412 }))
+      .mockResolvedValueOnce(makeJsonResponse(pass2Payload, { promptTokenCount: 890 }));
+
+    // Attempt 1 (cache miss -> 2 Gemini calls)
+    const first = await analyzeRecordingWithGemini({
+      clip,
       audioBlob: new Blob(['abc'], { type: 'audio/webm' }),
       audioMimeType: 'audio/webm;codecs=opus',
       apiKey: 'test-key-123',
@@ -232,15 +433,99 @@ describe('geminiSpeechAnalyzer', () => {
       fetchImpl: fetchMock as unknown as typeof fetch,
     });
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe(
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [pass1Url, pass1Init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(pass1Url).toBe(
       'https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent',
     );
-    expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe('test-key-123');
-    expect(result.overallScore).toBe(78);
-    expect(result.modelId).toBe('gemini-helium');
-    expect(result.clipId).toBe('0m60QbT85Tc_162_169');
+    expect((pass1Init.headers as Record<string, string>)['x-goog-api-key']).toBe('test-key-123');
+    const pass1Sent = JSON.parse(String(pass1Init.body));
+    expect(pass1Sent.contents[0].parts[0].mediaProcessing).toBe('STATIC');
+    expect(pass1Sent.contents[0].parts[0].videoMetadata.contentLayers).toEqual(['AUDIO']);
+
+    const cachedRow = await db.clipReferenceMaps.get([clip.id, REFERENCE_MAP_PROMPT_VERSION]);
+    expect(cachedRow?.referenceMap).toEqual(refMap);
+
+    // Audit stripped from returned ClipAnalysisRecord; medium tip discarded
+    expect('audit' in first).toBe(false);
+    expect(first.overallScore).toBe(85);
+    expect(first.nailed).toBe('Clean weak forms on could and a');
+    expect(first.tips).toHaveLength(1);
+    expect(first.tips[0].word).toBe('world');
+    expect(first.tips[0].severity).toBe('major');
+
+    // Attempt 2 (cache hit -> only 1 additional Gemini call = 3 total)
+    const second = await analyzeRecordingWithGemini({
+      clip,
+      audioBlob: new Blob(['def'], { type: 'audio/webm' }),
+      audioMimeType: 'audio/webm',
+      apiKey: 'test-key-123',
+      modelId: 'gemini-helium',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(second.overallScore).toBe(85);
+
+    // Attempt 3 with a new promptVersion -> invalidates old cache, runs Pass 1 + Pass 2 (= 5 total)
+    await analyzeRecordingWithGemini({
+      clip,
+      audioBlob: new Blob(['ghi'], { type: 'audio/webm' }),
+      audioMimeType: 'audio/webm',
+      apiKey: 'test-key-123',
+      modelId: 'gemini-helium',
+      promptVersion: 'v2',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(await db.clipReferenceMaps.get([clip.id, 'v2'])).toBeDefined();
+
+    // Editing the clip's transcript invalidates cached reference maps for that clip
+    await saveClipTranscriptOverride(clip, 'Updated transcript text.');
+    expect(await db.clipReferenceMaps.where('clipId').equals(clip.id).count()).toBe(0);
+  });
+
+  it('handles concurrent Pass 1 requests gracefully via upsert on (clipId, promptVersion)', async () => {
+    const clip = makeClip({ id: 'concurrent-clip' });
+    const refMap = makeReferenceMap();
+    const pass2Payload = {
+      audit: { speechValid: true, notes: [] },
+      scores: {
+        vowels: 5,
+        consonantsAndNonRhoticity: 5,
+        rhythmStressLinking: 5,
+        intonation: 5,
+      },
+      verdict: 'Sounds natural Modern RP throughout.',
+      nailed: 'Clean non-rhotic endings',
+      tips: [],
+    };
+
+    const fetchMock = vi.fn().mockImplementation((_url: string, init: RequestInit) => {
+      const parsed = JSON.parse(String(init.body));
+      const isPass1 = parsed.contents[0].parts.length === 2;
+      return Promise.resolve(makeJsonResponse(isPass1 ? refMap : pass2Payload));
+    });
+
+    const [a, b] = await Promise.all([
+      analyzeRecordingWithGemini({
+        clip,
+        audioBlob: new Blob(['one'], { type: 'audio/webm' }),
+        audioMimeType: 'audio/webm',
+        apiKey: 'key',
+        fetchImpl: fetchMock as unknown as typeof fetch,
+      }),
+      analyzeRecordingWithGemini({
+        clip,
+        audioBlob: new Blob(['two'], { type: 'audio/webm' }),
+        audioMimeType: 'audio/webm',
+        apiKey: 'key',
+        fetchImpl: fetchMock as unknown as typeof fetch,
+      }),
+    ]);
+
+    expect(a.overallScore).toBe(100);
+    expect(b.overallScore).toBe(100);
+    expect(await db.clipReferenceMaps.count()).toBe(1);
   });
 
   it('maps missing key, auth errors, private videos, and invalid models to typed errors', async () => {

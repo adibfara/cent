@@ -10,6 +10,7 @@ import type {
   AudioRecording,
   ClipAnalysisRecord,
   ClipBestScoreRecord,
+  ClipReferenceMapRecord,
   FreeSpeechAnalysisRecord,
   LoggedSlip,
   Rating,
@@ -157,19 +158,25 @@ export async function saveClipTranscriptOverride(
   transcript: string,
 ): Promise<void> {
   const now = Date.now();
-  await db.transaction('rw', [db.clipTextOverrides, db.videoClips], async () => {
-    await db.clipTextOverrides.put({
-      clipId: clip.id,
-      transcript,
-      updatedAt: now,
-    });
-    if (clip.source === 'custom') {
-      await db.videoClips.update(clip.id, {
-        transcript: transcript || undefined,
+  await db.transaction(
+    'rw',
+    [db.clipTextOverrides, db.videoClips, db.clipReferenceMaps],
+    async () => {
+      await db.clipTextOverrides.put({
+        clipId: clip.id,
+        transcript,
         updatedAt: now,
       });
-    }
-  });
+      if (clip.source === 'custom') {
+        await db.videoClips.update(clip.id, {
+          transcript: transcript || undefined,
+          updatedAt: now,
+        });
+      }
+      // Invalidate any cached Pass 1 Reference Delivery Maps when the clip's transcript changes
+      await db.clipReferenceMaps.where('clipId').equals(clip.id).delete();
+    },
+  );
 }
 
 export async function recordLiveAuditRatings(
@@ -295,6 +302,17 @@ export async function saveClipAnalysis(
     await db.clipBestScores.put(nextBest);
     return nextBest;
   });
+}
+
+export async function getCachedClipReferenceMap(
+  clipId: string,
+  promptVersion: string,
+): Promise<ClipReferenceMapRecord | undefined> {
+  return db.clipReferenceMaps.get([clipId, promptVersion]);
+}
+
+export async function saveClipReferenceMap(record: ClipReferenceMapRecord): Promise<void> {
+  await db.clipReferenceMaps.put(record);
 }
 
 export async function saveFreeSpeechAnalysis(

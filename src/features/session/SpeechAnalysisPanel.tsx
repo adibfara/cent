@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
+  Check,
   ChevronLeft,
   ChevronRight,
   Mic,
@@ -16,10 +17,11 @@ import {
   analyzeRecordingWithGemini,
   GeminiAnalysisError,
 } from '../../core/ai/geminiSpeechAnalyzer';
+import { CLIP_RUBRIC_WEIGHTS, normalizeClipRubric } from '../../core/ai/speechRubric';
 import { saveClipAnalysis } from '../../core/db/actions';
 import { db } from '../../core/db/database';
 import type { DictionaryIndex } from '../../core/dictionary/dictionaryService';
-import type { ClipAnalysisRecord, VideoClip } from '../../core/types/entities';
+import type { ClipAnalysisRecord, ClipRubricScores, VideoClip } from '../../core/types/entities';
 import type { RecordedTake } from '../../shared/audio/useAudioRecorder';
 import { Button } from '../../shared/ui/Button';
 import { AiSettingsModal } from '../ai/AiSettingsModal';
@@ -40,20 +42,36 @@ interface SpeechAnalysisPanelProps {
   lastTake: RecordedTake | null;
   isRecording: boolean;
   elapsedSec: number;
-  dictIndex: DictionaryIndex | null;
+  dictIndex?: DictionaryIndex | null;
   onStartRecording: () => void;
   onStopRecording: () => void;
 }
 
 const RUBRIC_ITEMS: ReadonlyArray<{
-  key: keyof ClipAnalysisRecord['rubric'];
+  key: keyof ClipRubricScores;
   label: string;
+  fullLabel: string;
+  weight: number;
 }> = [
-  { key: 'vowels', label: 'Vowels' },
-  { key: 'consonantsAndNonRhoticity', label: 'Cons.' },
-  { key: 'stressAndWeakForms', label: 'Stress' },
-  { key: 'linkingAndRhythm', label: 'Link' },
-  { key: 'intonation', label: 'Tone' },
+  { key: 'vowels', label: 'Vowels', fullLabel: 'Vowels', weight: CLIP_RUBRIC_WEIGHTS.vowels },
+  {
+    key: 'consonantsAndNonRhoticity',
+    label: 'Cons.',
+    fullLabel: 'Consonants & non-rhoticity',
+    weight: CLIP_RUBRIC_WEIGHTS.consonantsAndNonRhoticity,
+  },
+  {
+    key: 'rhythmStressLinking',
+    label: 'Rhythm',
+    fullLabel: 'Rhythm, stress & linking',
+    weight: CLIP_RUBRIC_WEIGHTS.rhythmStressLinking,
+  },
+  {
+    key: 'intonation',
+    label: 'Tone',
+    fullLabel: 'Intonation',
+    weight: CLIP_RUBRIC_WEIGHTS.intonation,
+  },
 ];
 
 function formatAnalysisTimestamp(ts: number): string {
@@ -74,7 +92,6 @@ export function SpeechAnalysisPanel({
   lastTake,
   isRecording,
   elapsedSec,
-  dictIndex,
   onStartRecording,
   onStopRecording,
 }: SpeechAnalysisPanelProps) {
@@ -173,7 +190,6 @@ export function SpeechAnalysisPanel({
         audioMimeType: lastTake.mimeType,
         apiKey: config.apiKey,
         modelId: config.modelId,
-        dictIndex,
         signal: controller.signal,
       });
 
@@ -202,7 +218,7 @@ export function SpeechAnalysisPanel({
         setAnalyzing(false);
       }
     }
-  }, [lastTake, isRecording, clip, dictIndex, cancelInFlight]);
+  }, [lastTake, isRecording, clip, cancelInFlight]);
 
   const handleSettingsSaved = () => {
     const shouldRetry = pendingAnalyzeAfterSave && hasAiApiKey() && Boolean(lastTake) && !isRecording;
@@ -217,6 +233,8 @@ export function SpeechAnalysisPanel({
   const alreadyAnalyzedThisTake = Boolean(lastTake && analyzedTakeUrl === lastTake.url);
   const current = analyses[historyIndex] ?? null;
   const previous = analyses[historyIndex + 1] ?? null;
+  const currentRubric = current ? normalizeClipRubric(current.rubric) : null;
+  const previousRubric = previous ? normalizeClipRubric(previous.rubric) : null;
   const overallDelta = current && previous ? current.overallScore - previous.overallScore : null;
   const bestScore =
     bestRecord !== null
@@ -387,36 +405,52 @@ export function SpeechAnalysisPanel({
             {current.verdict}
           </p>
 
-          {/* Compact 5-axis rubric strip */}
-          <div className="grid grid-cols-5 gap-1 pt-0.5">
-            {RUBRIC_ITEMS.map(({ key, label }) => {
-              const val = current.rubric[key];
-              const delta = previous ? val - previous.rubric[key] : null;
-              return (
-                <div
-                  key={key}
-                  className="rounded-md bg-[var(--bg-subtle)]/70 px-1.5 py-1 text-center"
-                >
-                  <div className="text-[10px] text-[var(--ink-muted)] leading-tight">
-                    <span className="relative inline-block">
-                      {label}
-                      {delta !== null && (
-                        <ScoreDelta
-                          delta={delta}
-                          className="absolute left-full top-1/2 -translate-y-1/2 ml-0.5"
-                        />
-                      )}
-                    </span>
-                  </div>
-                  <div className="text-[11px] font-bold tabular-nums text-[var(--ink-primary)] leading-tight mt-0.5">
-                    {val}/20
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          {/* Optional concrete phonetic win */}
+          {current.nailed && (
+            <div className="flex items-start gap-1.5 rounded-lg bg-[var(--rate-clean-soft)] px-2 py-1 text-[11px] leading-snug text-[var(--rate-clean)]">
+              <Check className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>
+                <span className="font-semibold">Nailed:</span> {current.nailed}
+              </span>
+            </div>
+          )}
 
-          {/* Concise word-level tips */}
+          {/* Compact 4-axis weighted rubric strip (0–5 per criterion) */}
+          {currentRubric && (
+            <div className="grid grid-cols-4 gap-1 pt-0.5">
+              {RUBRIC_ITEMS.map(({ key, label, fullLabel, weight }) => {
+                const val = currentRubric[key];
+                const delta = previousRubric ? val - previousRubric[key] : null;
+                return (
+                  <div
+                    key={key}
+                    title={`${fullLabel} (${weight}%)`}
+                    className="rounded-md bg-[var(--bg-subtle)]/70 px-1.5 py-1 text-center"
+                  >
+                    <div className="text-[10px] text-[var(--ink-muted)] leading-tight">
+                      <span className="relative inline-block">
+                        {label}
+                        {delta !== null && (
+                          <ScoreDelta
+                            delta={delta}
+                            className="absolute left-full top-1/2 -translate-y-1/2 ml-0.5"
+                          />
+                        )}
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-bold tabular-nums text-[var(--ink-primary)] leading-tight mt-0.5">
+                      {val}/5
+                      <span className="text-[9px] font-normal text-[var(--ink-muted)] ml-0.5">
+                        {weight}%
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Concise word-level tips (high-confidence only, major before minor) */}
           {current.tips.length > 0 && (
             <ul className="space-y-1.5 border-t border-[var(--border-subtle)] pt-2">
               {current.tips.map((tip, idx) => (
@@ -425,6 +459,16 @@ export function SpeechAnalysisPanel({
                   className="text-[11px] leading-snug text-[var(--ink-secondary)] space-y-0.5"
                 >
                   <div>
+                    {tip.severity === 'major' && (
+                      <span className="inline-block rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide bg-[var(--rate-slipped-soft)] text-[var(--rate-slipped)] mr-1 align-middle">
+                        Major
+                      </span>
+                    )}
+                    {tip.severity === 'minor' && (
+                      <span className="inline-block rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide bg-[var(--bg-subtle)] text-[var(--ink-muted)] mr-1 align-middle">
+                        Minor
+                      </span>
+                    )}
                     <strong className="text-[var(--accent-primary)]">{tip.word}</strong>
                     {tip.speakerDid || tip.youDid ? (
                       <span className="text-[var(--ink-muted)]">

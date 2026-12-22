@@ -9,6 +9,11 @@ import {
 import type { RatingEvent } from '../../core/types/entities';
 import type { DailyActivity } from '../../core/types/progress';
 import { Card } from '../../shared/ui/Card';
+import { buildSmoothAreaPath, buildSmoothLinePath } from '../../shared/chart/smoothPath';
+import {
+  ChartHoverTooltip,
+  useChartTooltip,
+} from '../../shared/chart/ChartHoverTooltip';
 
 type ChartViewMode = 'daily' | 'card';
 
@@ -42,6 +47,7 @@ export function PracticeDurationPanel({
 }: PracticeDurationPanelProps) {
   const navigate = useNavigate();
   const [view, setView] = useState<ChartViewMode>('daily');
+  const { containerRef, hover, showTooltip, hideTooltip } = useChartTooltip();
 
   const analytics = useMemo(
     () => computeDurationAnalytics(activities, ratingEvents, todayKey),
@@ -71,11 +77,24 @@ export function PracticeDurationPanel({
   const plotW = svgWidth - padLeft - padRight;
   const plotH = svgHeight - padTop - padBottom;
 
+  const baselineY = padTop + plotH;
   const points = activeData.series;
-  const stepX = points.length > 0 ? plotW / points.length : plotW;
-  const barW = Math.max(8, Math.min(24, stepX * 0.62));
-
+  const xForIndex = (idx: number) =>
+    points.length <= 1
+      ? padLeft + plotW / 2
+      : padLeft + (idx / (points.length - 1)) * plotW;
   const yForSec = (sec: number) => padTop + plotH - (sec / maxSec) * plotH;
+
+  const chartPoints = points.map((pt, idx) => ({
+    id: pt.id,
+    x: xForIndex(idx),
+    y: yForSec(pt.seconds),
+    seconds: pt.seconds,
+    tooltip: pt.tooltip,
+  }));
+  const smoothOptions = { minY: padTop, maxY: baselineY };
+  const linePath = buildSmoothLinePath(chartPoints, smoothOptions);
+  const areaPath = buildSmoothAreaPath(chartPoints, baselineY, smoothOptions);
 
   return (
     <Card className="space-y-4">
@@ -197,17 +216,24 @@ export function PracticeDurationPanel({
             : 'Rate practice cards to record and plot per-card duration.'}
         </div>
       ) : (
-        <div className="space-y-2">
+        <div ref={containerRef} className="relative space-y-2">
           <svg
             viewBox={`0 0 ${svgWidth} ${svgHeight}`}
             className="w-full h-44 overflow-visible"
             role="img"
             aria-label={
               view === 'daily'
-                ? 'Daily practice duration bar chart'
-                : 'Per-card practice duration bar chart'
+                ? 'Daily practice duration line chart'
+                : 'Per-card practice duration line chart'
             }
           >
+            <defs>
+              <linearGradient id="practice-duration-area" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity="0.35" />
+                <stop offset="100%" stopColor="var(--accent-primary)" stopOpacity="0.02" />
+              </linearGradient>
+            </defs>
+
             {/* Grid lines & Y labels */}
             {[0, 0.5, 1].map((ratio) => {
               const val = Math.round(maxSec * ratio);
@@ -231,49 +257,6 @@ export function PracticeDurationPanel({
                   >
                     {formatDuration(val)}
                   </text>
-                </g>
-              );
-            })}
-
-            {/* Bars */}
-            {points.map((pt, idx) => {
-              const x = padLeft + idx * stepX + (stepX - barW) / 2;
-              const barH = pt.seconds > 0 ? Math.max(3, (pt.seconds / maxSec) * plotH) : 0;
-              const y = padTop + plotH - barH;
-              const showTick =
-                points.length <= 10 ||
-                idx === 0 ||
-                idx === points.length - 1 ||
-                idx % 3 === 0;
-
-              return (
-                <g key={pt.id}>
-                  <rect
-                    x={x}
-                    y={y}
-                    width={barW}
-                    height={barH}
-                    rx={4}
-                    fill={
-                      pt.seconds > 0
-                        ? 'var(--accent-primary)'
-                        : 'var(--bg-subtle)'
-                    }
-                    opacity={pt.seconds > 0 ? 0.9 : 0.4}
-                  >
-                    <title>{pt.tooltip}</title>
-                  </rect>
-                  {showTick && (
-                    <text
-                      x={x + barW / 2}
-                      y={svgHeight - 6}
-                      textAnchor="middle"
-                      fontSize="9.5"
-                      fill="var(--ink-muted)"
-                    >
-                      {pt.label}
-                    </text>
-                  )}
                 </g>
               );
             })}
@@ -303,11 +286,70 @@ export function PracticeDurationPanel({
                 strokeDasharray="2 3"
               />
             )}
+
+            {/* Filled smooth line */}
+            {areaPath && <path d={areaPath} fill="url(#practice-duration-area)" />}
+            {chartPoints.length > 1 && (
+              <path
+                d={linePath}
+                fill="none"
+                stroke="var(--accent-primary)"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+            {chartPoints.map((pt) => (
+              <g
+                key={pt.id}
+                onMouseEnter={(event) =>
+                  showTooltip(event, formatDuration(pt.seconds))
+                }
+                onMouseMove={(event) =>
+                  showTooltip(event, formatDuration(pt.seconds))
+                }
+                onMouseLeave={hideTooltip}
+              >
+                <circle cx={pt.x} cy={pt.y} r="9" fill="transparent" />
+                <circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={pt.seconds > 0 ? 3.2 : 1.8}
+                  fill={pt.seconds > 0 ? 'var(--bg-surface)' : 'var(--accent-primary)'}
+                  stroke="var(--accent-primary)"
+                  strokeWidth="2"
+                  opacity={pt.seconds > 0 ? 1 : 0.45}
+                />
+              </g>
+            ))}
+
+            {/* X axis labels */}
+            {points.map((pt, idx) => {
+              const showTick =
+                points.length <= 10 ||
+                idx === 0 ||
+                idx === points.length - 1 ||
+                idx % 3 === 0;
+              if (!showTick) return null;
+              return (
+                <text
+                  key={pt.id}
+                  x={xForIndex(idx)}
+                  y={svgHeight - 6}
+                  textAnchor="middle"
+                  fontSize="9.5"
+                  fill="var(--ink-muted)"
+                >
+                  {pt.label}
+                </text>
+              );
+            })}
           </svg>
+          <ChartHoverTooltip hover={hover} />
 
           <div className="flex flex-wrap items-center gap-4 text-[11px] text-[var(--ink-muted)] px-1">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[var(--accent-primary)]" />
+              <span className="w-3 h-0.5 rounded-full bg-[var(--accent-primary)]" />
               {view === 'daily' ? 'Daily duration' : 'Card duration'}
             </span>
             {activeData.weekAvgSec > 0 && (

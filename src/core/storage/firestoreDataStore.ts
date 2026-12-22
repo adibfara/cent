@@ -11,6 +11,7 @@ import { DEFAULT_USER_PROGRESS } from '../db/database';
 import type {
   ClipAnalysisRecord,
   ClipBestScoreRecord,
+  ClipReferenceMapRecord,
   ClipSrsRecord,
   ClipTextOverrideRecord,
   FreeSpeechAnalysisRecord,
@@ -40,6 +41,7 @@ const SYNCED_TABLE_DOCS = [
   'clipAnalyses',
   'clipBestScores',
   'freeSpeechAnalyses',
+  'clipReferenceMaps',
 ] as const;
 
 type SyncedTableDocName = (typeof SYNCED_TABLE_DOCS)[number];
@@ -159,6 +161,7 @@ export class FirestoreDataStore implements DataStoreAdapter {
       clipAnalyses: (tableMap.get('clipAnalyses') ?? []) as ClipAnalysisRecord[],
       clipBestScores: (tableMap.get('clipBestScores') ?? []) as ClipBestScoreRecord[],
       freeSpeechAnalyses: (tableMap.get('freeSpeechAnalyses') ?? []) as FreeSpeechAnalysisRecord[],
+      clipReferenceMaps: (tableMap.get('clipReferenceMaps') ?? []) as ClipReferenceMapRecord[],
     };
   }
 
@@ -190,6 +193,7 @@ export class FirestoreDataStore implements DataStoreAdapter {
       clipAnalyses: snapshot.clipAnalyses ?? [],
       clipBestScores: snapshot.clipBestScores ?? [],
       freeSpeechAnalyses: snapshot.freeSpeechAnalyses ?? [],
+      clipReferenceMaps: snapshot.clipReferenceMaps ?? [],
     };
 
     for (const tableName of SYNCED_TABLE_DOCS) {

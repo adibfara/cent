@@ -4,6 +4,7 @@ import type {
   AudioRecording,
   ClipAnalysisRecord,
   ClipBestScoreRecord,
+  ClipReferenceMapRecord,
   ClipSrsRecord,
   ClipTextOverrideRecord,
   FreeSpeechAnalysisRecord,
@@ -29,6 +30,7 @@ export class AccentTrainerDB extends Dexie {
   clipAnalyses!: Table<ClipAnalysisRecord, string>;
   clipBestScores!: Table<ClipBestScoreRecord, string>;
   freeSpeechAnalyses!: Table<FreeSpeechAnalysisRecord, string>;
+  clipReferenceMaps!: Table<ClipReferenceMapRecord, [string, string]>;
 
   constructor(name = 'ModernRPAccentTrainerDB') {
     super(name);
@@ -172,6 +174,10 @@ export class AccentTrainerDB extends Dexie {
       freeSpeechAnalyses: 'id, createdAt',
     });
 
+    this.version(7).stores({
+      clipReferenceMaps: '[clipId+promptVersion], clipId, updatedAt',
+    });
+
     this.use({
       stack: 'dbcore',
       name: 'StorageSyncHook',
@@ -217,6 +223,7 @@ export const ALL_DB_TABLE_NAMES = [
   'clipAnalyses',
   'clipBestScores',
   'freeSpeechAnalyses',
+  'clipReferenceMaps',
 ] as const;
 
 export type DbTableName = (typeof ALL_DB_TABLE_NAMES)[number];

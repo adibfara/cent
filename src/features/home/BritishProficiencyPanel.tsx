@@ -9,6 +9,11 @@ import type { PeriodDelta } from '../../core/curriculum/durationAnalytics';
 import type { ClipAnalysisRecord } from '../../core/types/entities';
 import { getScoreColorVar } from '../speech-analysis/ScoreTrendChart';
 import { Card } from '../../shared/ui/Card';
+import { buildSmoothAreaPath, buildSmoothSegments } from '../../shared/chart/smoothPath';
+import {
+  ChartHoverTooltip,
+  useChartTooltip,
+} from '../../shared/chart/ChartHoverTooltip';
 
 interface BritishProficiencyPanelProps {
   analyses: ClipAnalysisRecord[];
@@ -37,6 +42,7 @@ export function BritishProficiencyPanel({ analyses, todayKey }: BritishProficien
     () => computeProficiencyAnalytics(analyses, todayKey),
     [analyses, todayKey],
   );
+  const { containerRef, hover, showTooltip, hideTooltip } = useChartTooltip();
 
   const points = analytics.series;
   const hasAnyScore = points.some((pt) => pt.score !== null);
@@ -50,10 +56,29 @@ export function BritishProficiencyPanel({ analyses, todayKey }: BritishProficien
   const plotW = svgWidth - padLeft - padRight;
   const plotH = svgHeight - padTop - padBottom;
 
-  const stepX = points.length > 0 ? plotW / points.length : plotW;
-  const barW = Math.max(6, Math.min(16, stepX * 0.62));
-
+  const baselineY = padTop + plotH;
+  const xForIndex = (idx: number) =>
+    points.length <= 1
+      ? padLeft + plotW / 2
+      : padLeft + (idx / (points.length - 1)) * plotW;
   const yForScore = (score: number) => padTop + plotH - (score / 100) * plotH;
+
+  const chartPoints = points.flatMap((pt, idx) =>
+    pt.score === null
+      ? []
+      : [
+          {
+            id: pt.id,
+            x: xForIndex(idx),
+            y: yForScore(pt.score),
+            score: pt.score,
+            tooltip: pt.tooltip,
+          },
+        ],
+  );
+  const smoothOptions = { minY: padTop, maxY: baselineY };
+  const lineSegments = buildSmoothSegments(chartPoints, smoothOptions);
+  const areaPath = buildSmoothAreaPath(chartPoints, baselineY, smoothOptions);
 
   return (
     <Card className="space-y-4">
@@ -134,12 +159,12 @@ export function BritishProficiencyPanel({ analyses, todayKey }: BritishProficien
           Proficiency over the last {PROFICIENCY_WINDOW_DAYS} days.
         </div>
       ) : (
-        <div className="space-y-2">
+        <div ref={containerRef} className="relative space-y-2">
           <svg
             viewBox={`0 0 ${svgWidth} ${svgHeight}`}
             className="w-full h-44 overflow-visible"
             role="img"
-            aria-label="Daily British Proficiency average score bar chart (last 30 days)"
+            aria-label="Daily British Proficiency average score line chart (last 30 days)"
           >
             {/* Grid lines & Y labels */}
             {[0, 50, 100].map((tick) => {
@@ -164,43 +189,6 @@ export function BritishProficiencyPanel({ analyses, todayKey }: BritishProficien
                   >
                     {tick}
                   </text>
-                </g>
-              );
-            })}
-
-            {/* Bars: one per day, height = average daily proficiency score */}
-            {points.map((pt, idx) => {
-              const x = padLeft + idx * stepX + (stepX - barW) / 2;
-              const score = pt.score;
-              const barH = score !== null ? Math.max(3, (score / 100) * plotH) : 0;
-              const y = padTop + plotH - barH;
-              const showTick =
-                idx === 0 || idx === points.length - 1 || idx % 5 === 0;
-
-              return (
-                <g key={pt.id}>
-                  <rect
-                    x={x}
-                    y={y}
-                    width={barW}
-                    height={barH}
-                    rx={3}
-                    fill={score !== null ? getScoreColorVar(score) : 'var(--bg-subtle)'}
-                    opacity={score !== null ? 0.9 : 0.4}
-                  >
-                    <title>{pt.tooltip}</title>
-                  </rect>
-                  {showTick && (
-                    <text
-                      x={x + barW / 2}
-                      y={svgHeight - 6}
-                      textAnchor="middle"
-                      fontSize="9.5"
-                      fill="var(--ink-muted)"
-                    >
-                      {pt.label}
-                    </text>
-                  )}
                 </g>
               );
             })}
@@ -230,11 +218,69 @@ export function BritishProficiencyPanel({ analyses, todayKey }: BritishProficien
                 strokeDasharray="2 3"
               />
             )}
+
+            {/* Filled smooth line: average daily proficiency score */}
+            {areaPath && <path d={areaPath} fill="var(--accent-soft)" opacity="0.7" />}
+            {lineSegments.map((d, idx) => (
+              <path
+                key={`${chartPoints[idx].id}-${chartPoints[idx + 1].id}`}
+                d={d}
+                fill="none"
+                stroke={getScoreColorVar(chartPoints[idx + 1].score)}
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ))}
+            {chartPoints.map((pt) => (
+              <g
+                key={pt.id}
+                onMouseEnter={(event) => showTooltip(event, String(pt.score))}
+                onMouseMove={(event) => showTooltip(event, String(pt.score))}
+                onMouseLeave={hideTooltip}
+              >
+                <circle cx={pt.x} cy={pt.y} r="9" fill="transparent" />
+                <circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r="3.2"
+                  fill="var(--bg-surface)"
+                  stroke={getScoreColorVar(pt.score)}
+                  strokeWidth="2"
+                />
+              </g>
+            ))}
+
+            {/* X axis day labels */}
+            {points.map((pt, idx) => {
+              const showTick =
+                idx === 0 || idx === points.length - 1 || idx % 5 === 0;
+              if (!showTick) return null;
+              return (
+                <text
+                  key={pt.id}
+                  x={xForIndex(idx)}
+                  y={svgHeight - 6}
+                  textAnchor="middle"
+                  fontSize="9.5"
+                  fill="var(--ink-muted)"
+                >
+                  {pt.label}
+                </text>
+              );
+            })}
           </svg>
+          <ChartHoverTooltip hover={hover} />
 
           <div className="flex flex-wrap items-center gap-4 text-[11px] text-[var(--ink-muted)] px-1">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[var(--rate-clean)]" />
+              <span
+                className="w-3 h-0.5 rounded-full"
+                style={{
+                  background:
+                    'linear-gradient(90deg, var(--rate-slipped), var(--rate-shaky), var(--rate-clean), var(--rate-excellent))',
+                }}
+              />
               Daily avg score
             </span>
             {analytics.weekAvgScore !== null && (

@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { HelpCircle, X } from 'lucide-react';
 
-export function SpeechTabGuideButton() {
+export function SpeechTabGuideButton({
+  variant = 'clip',
+}: {
+  variant?: 'clip' | 'free-speech';
+} = {}) {
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -184,15 +188,31 @@ export function SpeechTabGuideButton() {
 
           {/* Display modes */}
           <div className="border-t border-[var(--border-subtle)] pt-2 text-[11px] leading-snug text-[var(--ink-muted)] space-y-0.5">
-            <p>
-              <strong className="text-[var(--ink-secondary)]">Rhythm:</strong> stress + weak forms + active lens
-            </p>
-            <p>
-              <strong className="text-[var(--ink-secondary)]">Full Cues:</strong> rhythm + all sound markers
-            </p>
-            <p>
-              <strong className="text-[var(--ink-secondary)]">Plain Lens:</strong> active lens highlights only
-            </p>
+            {variant === 'clip' ? (
+              <>
+                <p>
+                  <strong className="text-[var(--ink-secondary)]">Video:</strong> actual speaker pauses, weak/strong forms &amp; features
+                </p>
+                <p>
+                  <strong className="text-[var(--ink-secondary)]">Plain Lens:</strong> active lens highlights only
+                </p>
+                <p>
+                  <strong className="text-[var(--ink-secondary)]">Full Cues:</strong> rhythm + all sound markers
+                </p>
+              </>
+            ) : (
+              <>
+                <p>
+                  <strong className="text-[var(--ink-secondary)]">Rhythm:</strong> stress + weak forms + active lens
+                </p>
+                <p>
+                  <strong className="text-[var(--ink-secondary)]">Full Cues:</strong> rhythm + all sound markers
+                </p>
+                <p>
+                  <strong className="text-[var(--ink-secondary)]">Plain Lens:</strong> active lens highlights only
+                </p>
+              </>
+            )}
           </div>
         </div>
       )}

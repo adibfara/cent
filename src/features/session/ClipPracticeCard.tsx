@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Play,
   Pause,
@@ -6,18 +7,27 @@ import {
   Pencil,
   Check,
   X,
+  Sparkles,
+  Loader2,
 } from 'lucide-react';
+import { getAiConfig, hasAiApiKey } from '../../core/ai/aiConfig';
+import {
+  GeminiAnalysisError,
+  getOrCreateReferenceDeliveryMap,
+  REFERENCE_MAP_PROMPT_VERSION,
+} from '../../core/ai/geminiSpeechAnalyzer';
+import { db } from '../../core/db/database';
 import type { LoggedSlip, Rating, VideoClip } from '../../core/types/entities';
 import {
   loadDictionary,
   type DictionaryIndex,
 } from '../../core/dictionary/dictionaryService';
-import type { SpeechTabMode } from '../../core/notation/speechTab';
 import {
   CORE_FEATURES,
   FEATURE_META,
   type FeatureTag,
 } from '../../core/types/taxonomy';
+import { AiSettingsModal } from '../ai/AiSettingsModal';
 import { WordQuickPopover } from '../dictionary/WordQuickPopover';
 import { useAudioRecorder } from '../../shared/audio/useAudioRecorder';
 import { RecordingPlayback } from '../../shared/audio/RecordingPlayback';
@@ -30,6 +40,7 @@ import { useLoopPreference } from '../../shared/media/useLoopPreference';
 import { SpeechTabText } from '../../shared/notation/SpeechTabText';
 import { SpeechTabGuideButton } from '../../shared/notation/SpeechTabGuideButton';
 import { SpeechAnalysisPanel } from './SpeechAnalysisPanel';
+import { VideoDeliveryMapView } from './VideoDeliveryMapView';
 import { Button } from '../../shared/ui/Button';
 import { Card } from '../../shared/ui/Card';
 import { FeatureChip, TagChip } from '../../shared/ui/Primitives';
@@ -43,10 +54,12 @@ interface ClipPracticeCardProps {
 
 const SPEED_OPTIONS = [0.75, 0.85, 1.0] as const;
 
-const TAB_MODES: ReadonlyArray<{ id: SpeechTabMode; label: string }> = [
+type ClipTabMode = 'video' | 'plain' | 'full';
+
+const TAB_MODES: ReadonlyArray<{ id: ClipTabMode; label: string }> = [
+  { id: 'video', label: 'Video' },
   { id: 'plain', label: 'Plain Lens' },
   { id: 'full', label: 'Full Cues' },
-  { id: 'rhythm', label: 'Rhythm' },
 ];
 
 export function ClipPracticeCard({
@@ -55,9 +68,10 @@ export function ClipPracticeCard({
   onRate,
   onUpdateTranscript,
 }: ClipPracticeCardProps) {
-  const hasTranscript = Boolean(clip.transcript?.trim());
+  const trimmedTranscript = clip.transcript?.trim() ?? '';
+  const hasTranscript = Boolean(trimmedTranscript);
   const [activeFeat, setActiveFeat] = useState<FeatureTag>(clip.primaryFeat);
-  const [tabMode, setTabMode] = useState<SpeechTabMode>('plain');
+  const [tabMode, setTabMode] = useState<ClipTabMode>('video');
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useLoopPreference();
   const [speed, setSpeed] = useState<number>(1.0);
@@ -66,21 +80,110 @@ export function ClipPracticeCard({
   const [isEditingText, setIsEditingText] = useState(false);
   const [draftText, setDraftText] = useState(clip.transcript ?? '');
   const [savingText, setSavingText] = useState(false);
+  const [mappingVideo, setMappingVideo] = useState(false);
+  const [videoMapError, setVideoMapError] = useState<string | null>(null);
+  const [videoSettingsOpen, setVideoSettingsOpen] = useState(false);
+  const [videoSettingsReason, setVideoSettingsReason] = useState<string | null>(null);
+  const [pendingVideoMapAfterSave, setPendingVideoMapAfterSave] = useState(false);
 
   const playerRef = useRef<UnifiedClipPlayerHandle | null>(null);
+  const videoMapAbortRef = useRef<AbortController | null>(null);
   const recorder = useAudioRecorder();
+
+  const cachedRefRecord = useLiveQuery(
+    () => db.clipReferenceMaps.get([clip.id, REFERENCE_MAP_PROMPT_VERSION]),
+    [clip.id],
+  );
+
+  const cachedReferenceMap =
+    cachedRefRecord &&
+    cachedRefRecord.referenceMap &&
+    (!cachedRefRecord.transcript || cachedRefRecord.transcript === trimmedTranscript)
+      ? cachedRefRecord.referenceMap
+      : null;
+
+  const cancelVideoMap = useCallback(() => {
+    if (videoMapAbortRef.current) {
+      videoMapAbortRef.current.abort();
+      videoMapAbortRef.current = null;
+    }
+    setMappingVideo(false);
+  }, []);
 
   // Reset card state when moving to a new clip
   useEffect(() => {
+    cancelVideoMap();
     setActiveFeat(clip.primaryFeat);
-    setTabMode('plain');
+    setTabMode('video');
     setPlaying(false);
     setSpeed(1.0);
     setLookupWord(null);
     setIsEditingText(false);
     setDraftText(clip.transcript ?? '');
+    setVideoMapError(null);
+    setPendingVideoMapAfterSave(false);
+    setVideoSettingsReason(null);
     recorder.clearTake();
-  }, [clip.id, clip.primaryFeat]);
+  }, [clip.id, clip.primaryFeat, cancelVideoMap]);
+
+  useEffect(() => {
+    return () => {
+      videoMapAbortRef.current?.abort();
+    };
+  }, []);
+
+  const runVideoMap = useCallback(async () => {
+    const config = getAiConfig();
+    if (!config.apiKey) {
+      setVideoSettingsReason('Enter your Gemini API key to analyze video delivery.');
+      setPendingVideoMapAfterSave(true);
+      setVideoSettingsOpen(true);
+      return;
+    }
+
+    cancelVideoMap();
+    const controller = new AbortController();
+    videoMapAbortRef.current = controller;
+    setMappingVideo(true);
+    setVideoMapError(null);
+
+    try {
+      await getOrCreateReferenceDeliveryMap({
+        clip,
+        apiKey: config.apiKey,
+        modelId: config.modelId,
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (videoMapAbortRef.current !== controller) return;
+      if (err instanceof GeminiAnalysisError && err.code === 'ABORTED') {
+        return;
+      }
+      const message =
+        err instanceof Error ? err.message : 'Failed to analyze video delivery. Please retry.';
+      setVideoMapError(message);
+
+      if (err instanceof GeminiAnalysisError && err.shouldPromptApiKey) {
+        setVideoSettingsReason(message);
+        setPendingVideoMapAfterSave(true);
+        setVideoSettingsOpen(true);
+      }
+    } finally {
+      if (videoMapAbortRef.current === controller) {
+        videoMapAbortRef.current = null;
+        setMappingVideo(false);
+      }
+    }
+  }, [clip, cancelVideoMap]);
+
+  const handleVideoSettingsSaved = () => {
+    const shouldRetry = pendingVideoMapAfterSave && hasAiApiKey();
+    setPendingVideoMapAfterSave(false);
+    setVideoSettingsReason(null);
+    if (shouldRetry) {
+      void runVideoMap();
+    }
+  };
 
   useEffect(() => {
     if (!isEditingText) {
@@ -344,19 +447,82 @@ export function ClipPracticeCard({
                   </div>
                 </div>
               ) : hasTranscript ? (
-                <div className="space-y-1.5 my-auto py-1">
-                  <SpeechTabText
-                    text={clip.transcript ?? ''}
-                    matches={clip.matches}
-                    activeFeat={activeFeat}
-                    mode={tabMode}
-                    dictIndex={dictIndex}
-                    onWordClick={(word) => setLookupWord(word)}
-                  />
-                  <p className="text-[11px] text-[var(--ink-muted)]">
-                    Click any word for IPA &amp; examples
-                  </p>
-                </div>
+                tabMode === 'video' ? (
+                  cachedReferenceMap ? (
+                    <div className="my-auto py-1">
+                      <VideoDeliveryMapView
+                        referenceMap={cachedReferenceMap}
+                        fallbackTranscript={clip.transcript ?? ''}
+                        onWordClick={(word) => setLookupWord(word)}
+                      />
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 my-auto py-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <SpeechTabText
+                            text={clip.transcript ?? ''}
+                            matches={clip.matches}
+                            activeFeat={activeFeat}
+                            mode="plain"
+                            dictIndex={dictIndex}
+                            onWordClick={(word) => setLookupWord(word)}
+                          />
+                        </div>
+                        {mappingVideo ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label="Cancel video analysis"
+                            title="Cancel video analysis"
+                            onClick={cancelVideoMap}
+                            className="shrink-0 px-2 py-1 text-[11px] text-[var(--ink-muted)]"
+                          >
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            <span>Cancel</span>
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label="Analyze video delivery"
+                            title="Analyze how the speaker delivers this clip"
+                            onClick={() => void runVideoMap()}
+                            className="shrink-0 px-2 py-1 text-[11px] text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                          >
+                            <Sparkles className="w-3 h-3" />
+                            <span>Analyze video</span>
+                          </Button>
+                        )}
+                      </div>
+                      {videoMapError && !mappingVideo && (
+                        <p
+                          role="alert"
+                          className="text-[11px] text-[var(--rate-slipped)] leading-snug"
+                        >
+                          {videoMapError}
+                        </p>
+                      )}
+                      <p className="text-[11px] text-[var(--ink-muted)]">
+                        Click any word for IPA &amp; examples
+                      </p>
+                    </div>
+                  )
+                ) : (
+                  <div className="space-y-1.5 my-auto py-1">
+                    <SpeechTabText
+                      text={clip.transcript ?? ''}
+                      matches={clip.matches}
+                      activeFeat={activeFeat}
+                      mode={tabMode}
+                      dictIndex={dictIndex}
+                      onWordClick={(word) => setLookupWord(word)}
+                    />
+                    <p className="text-[11px] text-[var(--ink-muted)]">
+                      Click any word for IPA &amp; examples
+                    </p>
+                  </div>
+                )
               ) : (
                 <div className="rounded-xl bg-[var(--accent-soft)] px-3 py-2.5 text-xs font-medium text-[var(--accent-primary)] my-auto">
                   No transcript yet — shadow directly by ear.
@@ -421,6 +587,17 @@ export function ClipPracticeCard({
       </div>
 
       <WordQuickPopover word={lookupWord} onClose={() => setLookupWord(null)} />
+
+      <AiSettingsModal
+        open={videoSettingsOpen}
+        onClose={() => {
+          setVideoSettingsOpen(false);
+          setPendingVideoMapAfterSave(false);
+          setVideoSettingsReason(null);
+        }}
+        onSaved={handleVideoSettingsSaved}
+        reason={videoSettingsReason}
+      />
     </Card>
   );
 }
