@@ -28,6 +28,7 @@ import {
 } from '../../core/dictionary/dictionaryService';
 import { analyzeWordForModernSsb } from '../../core/dictionary/ssbAnalyzer';
 import type { ResolvedSegment } from '../../core/transcripts/types';
+import { CopyClipButton } from '../../shared/media/CopyClipButton';
 import {
   UnifiedClipPlayer,
   type UnifiedClipPlayerHandle,
@@ -670,23 +671,32 @@ function ExampleCard({
               <Button
                 size="sm"
                 variant="primary"
+                aria-label={playing ? 'Pause' : 'Play Clip'}
+                title={playing ? 'Pause' : 'Play Clip'}
+                className="px-2"
                 onClick={() => {
                   if (playing) playerRef.current?.pause();
                   else playerRef.current?.playRange();
                 }}
               >
                 {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                {playing ? 'Pause' : 'Play Clip'}
               </Button>
               <Button
                 size="sm"
                 variant={loop ? 'warm' : 'secondary'}
+                aria-label={`Loop: ${loop ? 'On' : 'Off'}`}
+                title={`Loop: ${loop ? 'On' : 'Off'}`}
                 aria-pressed={loop}
+                className="px-2"
                 onClick={() => setLoop((v) => !v)}
               >
                 <Repeat className="w-3.5 h-3.5" />
-                Loop: {loop ? 'On' : 'Off'}
               </Button>
+              <CopyClipButton
+                videoUrl={segment.youtubeUrl}
+                startSec={segment.startSec}
+                endSec={segment.endSec}
+              />
             </div>
             <div className="flex items-center gap-1" role="group" aria-label="Playback speed">
               {SPEED_OPTIONS.map((rate) => (

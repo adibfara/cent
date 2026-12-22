@@ -22,6 +22,7 @@ import {
 import { WordQuickPopover } from '../dictionary/WordQuickPopover';
 import { useAudioRecorder } from '../../shared/audio/useAudioRecorder';
 import { RecordingPlayback } from '../../shared/audio/RecordingPlayback';
+import { CopyClipButton } from '../../shared/media/CopyClipButton';
 import {
   UnifiedClipPlayer,
   type UnifiedClipPlayerHandle,
@@ -237,24 +238,34 @@ export function ClipPracticeCard({
                 <Button
                   variant="primary"
                   size="sm"
+                  aria-label={playing ? 'Pause' : 'Play Clip'}
+                  title={playing ? 'Pause' : 'Play Clip'}
+                  className="px-2"
                   onClick={() => {
                     if (playing) playerRef.current?.pause();
                     else playerRef.current?.playRange();
                   }}
                 >
                   {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                  {playing ? 'Pause' : 'Play Clip'}
                 </Button>
 
                 <Button
                   variant={loop ? 'warm' : 'secondary'}
                   size="sm"
+                  aria-label={`Loop: ${loop ? 'On' : 'Off'}`}
+                  title={`Loop: ${loop ? 'On' : 'Off'}`}
                   aria-pressed={loop}
+                  className="px-2"
                   onClick={() => setLoop((v) => !v)}
                 >
                   <Repeat className="w-3.5 h-3.5" />
-                  Loop: {loop ? 'On' : 'Off'}
                 </Button>
+
+                <CopyClipButton
+                  videoUrl={clip.videoUrl}
+                  startSec={clip.startSec}
+                  endSec={clip.endSec}
+                />
               </div>
 
               <div className="flex items-center gap-1" role="group" aria-label="Playback speed">

@@ -15,6 +15,7 @@ import {
 } from '../../core/db/actions';
 import { buildClipQueue, type ClipQueueItem } from '../../core/srs/scheduler';
 import { toLocalDateKey } from '../../core/streak/streakEngine';
+import { RecordingDownloadButton } from '../../shared/audio/RecordingDownloadButton';
 import type { RecordedTake } from '../../shared/audio/useAudioRecorder';
 import type { AudioRecording, Rating, VideoClip } from '../../core/types/entities';
 import { FEATURE_META, type FeatureTag } from '../../core/types/taxonomy';
@@ -581,7 +582,14 @@ function LiveTransferBlock({
           <p className="text-xs font-semibold text-[var(--ink-secondary)]">
             Today&apos;s Recording
           </p>
-          <audio src={playbackUrl} controls className="w-full h-10" />
+          <div className="flex items-center gap-2">
+            <audio src={playbackUrl} controls className="flex-1 min-w-0 w-full h-10" />
+            <RecordingDownloadButton
+              url={playbackUrl}
+              blob={recorder.lastTake?.blob ?? todayRecording?.blob}
+              mimeType={recorder.lastTake?.mimeType ?? todayRecording?.mimeType}
+            />
+          </div>
         </div>
       )}
 
@@ -708,7 +716,14 @@ function DelayedAuditBlock({
       </div>
 
       {audioUrl ? (
-        <audio src={audioUrl} controls className="w-full h-10" />
+        <div className="flex items-center gap-2">
+          <audio src={audioUrl} controls className="flex-1 min-w-0 w-full h-10" />
+          <RecordingDownloadButton
+            url={audioUrl}
+            blob={recording.blob}
+            mimeType={recording.mimeType}
+          />
+        </div>
       ) : (
         <p className="text-xs text-[var(--ink-muted)]">
           (Silent/placeholder recording from previous session)
