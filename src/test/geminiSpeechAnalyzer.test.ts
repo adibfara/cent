@@ -206,7 +206,7 @@ describe('geminiSpeechAnalyzer (two-pass cached Modern RP evaluator)', () => {
     expect(ANALYSIS_RESPONSE_SCHEMA.properties.nailed.nullable).toBe(true);
   });
 
-  it('computes weighted 0-100 scores (30/30/25/15), filters to high-confidence tips, and sorts major before minor', () => {
+  it('computes weighted 0-100 scores (30/30/25/15), keeps all confidence levels, and sorts major before minor', () => {
     expect(
       computeWeightedClipScore({
         vowels: 5,
@@ -253,7 +253,7 @@ describe('geminiSpeechAnalyzer (two-pass cached Modern RP evaluator)', () => {
             youDid: 'Unclear',
             fix: 'Keep it light.',
             severity: 'major',
-            confidence: 'medium', // MUST be discarded
+            confidence: 'medium',
           },
           {
             word: 'better',
@@ -269,7 +269,7 @@ describe('geminiSpeechAnalyzer (two-pass cached Modern RP evaluator)', () => {
             youDid: 'Full to',
             fix: 'Reduce to schwa.',
             severity: 'minor',
-            confidence: 'low', // MUST be discarded
+            confidence: 'low',
           },
           {
             word: 'world',
@@ -293,7 +293,7 @@ describe('geminiSpeechAnalyzer (two-pass cached Modern RP evaluator)', () => {
             youDid: 'Long vowel',
             fix: 'Clip the vowel shorter.',
             severity: 'minor',
-            confidence: 'high', // 5th high tip -> capped at 4
+            confidence: 'high', // 5th+ tip -> capped at 4
           },
         ],
       }),
@@ -312,12 +312,17 @@ describe('geminiSpeechAnalyzer (two-pass cached Modern RP evaluator)', () => {
     expect(parsed.tips).toHaveLength(4);
     // Major tips sorted before minor, preserving relative order
     expect(parsed.tips.map((t) => `${t.severity}:${t.word}`)).toEqual([
+      'major:maybe-slip',
       'major:better',
       'major:world',
       'minor:medium',
-      'minor:could',
     ]);
-    expect(parsed.tips.every((t) => t.confidence === 'high')).toBe(true);
+    expect(parsed.tips.map((t) => t.confidence)).toEqual([
+      'medium',
+      'high',
+      'high',
+      'high',
+    ]);
   });
 
   it('zeroes scores and strips tips/nailed when audit.speechValid is false', () => {
@@ -448,13 +453,15 @@ describe('geminiSpeechAnalyzer (two-pass cached Modern RP evaluator)', () => {
     const cachedRow = await db.clipReferenceMaps.get([clip.id, REFERENCE_MAP_PROMPT_VERSION]);
     expect(cachedRow?.referenceMap).toEqual(refMap);
 
-    // Audit stripped from returned ClipAnalysisRecord; medium tip discarded
+    // Audit stripped from returned ClipAnalysisRecord; medium-confidence tip kept
     expect('audit' in first).toBe(false);
     expect(first.overallScore).toBe(85);
     expect(first.nailed).toBe('Clean weak forms on could and a');
-    expect(first.tips).toHaveLength(1);
+    expect(first.tips).toHaveLength(2);
     expect(first.tips[0].word).toBe('world');
     expect(first.tips[0].severity).toBe('major');
+    expect(first.tips[1].word).toBe('medium');
+    expect(first.tips[1].confidence).toBe('medium');
 
     // Attempt 2 (cache hit -> only 1 additional Gemini call = 3 total)
     const second = await analyzeRecordingWithGemini({
@@ -576,6 +583,63 @@ describe('geminiSpeechAnalyzer (two-pass cached Modern RP evaluator)', () => {
     ).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
     expect(failFetch).toHaveBeenCalledTimes(2);
     expect(await db.clipReferenceMaps.get([badClip.id, REFERENCE_MAP_PROMPT_VERSION])).toBeUndefined();
+  });
+
+  it('uses modelId for Pass 1 and evaluationModelId (default gemini-helium) for Pass 2', async () => {
+    const clip = makeClip({ id: 'split-model-clip' });
+    const refMap = makeReferenceMap();
+    const pass2Payload = {
+      audit: { speechValid: true, notes: [] },
+      scores: {
+        vowels: 5,
+        consonantsAndNonRhoticity: 5,
+        rhythmStressLinking: 5,
+        intonation: 5,
+      },
+      verdict: 'Sounds natural Modern RP throughout.',
+      nailed: null,
+      tips: [],
+    };
+
+    // Pass 1 -> modelId, Pass 2 -> default evaluation model (gemini-helium)
+    const defaultEvalFetch = vi
+      .fn()
+      .mockResolvedValueOnce(makeJsonResponse(refMap))
+      .mockResolvedValueOnce(makeJsonResponse(pass2Payload));
+    const withDefaultEval = await analyzeRecordingWithGemini({
+      clip,
+      audioBlob: new Blob(['abc'], { type: 'audio/webm' }),
+      audioMimeType: 'audio/webm',
+      apiKey: 'key',
+      modelId: 'gemini-flash-latest',
+      fetchImpl: defaultEvalFetch as unknown as typeof fetch,
+    });
+    const [p1Url] = defaultEvalFetch.mock.calls[0] as [string];
+    const [p2Url] = defaultEvalFetch.mock.calls[1] as [string];
+    expect(p1Url).toContain('/models/gemini-flash-latest:generateContent');
+    expect(p2Url).toContain('/models/gemini-helium:generateContent');
+    expect(withDefaultEval.modelId).toBe('gemini-helium');
+
+    // Explicit evaluationModelId overrides the default for Pass 2 only
+    const clip2 = makeClip({ id: 'split-model-clip-2' });
+    const customEvalFetch = vi
+      .fn()
+      .mockResolvedValueOnce(makeJsonResponse(refMap))
+      .mockResolvedValueOnce(makeJsonResponse(pass2Payload));
+    const withCustomEval = await analyzeRecordingWithGemini({
+      clip: clip2,
+      audioBlob: new Blob(['abc'], { type: 'audio/webm' }),
+      audioMimeType: 'audio/webm',
+      apiKey: 'key',
+      modelId: 'gemini-flash-latest',
+      evaluationModelId: 'gemini-eval-custom',
+      fetchImpl: customEvalFetch as unknown as typeof fetch,
+    });
+    const [c1Url] = customEvalFetch.mock.calls[0] as [string];
+    const [c2Url] = customEvalFetch.mock.calls[1] as [string];
+    expect(c1Url).toContain('/models/gemini-flash-latest:generateContent');
+    expect(c2Url).toContain('/models/gemini-eval-custom:generateContent');
+    expect(withCustomEval.modelId).toBe('gemini-eval-custom');
   });
 
   it('maps missing key, auth errors, private videos, and invalid models to typed errors', async () => {

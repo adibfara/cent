@@ -1,13 +1,17 @@
 export const GEMINI_API_KEY_STORAGE_KEY = 'ssb-studio:gemini-api-key';
 export const GEMINI_MODEL_ID_STORAGE_KEY = 'ssb-studio:gemini-model-id';
+export const GEMINI_EVALUATION_MODEL_ID_STORAGE_KEY = 'ssb-studio:gemini-evaluation-model-id';
 export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest';
+export const DEFAULT_GEMINI_EVALUATION_MODEL = 'gemini-helium';
 export const DEFAULT_GEMINI_TRANSCRIPTION_MODEL = 'gemini-flash-lite-latest';
 
 export interface AiConfig {
   apiKey: string;
   modelId: string;
+  evaluationModelId: string;
   keySource: 'local' | 'env' | 'none';
   modelSource: 'local' | 'env' | 'default';
+  evaluationModelSource: 'local' | 'env' | 'default';
 }
 
 type AiConfigListener = (config: AiConfig) => void;
@@ -42,7 +46,11 @@ function safeRemoveItem(key: string): void {
 }
 
 function readEnv(
-  key: 'VITE_GEMINI_API_KEY' | 'VITE_GEMINI_MODEL' | 'VITE_GEMINI_TRANSCRIPTION_MODEL',
+  key:
+    | 'VITE_GEMINI_API_KEY'
+    | 'VITE_GEMINI_MODEL'
+    | 'VITE_GEMINI_EVALUATION_MODEL'
+    | 'VITE_GEMINI_TRANSCRIPTION_MODEL',
 ): string {
   const val = import.meta.env?.[key];
   return typeof val === 'string' ? val.trim() : '';
@@ -63,7 +71,25 @@ export function getAiConfig(): AiConfig {
       ? 'env'
       : 'default';
 
-  return { apiKey, modelId, keySource, modelSource };
+  const storedEvaluationModel =
+    safeGetItem(GEMINI_EVALUATION_MODEL_ID_STORAGE_KEY)?.trim() ?? '';
+  const envEvaluationModel = readEnv('VITE_GEMINI_EVALUATION_MODEL');
+  const evaluationModelId =
+    storedEvaluationModel || envEvaluationModel || DEFAULT_GEMINI_EVALUATION_MODEL;
+  const evaluationModelSource: AiConfig['evaluationModelSource'] = storedEvaluationModel
+    ? 'local'
+    : envEvaluationModel
+      ? 'env'
+      : 'default';
+
+  return {
+    apiKey,
+    modelId,
+    evaluationModelId,
+    keySource,
+    modelSource,
+    evaluationModelSource,
+  };
 }
 
 export function hasAiApiKey(): boolean {
@@ -85,7 +111,11 @@ function notify(): void {
   }
 }
 
-export function setAiConfig(update: { apiKey?: string; modelId?: string }): AiConfig {
+export function setAiConfig(update: {
+  apiKey?: string;
+  modelId?: string;
+  evaluationModelId?: string;
+}): AiConfig {
   if (update.apiKey !== undefined) {
     const trimmed = update.apiKey.trim();
     if (trimmed) {
@@ -101,6 +131,15 @@ export function setAiConfig(update: { apiKey?: string; modelId?: string }): AiCo
       safeSetItem(GEMINI_MODEL_ID_STORAGE_KEY, trimmed);
     } else {
       safeRemoveItem(GEMINI_MODEL_ID_STORAGE_KEY);
+    }
+  }
+
+  if (update.evaluationModelId !== undefined) {
+    const trimmed = update.evaluationModelId.trim();
+    if (trimmed && trimmed !== DEFAULT_GEMINI_EVALUATION_MODEL) {
+      safeSetItem(GEMINI_EVALUATION_MODEL_ID_STORAGE_KEY, trimmed);
+    } else {
+      safeRemoveItem(GEMINI_EVALUATION_MODEL_ID_STORAGE_KEY);
     }
   }
 

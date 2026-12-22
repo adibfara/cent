@@ -3,8 +3,10 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import {
+  DEFAULT_GEMINI_EVALUATION_MODEL,
   DEFAULT_GEMINI_MODEL,
   GEMINI_API_KEY_STORAGE_KEY,
+  GEMINI_EVALUATION_MODEL_ID_STORAGE_KEY,
   GEMINI_MODEL_ID_STORAGE_KEY,
   getAiConfig,
 } from '../core/ai/aiConfig';
@@ -160,18 +162,27 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
 
     expect(screen.getByText(/AI Speech Analysis \(Gemini\)/i)).toBeInTheDocument();
     const keyInput = screen.getByLabelText(/Gemini API Key/i);
-    const modelInput = screen.getByLabelText(/Model ID/i);
+    const modelInput = screen.getByLabelText(/^Model ID$/i);
+    const evaluationModelInput = screen.getByLabelText(/Evaluation Model ID/i);
     expect(modelInput).toHaveValue('gemini-flash-latest');
+    expect(evaluationModelInput).toHaveValue(DEFAULT_GEMINI_EVALUATION_MODEL);
+    expect(evaluationModelInput).toHaveValue('gemini-helium');
 
     await user.type(keyInput, 'AIzaTestLocalKey');
     await user.clear(modelInput);
     await user.type(modelInput, 'gemini-custom-model');
+    await user.clear(evaluationModelInput);
+    await user.type(evaluationModelInput, 'gemini-custom-eval-model');
     await user.click(screen.getByRole('button', { name: /Save AI Settings/i }));
 
     expect(window.localStorage.getItem(GEMINI_API_KEY_STORAGE_KEY)).toBe('AIzaTestLocalKey');
     expect(window.localStorage.getItem(GEMINI_MODEL_ID_STORAGE_KEY)).toBe('gemini-custom-model');
+    expect(window.localStorage.getItem(GEMINI_EVALUATION_MODEL_ID_STORAGE_KEY)).toBe(
+      'gemini-custom-eval-model',
+    );
     expect(getAiConfig().apiKey).toBe('AIzaTestLocalKey');
     expect(getAiConfig().modelId).toBe('gemini-custom-model');
+    expect(getAiConfig().evaluationModelId).toBe('gemini-custom-eval-model');
 
     // Verify API key is NEVER included in synced snapshots
     const snapshot = await localDataStore.readSnapshot();
@@ -271,10 +282,10 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
                             confidence: 'high',
                           },
                           {
-                            word: 'filtered-out-tip',
+                            word: 'weak-a',
                             speakerDid: 'Weak a',
                             youDid: 'Strong a',
-                            fix: 'Should not appear in UI.',
+                            fix: 'Relax the vowel.',
                             severity: 'major',
                             confidence: 'medium',
                           },
@@ -335,17 +346,17 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
     await user.type(screen.getByLabelText(/Gemini API Key/i), 'AIzaFromPopup');
     await user.click(screen.getByRole('button', { name: /Save AI Settings/i }));
 
-    // Automatically runs two-pass analysis and shows newer verdict + nailed + 4-axis rubric + high-confidence tips
+    // Automatically runs two-pass analysis and shows newer verdict + nailed + 4-axis rubric + tips
     expect(await screen.findByText('Newer attempt verdict.')).toBeInTheDocument();
     expect(screen.getByText('85')).toBeInTheDocument();
     expect(await screen.findByText('Best 85')).toBeInTheDocument();
     expect(screen.getByText('Crisp weak form on could')).toBeInTheDocument();
     expect(screen.getByText('5/5')).toBeInTheDocument();
     expect(screen.getByText('Drop the middle vowel.')).toBeInTheDocument();
-    expect(screen.getByText('Major')).toBeInTheDocument();
+    expect(screen.getByText('Relax the vowel.')).toBeInTheDocument();
+    expect(screen.getAllByText('Major')).toHaveLength(2);
     expect(screen.getByText('Minor')).toBeInTheDocument();
-    // Medium-confidence tips and internal audit notes must never render in UI
-    expect(screen.queryByText('Should not appear in UI.')).not.toBeInTheDocument();
+    // Internal audit notes must never render in UI
     expect(screen.queryByText(/SECRET_INTERNAL_AUDIT_NOTE/)).not.toBeInTheDocument();
     expect(screen.getByText('2 / 2')).toBeInTheDocument();
     expect(await db.clipReferenceMaps.count()).toBe(1);

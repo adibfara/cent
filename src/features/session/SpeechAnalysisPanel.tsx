@@ -205,6 +205,7 @@ export function SpeechAnalysisPanel({
         audioMimeType: lastTake.mimeType,
         apiKey: config.apiKey,
         modelId: config.modelId,
+        evaluationModelId: config.evaluationModelId,
         signal: controller.signal,
       });
 
@@ -478,7 +479,7 @@ export function SpeechAnalysisPanel({
             </div>
           )}
 
-          {/* Concise word-level tips (high-confidence only, major before minor) */}
+          {/* Concise word-level tips (major before minor, all confidence levels) */}
           {current.tips.length > 0 && (
             <ul className="flex flex-col border-t border-[var(--border-subtle)]">
               {current.tips.map((tip, idx) => (

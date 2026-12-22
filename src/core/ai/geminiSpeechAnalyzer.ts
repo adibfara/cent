@@ -8,11 +8,15 @@ import type {
   ReferenceLinkingBoundary,
   ReferenceNotableFeature,
   SpeechAnalysisTip,
+  SpeechTipConfidence,
   SpeechTipSeverity,
   VideoClip,
 } from '../types/entities';
 import { extractYouTubeId } from '../../shared/media/UnifiedClipPlayer';
-import { DEFAULT_GEMINI_MODEL } from './aiConfig';
+import {
+  DEFAULT_GEMINI_EVALUATION_MODEL,
+  DEFAULT_GEMINI_MODEL,
+} from './aiConfig';
 import {
   encodeAudioBlobToBase64,
   GeminiAnalysisError,
@@ -520,33 +524,33 @@ export function parseGeminiAnalysisJson(rawJsonText: string): ParsedGeminiAnalys
   const nailed = nailedRaw || null;
 
   const rawTips = Array.isArray(obj.tips) ? obj.tips : [];
-  const highConfidenceTips: SpeechAnalysisTip[] = [];
+  const parsedTips: SpeechAnalysisTip[] = [];
   for (const item of rawTips) {
     if (!item || typeof item !== 'object') continue;
     const t = item as Record<string, unknown>;
-    // Strictly keep high-confidence tips only; discard medium and low
-    if (t.confidence !== 'high') continue;
     const word = cleanSpeechText(t.word);
     const speakerDid = cleanSpeechText(t.speakerDid);
     const youDid = cleanSpeechText(t.youDid);
     const fix = cleanSpeechText(t.fix);
     if (!word && !fix) continue;
     const severity: SpeechTipSeverity = t.severity === 'major' ? 'major' : 'minor';
-    highConfidenceTips.push({
+    const confidence: SpeechTipConfidence =
+      t.confidence === 'high' || t.confidence === 'low' ? t.confidence : 'medium';
+    parsedTips.push({
       word: word || 'General',
       speakerDid,
       youDid,
       fix,
       severity,
-      confidence: 'high',
+      confidence,
     });
   }
 
   // Sort major tips before minor (preserving relative order within each severity), cap at 4
-  highConfidenceTips.sort(
+  parsedTips.sort(
     (a, b) => (a.severity === 'major' ? 0 : 1) - (b.severity === 'major' ? 0 : 1),
   );
-  const tips = highConfidenceTips.slice(0, 4);
+  const tips = parsedTips.slice(0, 4);
 
   return { audit, overallScore, rubric, verdict, nailed, tips };
 }
@@ -692,7 +696,10 @@ export async function analyzeRecordingWithGemini(params: {
   audioBlob: Blob;
   audioMimeType: string;
   apiKey: string;
+  /** Model used for Pass 1 (Reference Delivery Map from the clip audio). */
   modelId?: string;
+  /** Model used for Pass 2 (evaluating the user's recording against the reference). */
+  evaluationModelId?: string;
   promptVersion?: string;
   referenceMapStore?: ReferenceMapCacheStore;
   signal?: AbortSignal;
@@ -704,6 +711,7 @@ export async function analyzeRecordingWithGemini(params: {
     audioMimeType,
     apiKey,
     modelId = DEFAULT_GEMINI_MODEL,
+    evaluationModelId = DEFAULT_GEMINI_EVALUATION_MODEL,
     promptVersion = REFERENCE_MAP_PROMPT_VERSION,
     referenceMapStore = defaultReferenceMapStore,
     signal,
@@ -712,6 +720,8 @@ export async function analyzeRecordingWithGemini(params: {
 
   const trimmedKey = requireGeminiApiKey(apiKey);
   const trimmedModel = modelId.trim() || DEFAULT_GEMINI_MODEL;
+  const trimmedEvaluationModel =
+    evaluationModelId.trim() || DEFAULT_GEMINI_EVALUATION_MODEL;
 
   // Validate URL, timestamps, and user audio before calling Gemini
   buildYouTubeAudioOnlyPart(clip);
@@ -738,7 +748,7 @@ export async function analyzeRecordingWithGemini(params: {
 
   const response = await generateGeminiContentWithUsage({
     apiKey: trimmedKey,
-    modelId: trimmedModel,
+    modelId: trimmedEvaluationModel,
     body,
     signal,
     fetchImpl,
@@ -763,7 +773,7 @@ export async function analyzeRecordingWithGemini(params: {
     id: `anl-${now}-${Math.random().toString(36).slice(2, 7)}`,
     clipId: clip.id,
     transcript: clip.transcript?.trim() ?? '',
-    modelId: trimmedModel,
+    modelId: trimmedEvaluationModel,
     overallScore: parsed.overallScore,
     rubric: parsed.rubric,
     verdict: parsed.verdict,

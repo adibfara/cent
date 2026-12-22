@@ -24,17 +24,69 @@ function buildSmoothCurves(
   const maxY = options.maxY ?? Infinity;
   const tension = options.tension ?? 1;
 
+  const n = points.length;
+  const dx: number[] = [];
+  const slopes: number[] = [];
+  for (let i = 0; i < n - 1; i += 1) {
+    const width = points[i + 1].x - points[i].x;
+    dx.push(width);
+    slopes.push(width === 0 ? 0 : (points[i + 1].y - points[i].y) / width);
+  }
+
+  const sign = (value: number) => (value > 0 ? 1 : value < 0 ? -1 : 0);
+  const tangents = new Array<number>(n).fill(0);
+
+  if (n === 2) {
+    tangents[0] = slopes[0];
+    tangents[1] = slopes[0];
+  } else {
+    // Monotone cubic Hermite tangents (Fritsch-Carlson / PCHIP).
+    // Handles unevenly spaced x values (e.g. skipped days) without loops
+    // or overshooting the data range.
+    tangents[0] =
+      ((2 * dx[0] + dx[1]) * slopes[0] - dx[0] * slopes[1]) / (dx[0] + dx[1]);
+    if (sign(tangents[0]) !== sign(slopes[0])) {
+      tangents[0] = 0;
+    } else if (sign(slopes[0]) !== sign(slopes[1]) && Math.abs(tangents[0]) > 3 * Math.abs(slopes[0])) {
+      tangents[0] = 3 * slopes[0];
+    }
+
+    for (let i = 1; i < n - 1; i += 1) {
+      const prev = slopes[i - 1];
+      const next = slopes[i];
+      if (prev === 0 || next === 0 || sign(prev) !== sign(next)) {
+        tangents[i] = 0;
+      } else {
+        const w1 = 2 * dx[i] + dx[i - 1];
+        const w2 = dx[i] + 2 * dx[i - 1];
+        tangents[i] = (w1 + w2) / (w1 / prev + w2 / next);
+      }
+    }
+
+    const last = n - 1;
+    tangents[last] =
+      ((2 * dx[last - 1] + dx[last - 2]) * slopes[last - 1] -
+        dx[last - 1] * slopes[last - 2]) /
+      (dx[last - 1] + dx[last - 2]);
+    if (sign(tangents[last]) !== sign(slopes[last - 1])) {
+      tangents[last] = 0;
+    } else if (
+      sign(slopes[last - 1]) !== sign(slopes[last - 2]) &&
+      Math.abs(tangents[last]) > 3 * Math.abs(slopes[last - 1])
+    ) {
+      tangents[last] = 3 * slopes[last - 1];
+    }
+  }
+
   const curves: string[] = [];
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const p0 = points[i - 1] ?? points[i];
+  for (let i = 0; i < n - 1; i += 1) {
     const p1 = points[i];
     const p2 = points[i + 1];
-    const p3 = points[i + 2] ?? p2;
-
-    const cp1x = p1.x + ((p2.x - p0.x) / 6) * tension;
-    const cp1y = clamp(p1.y + ((p2.y - p0.y) / 6) * tension, minY, maxY);
-    const cp2x = p2.x - ((p3.x - p1.x) / 6) * tension;
-    const cp2y = clamp(p2.y - ((p3.y - p1.y) / 6) * tension, minY, maxY);
+    const third = dx[i] / 3;
+    const cp1x = p1.x + third;
+    const cp1y = clamp(p1.y + third * tangents[i] * tension, minY, maxY);
+    const cp2x = p2.x - third;
+    const cp2y = clamp(p2.y - third * tangents[i + 1] * tension, minY, maxY);
 
     curves.push(
       `C ${fmt(cp1x)} ${fmt(cp1y)}, ${fmt(cp2x)} ${fmt(cp2y)}, ${fmt(p2.x)} ${fmt(p2.y)}`,

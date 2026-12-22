@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, Eye, EyeOff, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import {
   clearAiApiKey,
+  DEFAULT_GEMINI_EVALUATION_MODEL,
   DEFAULT_GEMINI_MODEL,
   getAiConfig,
   setAiConfig,
@@ -23,6 +24,9 @@ export function AiSettingsForm({
   const [config, setConfig] = useState(getAiConfig);
   const [apiKeyInput, setApiKeyInput] = useState(config.apiKey);
   const [modelInput, setModelInput] = useState(config.modelId);
+  const [evaluationModelInput, setEvaluationModelInput] = useState(
+    config.evaluationModelId,
+  );
   const [showKey, setShowKey] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
@@ -43,9 +47,11 @@ export function AiSettingsForm({
     const next = setAiConfig({
       apiKey: apiKeyInput,
       modelId: modelInput || DEFAULT_GEMINI_MODEL,
+      evaluationModelId: evaluationModelInput || DEFAULT_GEMINI_EVALUATION_MODEL,
     });
     setApiKeyInput(next.apiKey);
     setModelInput(next.modelId);
+    setEvaluationModelInput(next.evaluationModelId);
     setSavedNotice(true);
     onSaved?.();
   };
@@ -60,9 +66,15 @@ export function AiSettingsForm({
     setModelInput(DEFAULT_GEMINI_MODEL);
   };
 
+  const handleResetEvaluationModel = () => {
+    setEvaluationModelInput(DEFAULT_GEMINI_EVALUATION_MODEL);
+  };
+
   const isDirty =
     apiKeyInput.trim() !== config.apiKey ||
-    (modelInput.trim() || DEFAULT_GEMINI_MODEL) !== config.modelId;
+    (modelInput.trim() || DEFAULT_GEMINI_MODEL) !== config.modelId ||
+    (evaluationModelInput.trim() || DEFAULT_GEMINI_EVALUATION_MODEL) !==
+      config.evaluationModelId;
 
   return (
     <form onSubmit={handleSave} className={compact ? 'space-y-3' : 'space-y-4'}>
@@ -153,6 +165,35 @@ export function AiSettingsForm({
           value={modelInput}
           onChange={(e) => setModelInput(e.target.value)}
           placeholder={DEFAULT_GEMINI_MODEL}
+          spellCheck={false}
+          className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-mono text-[var(--ink-primary)]"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor={compact ? 'profile-gemini-evaluation-model-id' : 'modal-gemini-evaluation-model-id'}
+            className="text-xs font-semibold text-[var(--ink-primary)]"
+          >
+            Evaluation Model ID
+          </label>
+          {evaluationModelInput.trim() !== DEFAULT_GEMINI_EVALUATION_MODEL && (
+            <button
+              type="button"
+              onClick={handleResetEvaluationModel}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" /> Reset to {DEFAULT_GEMINI_EVALUATION_MODEL}
+            </button>
+          )}
+        </div>
+        <input
+          id={compact ? 'profile-gemini-evaluation-model-id' : 'modal-gemini-evaluation-model-id'}
+          type="text"
+          value={evaluationModelInput}
+          onChange={(e) => setEvaluationModelInput(e.target.value)}
+          placeholder={DEFAULT_GEMINI_EVALUATION_MODEL}
           spellCheck={false}
           className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-mono text-[var(--ink-primary)]"
         />
