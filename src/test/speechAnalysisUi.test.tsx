@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import {
@@ -364,6 +364,6 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
     await user.click(screen.getByRole('button', { name: /^Practice$/i }));
     const dialog = await screen.findByRole('dialog', { name: /Practice Card/i });
     expect(dialog).toBeInTheDocument();
-    expect(await screen.findByText(/Step 1 · Blind Attempt/i)).toBeInTheDocument();
+    expect(await within(dialog).findByRole('button', { name: /^Clean$/i })).toBeInTheDocument();
   });
 });

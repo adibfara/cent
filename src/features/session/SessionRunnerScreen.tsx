@@ -13,7 +13,11 @@ import {
   saveClipTranscriptOverride,
   saveLiveRecording,
 } from '../../core/db/actions';
-import { buildClipQueue, type ClipQueueItem } from '../../core/srs/scheduler';
+import {
+  buildClipQueue,
+  resolveClipQueueByIds,
+  type ClipQueueItem,
+} from '../../core/srs/scheduler';
 import { toLocalDateKey } from '../../core/streak/streakEngine';
 import { RecordingDownloadButton } from '../../shared/audio/RecordingDownloadButton';
 import type { RecordedTake } from '../../shared/audio/useAudioRecorder';
@@ -26,6 +30,29 @@ import { TagChip } from '../../shared/ui/Primitives';
 import { ClipPracticeCard } from './ClipPracticeCard';
 
 type SessionStep = 'cards' | 'live' | 'audit' | 'summary';
+
+const SESSION_STARTED_STORAGE_KEY = 'accent.session.startedAt';
+
+function isSessionStep(value: string | null): value is SessionStep {
+  return value === 'cards' || value === 'live' || value === 'audit' || value === 'summary';
+}
+
+/** `card` is 1-based in the URL to match the visible "Card 3 / 5" label. */
+function parseCardParam(raw: string | null): number {
+  if (!raw) return 0;
+  const oneBased = Number.parseInt(raw, 10);
+  if (!Number.isFinite(oneBased) || oneBased < 1) return 0;
+  return oneBased - 1;
+}
+
+function parsePinnedQueueParam(raw: string | null): string[] | null {
+  if (!raw) return null;
+  const ids = raw
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  return ids.length > 0 ? ids : null;
+}
 
 const LIVE_PROMPTS = [
   'Describe what you worked on today and one thing you want to finish tomorrow.',
@@ -42,7 +69,7 @@ interface SessionRunnerScreenProps {
 
 export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenProps) {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const rawMode = searchParams.get('mode');
   const mode: 'express' | 'standard' | 'sprint' =
@@ -67,25 +94,60 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
     return ['cards', 'live', 'audit', 'summary'];
   }, [mode]);
 
-  const [stepIdx, setStepIdx] = useState(0);
-  const currentStep = steps[stepIdx] ?? 'summary';
+  const requestedStep = searchParams.get('step');
+  const currentStep: SessionStep =
+    isSessionStep(requestedStep) && steps.includes(requestedStep) ? requestedStep : 'cards';
+  const stepIdx = Math.max(0, steps.indexOf(currentStep));
 
-  const sessionStartRef = useRef<number>(Date.now());
+  const [sessionStartedAt] = useState(() => {
+    const hasResumeParams =
+      searchParams.has('step') || searchParams.has('card') || searchParams.has('q');
+    if (hasResumeParams) {
+      try {
+        const stored = Number(window.sessionStorage.getItem(SESSION_STARTED_STORAGE_KEY));
+        if (Number.isFinite(stored) && stored > 0) return stored;
+      } catch {
+        // ignore storage failures and fall back to now
+      }
+    }
+    return Date.now();
+  });
+  const sessionStartRef = useRef<number>(sessionStartedAt);
   const cardStartRef = useRef<number>(Date.now());
   const recordedCardSecondsRef = useRef<number>(0);
   const ratingInFlightRef = useRef(false);
   const [queue, setQueue] = useState<ClipQueueItem[] | null>(null);
-  const [cardIndex, setCardIndex] = useState(0);
-  const [practicedClips, setPracticedClips] = useState<VideoClip[]>([]);
   const [justRecordedId, setJustRecordedId] = useState<string | null>(null);
   const [completionInfo, setCompletionInfo] = useState<{
     sessionCounter: number;
     streakCount: number;
   } | null>(null);
 
-  // Snapshot queue once data is loaded
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(SESSION_STARTED_STORAGE_KEY, String(sessionStartedAt));
+    } catch {
+      // ignore storage failures
+    }
+  }, [sessionStartedAt]);
+
+  const pinnedQueueKey = searchParams.get('q') ?? '';
+
+  // Snapshot queue once data is loaded, or rehydrate the pinned queue from the URL.
   useEffect(() => {
     if (queue === null && !clipsLoading && allSlipsRaw !== undefined) {
+      const pinnedIds = parsePinnedQueueParam(pinnedQueueKey);
+      if (pinnedIds) {
+        const pinnedQueue = resolveClipQueueByIds({
+          ids: pinnedIds,
+          clips: allClips,
+          slips: allSlipsRaw,
+        });
+        if (pinnedQueue) {
+          setQueue(pinnedQueue);
+          return;
+        }
+      }
       const limit = targetClipId || singleCard ? 1 : 5;
       const built = buildClipQueue({
         clips: targetClipId ? allClips : visibleClips,
@@ -112,9 +174,45 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
     onlySlips,
     targetClipId,
     singleCard,
+    pinnedQueueKey,
   ]);
 
+  const maxCardIndex = queue && queue.length > 0 ? queue.length - 1 : 0;
+  const cardIndex = Math.min(parseCardParam(searchParams.get('card')), maxCardIndex);
   const currentCard = queue?.[cardIndex];
+
+  // Cards already cleared in this session drive live triggers/features.
+  // Deriving them from queue + position keeps the state intact across refreshes.
+  const practicedClips = useMemo(() => {
+    if (!queue) return [];
+    if (currentStep !== 'cards') return queue.map((item) => item.clip);
+    return queue.slice(0, cardIndex).map((item) => item.clip);
+  }, [queue, currentStep, cardIndex]);
+
+  // Keep the URL as the source of truth: step, 1-based card, and pinned clip order.
+  const pinnedQueueParam = useMemo(
+    () => (queue && queue.length > 0 ? queue.map((item) => item.clip.id).join(',') : null),
+    [queue],
+  );
+
+  useEffect(() => {
+    if (queue === null) return;
+    const next = new URLSearchParams(searchParams);
+    next.set('step', currentStep);
+    if (currentStep === 'cards') {
+      next.set('card', String(cardIndex + 1));
+    } else {
+      next.delete('card');
+    }
+    if (pinnedQueueParam) {
+      next.set('q', pinnedQueueParam);
+    } else {
+      next.delete('q');
+    }
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, queue, currentStep, cardIndex, pinnedQueueParam]);
 
   useEffect(() => {
     cardStartRef.current = Date.now();
@@ -200,7 +298,15 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
       );
       setCompletionInfo(res);
     }
-    setStepIdx(nextIdx);
+    if (!nextStep) return;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('step', nextStep);
+    if (nextStep === 'cards') {
+      nextParams.set('card', '1');
+    } else {
+      nextParams.delete('card');
+    }
+    setSearchParams(nextParams, { replace: true });
   };
 
   const handleRateCard = async (rating: Rating) => {
@@ -218,14 +324,11 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
         durationSec: cardSec,
       });
       recordedCardSecondsRef.current += cardSec;
-      setPracticedClips((prev) =>
-        prev.some((c) => c.id === currentCard.clip.id)
-          ? prev
-          : [...prev, currentCard.clip],
-      );
 
       if (queue && cardIndex + 1 < queue.length) {
-        setCardIndex((i) => i + 1);
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.set('card', String(cardIndex + 2));
+        setSearchParams(nextParams, { replace: true });
       } else {
         await advanceStep();
       }
@@ -295,7 +398,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
           </span>
           <h1 className="text-base sm:text-lg font-bold text-[var(--ink-primary)] leading-tight">
             {currentStep === 'cards'
-              ? 'Blind Attempt → Reveal Audio'
+              ? 'Practice Card'
               : currentStep === 'live'
                 ? '60-Second Live Transfer'
                 : currentStep === 'audit'
@@ -454,7 +557,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
             <h2 className="text-xl font-bold text-[var(--ink-primary)]">
               {mode === 'sprint'
                 ? 'Focused Sprint Complete'
-                : `Session #${completionInfo?.sessionCounter ?? progress.sessionCounter + 1} Complete`}
+                : `Session #${completionInfo?.sessionCounter ?? Math.max(1, progress.sessionCounter)} Complete`}
             </h2>
             <p className="text-sm text-[var(--ink-secondary)] mt-1">
               Clean daily reps without friction build permanent motor habits.

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Eye,
   Play,
   Pause,
   Repeat,
@@ -45,9 +44,9 @@ interface ClipPracticeCardProps {
 const SPEED_OPTIONS = [0.75, 0.85, 1.0] as const;
 
 const TAB_MODES: ReadonlyArray<{ id: SpeechTabMode; label: string }> = [
-  { id: 'rhythm', label: 'Rhythm' },
-  { id: 'full', label: 'Full Cues' },
   { id: 'plain', label: 'Plain Lens' },
+  { id: 'full', label: 'Full Cues' },
+  { id: 'rhythm', label: 'Rhythm' },
 ];
 
 export function ClipPracticeCard({
@@ -57,9 +56,8 @@ export function ClipPracticeCard({
   onUpdateTranscript,
 }: ClipPracticeCardProps) {
   const hasTranscript = Boolean(clip.transcript?.trim());
-  const [revealed, setRevealed] = useState(!hasTranscript);
   const [activeFeat, setActiveFeat] = useState<FeatureTag>(clip.primaryFeat);
-  const [tabMode, setTabMode] = useState<SpeechTabMode>('rhythm');
+  const [tabMode, setTabMode] = useState<SpeechTabMode>('plain');
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useLoopPreference();
   const [speed, setSpeed] = useState<number>(1.0);
@@ -74,9 +72,8 @@ export function ClipPracticeCard({
 
   // Reset card state when moving to a new clip
   useEffect(() => {
-    const txPresent = Boolean(clip.transcript?.trim());
-    setRevealed(!txPresent);
     setActiveFeat(clip.primaryFeat);
+    setTabMode('plain');
     setPlaying(false);
     setSpeed(1.0);
     setLookupWord(null);
@@ -105,22 +102,6 @@ export function ClipPracticeCard({
       cancelled = true;
     };
   }, []);
-
-  // Spacebar reveals during Blind Attempt
-  useEffect(() => {
-    if (revealed) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' && e.key !== ' ') return;
-      const tag = (document.activeElement?.tagName ?? '').toUpperCase();
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') {
-        return;
-      }
-      e.preventDefault();
-      setRevealed(true);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [revealed]);
 
   const secondaryMatchFeats = useMemo(() => {
     const out: FeatureTag[] = [];
@@ -158,7 +139,7 @@ export function ClipPracticeCard({
 
   return (
     <Card elevated className="p-4 sm:p-5 space-y-3">
-      {/* Compact context strip (never spoils feature before reveal) */}
+      {/* Compact context strip */}
       {(clip.speaker || clip.chapter || fromSlip) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {clip.speaker && (
@@ -180,42 +161,8 @@ export function ClipPracticeCard({
         </div>
       )}
 
-      {/* STEP 1: BLIND ATTEMPT */}
-      {!revealed && (
-        <div className="min-h-[52vh] flex flex-col justify-center max-w-2xl mx-auto space-y-5 py-4">
-          <div className="space-y-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
-              Step 1 · Blind Attempt
-            </span>
-            <p className="text-xs sm:text-sm text-[var(--ink-muted)]">
-              Say this sentence aloud using your target accent instinct before listening.
-            </p>
-          </div>
-
-          <p className="text-2xl sm:text-[1.75rem] font-medium leading-relaxed text-[var(--ink-primary)] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-6">
-            {clip.transcript}
-          </p>
-
-          <Button
-            variant="primary"
-            size="lg"
-            onClick={() => setRevealed(true)}
-            className="w-full py-3.5 text-base"
-          >
-            <Eye className="w-4 h-4" />
-            Reveal Audio & Cues (Space)
-          </Button>
-        </div>
-      )}
-
-      {/* STEP 2: 2-COLUMN SINGLE-SCREEN REVEAL & COMPARE */}
-      <div
-        className={
-          revealed
-            ? 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch'
-            : 'hidden'
-        }
-      >
+      {/* 2-COLUMN SINGLE-SCREEN PRACTICE CARD */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           {/* LEFT COLUMN: Compact Player + Playback Controls + Record & Replay */}
           <div className="lg:col-span-5 flex flex-col gap-2.5">
             <UnifiedClipPlayer
@@ -230,8 +177,6 @@ export function ClipPracticeCard({
               onPlayingChange={setPlaying}
             />
 
-            {revealed && (
-              <>
             {/* Player Controls: Play/Pause, Loop, Speed (0.75x / 0.85x / 1.0x) */}
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <div className="flex items-center gap-1.5">
@@ -310,12 +255,9 @@ export function ClipPracticeCard({
               onStartRecording={() => void recorder.startRecording()}
               onStopRecording={() => void recorder.stopRecording()}
             />
-              </>
-            )}
           </div>
 
-          {revealed && (
-          /* RIGHT COLUMN: Speech Tab + Tip + Lens + Bottom-Anchored Rating Buttons */
+          {/* RIGHT COLUMN: Speech Tab + Tip + Lens + Bottom-Anchored Rating Buttons */}
           <div className="lg:col-span-7 flex flex-col justify-between gap-3">
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-3">
               {/* Speech Tab Header: Lens Title + 3-Mode Toggle + Inline Edit Text */}
@@ -463,7 +405,7 @@ export function ClipPracticeCard({
               </div>
             </div>
 
-            {/* STEP 3: RATE & SCHEDULE — anchored at bottom */}
+            {/* RATE & SCHEDULE — anchored at bottom */}
             <div className="grid grid-cols-3 gap-2.5">
               <Button variant="clean" size="lg" onClick={() => onRate('clean')}>
                 Clean
@@ -476,7 +418,6 @@ export function ClipPracticeCard({
               </Button>
             </div>
           </div>
-          )}
       </div>
 
       <WordQuickPopover word={lookupWord} onClose={() => setLookupWord(null)} />

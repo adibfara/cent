@@ -264,3 +264,40 @@ export function buildClipQueue(params: BuildClipQueueParams): ClipQueueItem[] {
 
   return queue;
 }
+
+export interface ResolveClipQueueByIdsParams {
+  ids: string[];
+  clips: VideoClip[];
+  slips: LoggedSlip[];
+}
+
+/**
+ * Rebuild a pinned session queue from clip IDs (e.g. a refresh-safe URL param).
+ * Returns null when any ID cannot be resolved so callers can fall back to building a fresh queue.
+ */
+export function resolveClipQueueByIds({
+  ids,
+  clips,
+  slips,
+}: ResolveClipQueueByIdsParams): ClipQueueItem[] | null {
+  if (ids.length === 0) return null;
+
+  const clipById = new Map(clips.map((clip) => [clip.id, clip]));
+  const queuedSlips = slips
+    .filter((s) => s.status === 'queued')
+    .sort((a, b) => (b.count ?? 1) - (a.count ?? 1) || b.createdAt - a.createdAt);
+
+  const queue: ClipQueueItem[] = [];
+  const seen = new Set<string>();
+
+  for (const id of ids) {
+    if (seen.has(id)) return null;
+    const clip = clipById.get(id);
+    if (!clip) return null;
+    seen.add(id);
+    const fromSlip = queuedSlips.find((slip) => slipMatchesClip(slip, clip));
+    queue.push(fromSlip ? { clip, fromSlip } : { clip });
+  }
+
+  return queue;
+}

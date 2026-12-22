@@ -65,22 +65,13 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     expect(await db.videoClips.count()).toBe(0);
   });
 
-  it('2. Blind Attempt → Speech Tab Reveal switches modes/lenses, edits text inline, opens word popover, and scores ONLY primaryFeat', async () => {
+  it('2. Practice Card switches modes/lenses, edits text inline, opens word popover, and scores ONLY primaryFeat', async () => {
     const user = userEvent.setup();
     renderApp(['/session?mode=sprint&clipId=rlmVxrq-3Go_69_77']);
 
-    // Step 1: Blind Attempt shows plain text only — no IPA, no highlights, no feature spoiler, no rating buttons
-    expect(await screen.findByText(/Step 1 · Blind Attempt/i)).toBeInTheDocument();
-    expect(screen.getByText(/You've got tall jumps/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/IPA transcription/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Clean$/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Single-Feature Lens/i)).not.toBeInTheDocument();
-
-    // Press Space to reveal
-    await user.keyboard(' ');
-
-    // Step 2: Reveal & Compare shows Speech Tab (no stitched sentence-level IPA line)
+    // Goes straight to the practice card — no blind attempt screen
     expect(await screen.findByRole('button', { name: /0\.75x/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Step 1 · Blind Attempt/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/IPA transcription/i)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /0\.85x/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /1\.0x/i })).toBeInTheDocument();
@@ -91,10 +82,18 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     expect(screen.getByText(/Single-Feature Lens · Pre-fortis Clipping/i)).toBeInTheDocument();
     expect(screen.getByText(/^Lens:$/i)).toBeInTheDocument();
 
-    // Default Rhythm mode: weak forms dimmed, clipping cues shown, plain toggle switches cleanly
-    expect(document.querySelectorAll('[data-weak="true"]').length).toBeGreaterThan(0);
-    expect(document.querySelectorAll('[data-cue="¦"]').length).toBeGreaterThan(0);
-    expect(document.querySelectorAll('[data-cue="ɫ"]').length).toBe(0);
+    // Plain Lens is the first tab and the default mode
+    const modeGroup = screen.getByRole('group', { name: /Speech Tab display mode/i });
+    const modeButtons = within(modeGroup).getAllByRole('button');
+    expect(modeButtons[0]).toHaveTextContent('Plain Lens');
+    expect(within(modeGroup).getByRole('button', { name: /^Plain Lens$/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const marksInitial = Array.from(document.querySelectorAll('mark')).map((m) =>
+      m.textContent?.toLowerCase(),
+    );
+    expect(marksInitial).toEqual(['fast', 'last-minute-save', 'about']);
 
     // Full Cues shows all matched cues (¦, ɫ, ʔ, ʰ)
     await user.click(screen.getByRole('button', { name: /^Full Cues$/i }));
@@ -103,12 +102,18 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     expect(document.querySelectorAll('[data-cue="ʔ"]').length).toBeGreaterThan(0);
     expect(document.querySelectorAll('[data-cue="ʰ"]').length).toBeGreaterThan(0);
 
-    // Plain Lens shows normal text with only active feature's matched words highlighted
+    // Rhythm mode: weak forms dimmed, clipping cues shown
+    await user.click(screen.getByRole('button', { name: /^Rhythm$/i }));
+    expect(document.querySelectorAll('[data-weak="true"]').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-cue="¦"]').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-cue="ɫ"]').length).toBe(0);
+
+    // Back to Plain Lens: normal text with only active feature's matched words highlighted
     await user.click(screen.getByRole('button', { name: /^Plain Lens$/i }));
-    const marksInitial = Array.from(document.querySelectorAll('mark')).map((m) =>
+    const marksAfterPlain = Array.from(document.querySelectorAll('mark')).map((m) =>
       m.textContent?.toLowerCase(),
     );
-    expect(marksInitial).toEqual(['fast', 'last-minute-save', 'about']);
+    expect(marksAfterPlain).toEqual(['fast', 'last-minute-save', 'about']);
 
     // Click secondary feature chip 'Dark L (ɫ)' to switch lens
     await user.click(screen.getByRole('button', { name: /Dark L \(ɫ\)/i }));
@@ -161,7 +166,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     const user = userEvent.setup();
     renderApp(['/session?mode=sprint&clipId=rlmVxrq-3Go_69_77']);
 
-    expect(await screen.findByText(/Step 1 · Blind Attempt/i)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Clean$/i })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Hide clip/i }));
 
     expect(await screen.findByText(/Focused Sprint Complete/i)).toBeInTheDocument();
@@ -179,7 +184,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     });
   });
 
-  it('4. Untranscribed custom clip opens directly in Step 2', async () => {
+  it('4. Untranscribed custom clip opens directly in the practice card', async () => {
     await db.videoClips.put({
       id: 'custom-untranscribed',
       source: 'custom',
@@ -202,6 +207,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     expect(screen.getByRole('button', { name: /^Clean$/i })).toBeInTheDocument();
   });
 
+
   it('5. Express mode runs 5 cards and increments daily streak', async () => {
     const user = userEvent.setup();
     renderApp(['/']);
@@ -211,10 +217,6 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
     for (let i = 0; i < 5; i += 1) {
       await screen.findByText(new RegExp(`Card ${i + 1} / 5`));
-      const revealBtn = screen.queryByRole('button', { name: /Reveal Audio/i });
-      if (revealBtn) {
-        await user.click(revealBtn);
-      }
       await user.click(await screen.findByRole('button', { name: /^Clean$/i }));
     }
 
@@ -242,8 +244,6 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
     for (let i = 0; i < 5; i += 1) {
       await screen.findByText(new RegExp(`Card ${i + 1} / 5`));
-      const revealBtn = screen.queryByRole('button', { name: /Reveal Audio/i });
-      if (revealBtn) await user.click(revealBtn);
       await user.click(await screen.findByRole('button', { name: /^Clean$/i }));
     }
 
@@ -378,13 +378,11 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
     renderApp(['/session?mode=express']);
     await screen.findByText(/Card 1 \/ 5/);
-    await user.click(screen.getByRole('button', { name: /Reveal Audio/i }));
-    expect(screen.getByRole('button', { name: /Loop: On/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Loop: On/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^Clean$/i }));
     await screen.findByText(/Card 2 \/ 5/);
-    await user.click(screen.getByRole('button', { name: /Reveal Audio/i }));
-    expect(screen.getByRole('button', { name: /Loop: On/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Loop: On/i })).toBeInTheDocument();
   });
 
   it('12. Home heatmap and streak badge sync from dailyActivity, and Slip Buster launches directly', async () => {
@@ -517,7 +515,6 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     renderApp(['/session?mode=standard']);
 
     await screen.findByText(/Card 1 \/ 5/);
-    await user.click(screen.getByRole('button', { name: /Reveal Audio/i }));
 
     // Grouped Record button (no "Record & Replay" text) and Replay button is removed
     expect(screen.queryByText(/Record & Replay/i)).not.toBeInTheDocument();
@@ -546,8 +543,6 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     await user.click(screen.getByRole('button', { name: /^Clean$/i }));
     for (let i = 1; i < 5; i += 1) {
       await screen.findByText(new RegExp(`Card ${i + 1} / 5`));
-      const revealBtn = screen.queryByRole('button', { name: /Reveal Audio/i });
-      if (revealBtn) await user.click(revealBtn);
       await user.click(await screen.findByRole('button', { name: /^Clean$/i }));
     }
 
@@ -572,8 +567,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     });
 
     renderApp(['/session?mode=sprint&clipId=rlmVxrq-3Go_69_77']);
-    await screen.findByText(/Step 1 · Blind Attempt/i);
-    await user.click(screen.getByRole('button', { name: /Reveal Audio/i }));
+    expect(await screen.findByRole('button', { name: /^Clean$/i })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Clean$/i }));
     expect(await screen.findByText(/Focused Sprint Complete/i)).toBeInTheDocument();
 
@@ -588,5 +582,50 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
     await user.click(screen.getByRole('button', { name: /By Card/i }));
     expect(screen.getByRole('img', { name: /Per-card practice duration bar chart/i })).toBeInTheDocument();
+  });
+
+  it('19. Resumes an in-progress session from pinned URL step, card, and clip order', async () => {
+    const user = userEvent.setup();
+    const clipIds = getTranscriptClips()
+      .slice(0, 5)
+      .map((c) => c.id);
+
+    renderApp([
+      `/session?mode=standard&step=cards&card=3&q=${encodeURIComponent(clipIds.join(','))}`,
+    ]);
+
+    expect(await screen.findByText(/Card 3 \/ 5/i)).toBeInTheDocument();
+    expect(screen.queryByText(/60-Second Live Transfer/i)).not.toBeInTheDocument();
+
+    // The card shown is the 3rd pinned clip, not a re-rolled queue's first pick.
+    await user.click(await screen.findByRole('button', { name: /^Clean$/i }));
+    expect(await screen.findByText(/Card 4 \/ 5/i)).toBeInTheDocument();
+    const events = await db.ratingEvents.toArray();
+    expect(events).toHaveLength(1);
+    expect(events[0].clipId).toBe(clipIds[2]);
+
+    for (let i = 4; i <= 5; i += 1) {
+      await screen.findByText(new RegExp(`Card ${i} / 5`));
+      await user.click(await screen.findByRole('button', { name: /^Clean$/i }));
+    }
+    expect(await screen.findByText(/60-Second Live Transfer/i)).toBeInTheDocument();
+  });
+
+  it('20. Refreshing on the summary step keeps completion state without double-counting', async () => {
+    const user = userEvent.setup();
+    renderApp(['/session?mode=express']);
+
+    for (let i = 0; i < 5; i += 1) {
+      await screen.findByText(new RegExp(`Card ${i + 1} / 5`));
+      await user.click(await screen.findByRole('button', { name: /^Clean$/i }));
+    }
+    expect(await screen.findByText(/Session #1 Complete/i)).toBeInTheDocument();
+    expect((await db.userProgress.get('singleton'))?.sessionCounter).toBe(1);
+
+    cleanup();
+    renderApp(['/session?mode=express&step=summary']);
+
+    expect(await screen.findByText(/Session #1 Complete/i)).toBeInTheDocument();
+    expect((await db.userProgress.get('singleton'))?.sessionCounter).toBe(1);
   });
 });

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildClipQueue, createInitialSrs } from '../core/srs/scheduler';
+import {
+  buildClipQueue,
+  createInitialSrs,
+  resolveClipQueueByIds,
+} from '../core/srs/scheduler';
 import type { LoggedSlip, VideoClip } from '../core/types/entities';
 import type { FeatureTag } from '../core/types/taxonomy';
 
@@ -129,5 +133,30 @@ describe('buildClipQueue dailyRoutine', () => {
     expect(new Set(queue.map((q) => q.clip.id)).size).toBe(queue.length);
     expect(queue[0].fromSlip?.id).toBe('s1');
     expect(queue[0].clip.id).toBe('only-dark');
+  });
+});
+
+describe('resolveClipQueueByIds', () => {
+  it('rebuilds the pinned order and restores matching slip labels', () => {
+    const clips = [
+      makeClip('c1', 'dark-l', { transcript: 'hello world' }),
+      makeClip('c2', 'glottal-t', { transcript: 'world peace' }),
+    ];
+    const queue = resolveClipQueueByIds({
+      ids: ['c2', 'c1'],
+      clips,
+      slips: [makeSlip('s1', 'world')],
+    });
+
+    expect(queue?.map((q) => q.clip.id)).toEqual(['c2', 'c1']);
+    expect(queue?.[0].fromSlip?.id).toBe('s1');
+    expect(queue?.[1].fromSlip?.id).toBe('s1');
+  });
+
+  it('returns null for unknown or duplicate ids', () => {
+    const clips = [makeClip('c1', 'dark-l')];
+    expect(resolveClipQueueByIds({ ids: ['missing'], clips, slips: [] })).toBeNull();
+    expect(resolveClipQueueByIds({ ids: ['c1', 'c1'], clips, slips: [] })).toBeNull();
+    expect(resolveClipQueueByIds({ ids: [], clips, slips: [] })).toBeNull();
   });
 });
