@@ -71,8 +71,8 @@ export function FeatureLensText({
 
   const highlightClass =
     highlightVariant === 'accent'
-      ? 'rounded px-1 py-0.5 bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold'
-      : 'rounded px-1 py-0.5 bg-[var(--st-stress-bg)] text-[var(--st-stress-ink)] font-semibold';
+      ? 'bg-transparent t-feature'
+      : 'bg-transparent t-feature';
 
   return (
     <p className={`text-base sm:text-lg leading-relaxed text-[var(--ink-primary)] ${className}`}>

@@ -26,7 +26,6 @@ import type { RecordedTake } from '../../shared/audio/useAudioRecorder';
 import { Button } from '../../shared/ui/Button';
 import { AiSettingsModal } from '../ai/AiSettingsModal';
 import {
-  getScoreBadgeClasses,
   ScoreDelta,
   ScoreTrendSparkline,
 } from '../speech-analysis/ScoreTrendChart';
@@ -45,6 +44,8 @@ interface SpeechAnalysisPanelProps {
   dictIndex?: DictionaryIndex | null;
   onStartRecording: () => void;
   onStopRecording: () => void;
+  /** When the record control lives in the unified recorder strip, omit the built-in record bar. */
+  embedded?: boolean;
 }
 
 const RUBRIC_ITEMS: ReadonlyArray<{
@@ -87,6 +88,19 @@ function formatAnalysisTimestamp(ts: number): string {
   }
 }
 
+function getScorePillClasses(score: number): string {
+  if (score > 90) {
+    return 'bg-[var(--rate-excellent-soft)] text-[var(--rate-excellent)]';
+  }
+  if (score >= 80) {
+    return 'bg-[var(--rate-clean-soft)] text-[var(--rate-clean)]';
+  }
+  if (score >= 60) {
+    return 'bg-[var(--rate-shaky-soft)] text-[var(--rate-shaky)]';
+  }
+  return 'bg-[var(--rate-slipped-soft)] text-[var(--rate-slipped)]';
+}
+
 export function SpeechAnalysisPanel({
   clip,
   lastTake,
@@ -94,6 +108,7 @@ export function SpeechAnalysisPanel({
   elapsedSec,
   onStartRecording,
   onStopRecording,
+  embedded = false,
 }: SpeechAnalysisPanelProps) {
   const queryData =
     useLiveQuery(
@@ -244,68 +259,71 @@ export function SpeechAnalysisPanel({
   const hasOlder = historyIndex < analyses.length - 1;
 
   const analyzeButton = analyzing ? (
-    <Button
-      variant="secondary"
-      size="sm"
+    <button
+      type="button"
       aria-label="Cancel analysis"
       title="Cancel analysis"
       onClick={cancelInFlight}
-      className="px-2 shrink-0"
+      className="w-8 h-8 shrink-0 inline-flex items-center justify-center rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
     >
       <X className="w-3.5 h-3.5" />
-    </Button>
+    </button>
   ) : (
-    <Button
-      variant="secondary"
-      size="sm"
+    <button
+      type="button"
       disabled={!canAnalyze}
       aria-label={alreadyAnalyzedThisTake ? 'Re-analyze Take' : 'AI Analyze'}
       title={alreadyAnalyzedThisTake ? 'Re-analyze Take' : 'AI Analyze'}
       onClick={() => void runAnalysis()}
-      className={`px-2 shrink-0${alreadyAnalyzedThisTake ? ' opacity-55' : ''}`}
+      className={`w-8 h-8 shrink-0 inline-flex items-center justify-center rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed${
+        alreadyAnalyzedThisTake ? ' opacity-55' : ''
+      }`}
     >
       <Sparkles className="w-3.5 h-3.5" />
-    </Button>
+    </button>
   );
 
   return (
-    <div className="space-y-2.5">
-      {/* Full-width Record bar directly beneath recording */}
-      <div className="flex w-full items-stretch gap-1.5">
-        {!isRecording ? (
-          <Button
-            variant="primary"
-            size="sm"
-            aria-label="Record"
-            title="Record"
-            onClick={onStartRecording}
-            className="flex-1 justify-center"
-          >
-            <Mic className="w-4 h-4" />
-            <span>{lastTake ? 'Re-record' : 'Record'}</span>
-          </Button>
-        ) : (
-          <Button
-            variant="warm"
-            size="sm"
-            aria-label="Stop recording"
-            title="Stop recording"
-            onClick={onStopRecording}
-            className="flex-1 justify-center"
-          >
-            <Square className="w-3.5 h-3.5" />
-            <span>Stop ({elapsedSec}s)</span>
-          </Button>
-        )}
+    <>
+      {!embedded && (
+        <div className="flex w-full items-stretch gap-1.5">
+          {!isRecording ? (
+            <button
+              type="button"
+              aria-label="Record"
+              title="Record"
+              onClick={onStartRecording}
+              className="flex-1 h-9 rounded-[9px] bg-[var(--accent-primary)] text-[var(--accent-primary-ink)] text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer"
+            >
+              <Mic className="w-[15px] h-[15px]" />
+              <span>{lastTake ? 'Re-record' : 'Record'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label="Stop recording"
+              title="Stop recording"
+              onClick={onStopRecording}
+              className="flex-1 h-9 rounded-[9px] bg-[var(--accent-warm)] text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              <Square className="w-[13px] h-[13px]" />
+              <span>Stop ({elapsedSec}s)</span>
+            </button>
+          )}
 
-        {!current && analyzeButton}
-      </div>
+          {!current && analyzeButton}
+        </div>
+      )}
+
+      {embedded && !current && (
+        <div className="flex justify-end">{analyzeButton}</div>
+      )}
 
       {/* Inline error state */}
       {errorMessage && !analyzing && (
         <div
           role="alert"
-          className="rounded-xl border border-[var(--rate-slipped)]/30 bg-[var(--rate-slipped-soft)] px-3 py-2 space-y-1.5"
+          className="rounded-[10px] border border-[var(--grade-slipped-border)] bg-[var(--grade-slipped-bg)] px-3 py-2 space-y-1.5"
         >
           <div className="flex items-start gap-2 text-xs text-[var(--rate-slipped)]">
             <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -342,57 +360,61 @@ export function SpeechAnalysisPanel({
       {current && (
         <div
           aria-label="AI Speech Analysis"
-          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 space-y-2.5"
+          className="border-t border-[var(--border-subtle)] pt-[14px] flex flex-col gap-3"
         >
           {/* Header: Score + Best + Date + Left/Right History Pager */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-[10px] min-w-0">
               <span
-                className={`inline-flex items-baseline gap-0.5 rounded-lg border px-2 py-0.5 text-sm font-bold tabular-nums ${getScoreBadgeClasses(current.overallScore)}`}
+                className={`inline-flex items-baseline rounded-[8px] px-[9px] py-[3px] tabular-nums leading-none ${getScorePillClasses(current.overallScore)}`}
               >
-                {current.overallScore}
-                <span className="text-[10px] font-semibold opacity-80">/100</span>
+                <span className="text-[17px] font-bold tracking-[-0.02em]">
+                  {current.overallScore}
+                </span>
+                <span className="text-[11.5px] font-medium opacity-[0.78] ml-px">/100</span>
               </span>
 
-              <div className="min-w-0">
+              <div className="min-w-0 flex flex-col leading-tight">
                 {(overallDelta !== null || (bestScore !== null && analyses.length > 1)) && (
-                  <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
+                  <div className="flex items-center gap-[7px] text-[11px] font-semibold tabular-nums">
                     {overallDelta !== null && <ScoreDelta delta={overallDelta} />}
-                    {bestScore !== null && analyses.length > 1 && <span>Best {bestScore}</span>}
+                    {bestScore !== null && analyses.length > 1 && (
+                      <span className="text-[var(--ink-muted)] font-medium">Best {bestScore}</span>
+                    )}
                   </div>
                 )}
-                <div className="text-[11px] text-[var(--ink-muted)] truncate">
+                <span className="text-[11px] text-[var(--ink-muted)] truncate">
                   {formatAnalysisTimestamp(current.createdAt)}
-                </div>
+                </span>
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
               {analyzeButton}
               {analyses.length > 1 && (
-                <div className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5 shrink-0">
-                <button
-                  type="button"
-                  aria-label="Older analysis"
-                  disabled={!hasOlder}
-                  onClick={() => setHistoryIndex((i) => Math.min(analyses.length - 1, i + 1))}
-                  className="p-1 rounded-md text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)] disabled:opacity-35 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
-                <span className="px-1.5 text-[11px] font-semibold tabular-nums text-[var(--ink-secondary)]">
-                  {analyses.length - historyIndex} / {analyses.length}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Newer analysis"
-                  disabled={!hasNewer}
-                  onClick={() => setHistoryIndex((i) => Math.max(0, i - 1))}
-                  className="p-1 rounded-md text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)] disabled:opacity-35 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
+                <div className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-[7px] py-[3px] text-[11.5px] font-medium tabular-nums text-[var(--ink-secondary)] shrink-0">
+                  <button
+                    type="button"
+                    aria-label="Older analysis"
+                    disabled={!hasOlder}
+                    onClick={() => setHistoryIndex((i) => Math.min(analyses.length - 1, i + 1))}
+                    className="inline-flex items-center justify-center p-0.5 rounded text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span>
+                    {analyses.length - historyIndex} / {analyses.length}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Newer analysis"
+                    disabled={!hasNewer}
+                    onClick={() => setHistoryIndex((i) => Math.max(0, i - 1))}
+                    className="inline-flex items-center justify-center p-0.5 rounded text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -401,14 +423,14 @@ export function SpeechAnalysisPanel({
           <ScoreTrendSparkline analyses={analyses} activeId={current.id} />
 
           {/* Short Verdict */}
-          <p className="text-xs font-medium text-[var(--ink-primary)] leading-snug">
+          <p className="text-[13px] font-medium text-[var(--ink-primary)] leading-[1.5]">
             {current.verdict}
           </p>
 
           {/* Optional concrete phonetic win */}
           {current.nailed && (
-            <div className="flex items-start gap-1.5 rounded-lg bg-[var(--rate-clean-soft)] px-2 py-1 text-[11px] leading-snug text-[var(--rate-clean)]">
-              <Check className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <div className="flex items-center gap-[7px] rounded-[8px] bg-[var(--nailed-bg)] text-[var(--nailed-text)] px-[11px] py-2 text-[12.5px] leading-[1.4]">
+              <Check className="w-3.5 h-3.5 shrink-0" />
               <span>
                 <span className="font-semibold">Nailed:</span> {current.nailed}
               </span>
@@ -417,32 +439,38 @@ export function SpeechAnalysisPanel({
 
           {/* Compact 4-axis weighted rubric strip (0–5 per criterion) */}
           {currentRubric && (
-            <div className="grid grid-cols-4 gap-1 pt-0.5">
+            <div className="grid grid-cols-4 gap-[10px] py-0.5">
               {RUBRIC_ITEMS.map(({ key, label, fullLabel, weight }) => {
                 const val = currentRubric[key];
                 const delta = previousRubric ? val - previousRubric[key] : null;
+                const pct = Math.max(0, Math.min(100, (val / 5) * 100));
                 return (
                   <div
                     key={key}
                     title={`${fullLabel} (${weight}%)`}
-                    className="rounded-md bg-[var(--bg-subtle)]/70 px-1.5 py-1 text-center"
+                    className="flex flex-col gap-[3px] min-w-0"
                   >
-                    <div className="text-[10px] text-[var(--ink-muted)] leading-tight">
-                      <span className="relative inline-block">
+                    <div className="flex items-baseline justify-between gap-1">
+                      <span className="text-[11px] font-medium text-[var(--ink-muted)]">
                         {label}
-                        {delta !== null && (
-                          <ScoreDelta
-                            delta={delta}
-                            className="absolute left-full top-1/2 -translate-y-1/2 ml-0.5"
-                          />
-                        )}
                       </span>
+                      {delta !== null && <ScoreDelta delta={delta} />}
                     </div>
-                    <div className="text-[11px] font-bold tabular-nums text-[var(--ink-primary)] leading-tight mt-0.5">
-                      {val}/5
-                      <span className="text-[9px] font-normal text-[var(--ink-muted)] ml-0.5">
+                    <div className="flex items-baseline gap-1 min-w-0">
+                      <span className="text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums">
+                        {val}/5
+                      </span>
+                      <span className="text-[10px] font-normal text-[var(--ink-muted)]">
                         {weight}%
                       </span>
+                    </div>
+                    <div className="h-[3px] w-full rounded-full bg-[var(--border-subtle)] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${
+                          val < 5 ? 'bg-[var(--accent-strong)]' : 'bg-[var(--accent-primary)]'
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
                     </div>
                   </div>
                 );
@@ -452,27 +480,29 @@ export function SpeechAnalysisPanel({
 
           {/* Concise word-level tips (high-confidence only, major before minor) */}
           {current.tips.length > 0 && (
-            <ul className="space-y-1.5 border-t border-[var(--border-subtle)] pt-2">
+            <ul className="flex flex-col border-t border-[var(--border-subtle)]">
               {current.tips.map((tip, idx) => (
                 <li
                   key={`${tip.word}-${idx}`}
-                  className="text-[11px] leading-snug text-[var(--ink-secondary)] space-y-0.5"
+                  className="py-[10px] border-b border-[var(--border-subtle)] last:border-b-0 last:pb-0.5 text-[12px] leading-[1.5] text-[var(--ink-secondary)]"
                 >
-                  <div>
+                  <div className="flex items-baseline flex-wrap gap-1.5 mb-0.5">
                     {tip.severity === 'major' && (
-                      <span className="inline-block rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide bg-[var(--rate-slipped-soft)] text-[var(--rate-slipped)] mr-1 align-middle">
+                      <span className="inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.05em] leading-[1.2] bg-[var(--sev-major-bg)] text-[var(--sev-major-text)]">
                         Major
                       </span>
                     )}
                     {tip.severity === 'minor' && (
-                      <span className="inline-block rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide bg-[var(--bg-subtle)] text-[var(--ink-muted)] mr-1 align-middle">
+                      <span className="inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.05em] leading-[1.2] bg-[var(--sev-minor-bg)] text-[var(--sev-minor-text)]">
                         Minor
                       </span>
                     )}
-                    <strong className="text-[var(--accent-primary)]">{tip.word}</strong>
+                    <strong className="text-[var(--ink-primary)] font-semibold text-[12.5px]">
+                      {tip.word}
+                    </strong>
                     {tip.speakerDid || tip.youDid ? (
-                      <span className="text-[var(--ink-muted)]">
-                        {' '}—{' '}
+                      <span>
+                        —{' '}
                         {tip.speakerDid && <span>Video: {tip.speakerDid}</span>}
                         {tip.speakerDid && tip.youDid && <span> · </span>}
                         {tip.youDid && <span>You: {tip.youDid}</span>}
@@ -480,8 +510,8 @@ export function SpeechAnalysisPanel({
                     ) : null}
                   </div>
                   {tip.fix && (
-                    <div className="text-[var(--ink-primary)]">
-                      <span className="font-semibold text-[var(--ink-secondary)]">Fix:</span>{' '}
+                    <div className="mt-[3px] text-[var(--ink-secondary)]">
+                      <strong className="font-medium text-[var(--ink-primary)]">Fix:</strong>{' '}
                       {tip.fix}
                     </div>
                   )}
@@ -502,6 +532,6 @@ export function SpeechAnalysisPanel({
         onSaved={handleSettingsSaved}
         reason={settingsReason}
       />
-    </div>
+    </>
   );
 }

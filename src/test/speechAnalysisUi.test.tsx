@@ -479,10 +479,10 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
 
     const { unmount } = render(<ClipPracticeCard clip={clip} onRate={vi.fn()} />);
 
-    // Video tab is first and active by default; Rhythm tab is gone
+    // Video tab is first and active by default; Rhythm is the fourth tab
     const modeGroup = screen.getByRole('group', { name: /Speech Tab display mode/i });
     const tabs = within(modeGroup).getAllByRole('button');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Video', 'Plain Lens', 'Full Cues']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Video', 'Plain', 'Cues', 'Rhythm']);
     expect(tabs[0]).toHaveAttribute('aria-pressed', 'true');
 
     // Uncached: shows Plain Lens text + small top-right ghost button
@@ -493,7 +493,7 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
     // Clicking the ghost button runs Pass 1 and updates the Video tab with the cached map
     await user.click(ghostBtn);
 
-    expect(await screen.findByText(/Actual speaker delivery/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Speaker Features/i)).toBeInTheDocument();
     expect(screen.getByText(/elided middle vowel/i)).toBeInTheDocument();
     expect(screen.getByText(/Paused/i)).toBeInTheDocument();
     expect(screen.getByText(/full \/ˈɪntʉ\//i)).toBeInTheDocument();
@@ -507,7 +507,7 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
     // Remounting reuses the cached delivery map immediately with zero additional API calls
     unmount();
     render(<ClipPracticeCard clip={clip} onRate={vi.fn()} />);
-    expect(await screen.findByText(/Actual speaker delivery/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Speaker Features/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Analyze video delivery/i })).toBeInTheDocument();
     expect(geminiCalls()).toHaveLength(1);
 

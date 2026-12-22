@@ -6,7 +6,7 @@ import {
   Mic,
   Library,
   Scissors,
-  AlertCircle,
+  Plus,
   Sun,
   Moon,
   LogIn,
@@ -27,6 +27,15 @@ const NAV_ITEMS = [
   { to: '/free-speech', label: 'Speak', mobileLabel: 'Speak', icon: Mic },
   { to: '/library', label: 'Library & Progress', mobileLabel: 'Library', icon: Library },
 ];
+
+function getInitials(user: { displayName: string | null; email: string | null }): string {
+  const source = (user.displayName || user.email || 'Cent').trim();
+  const parts = source.split(/[\s@._-]+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
 
 export function AppShell({
   queuedSlipsCount,
@@ -52,13 +61,14 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
-      {/* Top Toolbar */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
-          <Link to="/" className="flex items-center leading-tight shrink-0 rounded-lg">
-            <span className="text-sm sm:text-base font-bold tracking-tight text-[var(--ink-primary)]">
-              Cent - Accent Trainer
-            </span>
+      {/* Quiet top toolbar */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-nav)] backdrop-blur-[12px]">
+        <div className="mx-auto max-w-[1180px] px-4 sm:px-6 h-[58px] flex items-center justify-between gap-3 sm:gap-4">
+          <Link
+            to="/"
+            className="flex items-center leading-tight shrink-0 rounded-lg text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink-primary)]"
+          >
+            Cent - Accent Trainer
           </Link>
 
           <nav className="hidden md:flex items-center gap-1" aria-label="Primary">
@@ -68,15 +78,25 @@ export function AppShell({
                 to={to}
                 end={end}
                 className={({ isActive }) =>
-                  `flex items-center gap-1.5 lg:gap-2 px-2.5 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium whitespace-nowrap transition-colors ${
+                  `inline-flex items-center gap-[7px] px-3 py-[7px] rounded-[8px] text-[13.5px] font-medium whitespace-nowrap transition-colors ${
                     isActive
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold'
-                      : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]'
+                      ? 'text-[var(--ink-primary)] bg-[var(--bg-subtle)] shadow-[inset_0_0_0_1px_var(--border-subtle)]'
+                      : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]'
                   }`
                 }
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{label}</span>
+                {({ isActive }) => (
+                  <>
+                    <Icon
+                      className={`w-[15px] h-[15px] shrink-0 ${
+                        isActive
+                          ? 'text-[var(--accent-primary)]'
+                          : 'opacity-[0.78]'
+                      }`}
+                    />
+                    <span>{label}</span>
+                  </>
+                )}
               </NavLink>
             ))}
           </nav>
@@ -86,7 +106,7 @@ export function AppShell({
               to="/clipper"
               title="Quick Clipper"
               aria-label="Quick Clipper"
-              className="p-2 rounded-lg border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+              className="w-[34px] h-[34px] inline-flex items-center justify-center rounded-[8px] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
             >
               <Scissors className="w-4 h-4" />
             </Link>
@@ -95,21 +115,36 @@ export function AppShell({
               onClick={onOpenAccountSync}
               title={user ? `Cloud Sync (${user.email ?? 'Signed in'})` : 'Sign In & Cloud Sync'}
               aria-label={user ? 'Cloud sync account' : 'Sign in for cloud sync'}
-              className="relative p-2 rounded-lg border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+              className={
+                user
+                  ? 'relative inline-flex items-center justify-center rounded-full cursor-pointer'
+                  : 'w-[34px] h-[34px] inline-flex items-center justify-center rounded-[8px] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer'
+              }
             >
               {user?.photoURL ? (
                 <img
                   src={user.photoURL}
                   alt=""
-                  className="w-4 h-4 rounded-full object-cover"
+                  className="w-[30px] h-[30px] rounded-full object-cover border border-[var(--border-subtle)]"
                   referrerPolicy="no-referrer"
                 />
+              ) : user ? (
+                <span
+                  aria-hidden="true"
+                  className="w-[30px] h-[30px] rounded-full inline-flex items-center justify-center text-[11px] font-semibold text-white border border-[var(--border-subtle)]"
+                  style={{
+                    background:
+                      'linear-gradient(135deg, var(--accent-primary), #2d4a43)',
+                  }}
+                >
+                  {getInitials(user)}
+                </span>
               ) : (
                 <LogIn className="w-4 h-4" />
               )}
               {user && (
                 <span
-                  className={`absolute top-1 right-1 w-2 h-2 rounded-full ${statusDotClass}`}
+                  className={`absolute -bottom-px -right-px w-[9px] h-[9px] rounded-full border-2 border-[var(--bg-canvas)] ${statusDotClass}`}
                   aria-hidden="true"
                 />
               )}
@@ -119,19 +154,20 @@ export function AppShell({
               onClick={cycleTheme}
               title={`Theme: ${preference}`}
               aria-label={`Toggle theme (${preference})`}
-              className="p-2 rounded-lg border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+              className="w-[34px] h-[34px] inline-flex items-center justify-center rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
             >
               <ThemeIcon className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={onOpenLogSlip}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-warm)] text-white px-3 py-2 text-xs sm:text-sm font-semibold shadow-[var(--shadow-sm)] hover:opacity-95 whitespace-nowrap cursor-pointer"
+              aria-label="+ Log Slip"
+              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border-strong)] bg-transparent px-[11px] py-[6px] text-[13px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] whitespace-nowrap transition-colors cursor-pointer"
             >
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>+ Log Slip</span>
+              <Plus className="w-[13px] h-[13px] shrink-0" aria-hidden="true" />
+              <span>Log Slip</span>
               {queuedSlipsCount > 0 && (
-                <span className="rounded-full bg-white/25 px-1.5 py-0.5 text-[11px] leading-none">
+                <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10.5px] leading-none text-[var(--ink-muted)]">
                   {queuedSlipsCount} {queuedSlipsCount === 1 ? 'slip' : 'slips'}
                 </span>
               )}
@@ -141,14 +177,14 @@ export function AppShell({
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 pb-28 md:pb-10">
-        <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6">{children}</div>
+      <main className="flex-1 pb-28 md:pb-12">
+        <div className="mx-auto max-w-[1140px] px-4 sm:px-6 pt-5">{children}</div>
       </main>
 
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur pb-safe"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-nav)] backdrop-blur-[12px] pb-safe"
       >
         <div className="grid grid-cols-4">
           {NAV_ITEMS.map(({ to, mobileLabel, icon: Icon, end }) => (
@@ -158,7 +194,9 @@ export function AppShell({
               end={end}
               className={({ isActive }) =>
                 `flex flex-col items-center justify-center py-2 text-[11px] font-medium ${
-                  isActive ? 'text-[var(--accent-primary)] font-semibold' : 'text-[var(--ink-muted)]'
+                  isActive
+                    ? 'text-[var(--accent-primary)] font-semibold'
+                    : 'text-[var(--ink-muted)]'
                 }`
               }
             >

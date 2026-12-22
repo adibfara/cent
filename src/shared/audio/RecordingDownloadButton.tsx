@@ -1,5 +1,4 @@
 import { Download } from 'lucide-react';
-import { Button } from '../ui/Button';
 
 function extensionForMime(mimeType?: string): string {
   const mime = (mimeType ?? '').toLowerCase();
@@ -50,16 +49,15 @@ export function RecordingDownloadButton({
   const enabled = Boolean(url || blob);
 
   return (
-    <Button
-      variant="secondary"
-      size="sm"
+    <button
+      type="button"
       aria-label="Download recording"
       title={enabled ? 'Download recording' : 'Record a take to enable download'}
       disabled={!enabled}
       onClick={() => downloadRecording({ url: url ?? null, blob, mimeType })}
-      className={`px-2 shrink-0 ${className}`}
+      className={`w-[26px] h-[26px] shrink-0 rounded-[6px] inline-flex items-center justify-center text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors ${className}`}
     >
-      <Download className="w-3.5 h-3.5" />
-    </Button>
+      <Download className="w-[14px] h-[14px]" />
+    </button>
   );
 }

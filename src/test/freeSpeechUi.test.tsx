@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { GEMINI_API_KEY_STORAGE_KEY } from '../core/ai/aiConfig';
+import {
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_API_KEY_STORAGE_KEY,
+} from '../core/ai/aiConfig';
 import { db } from '../core/db/database';
 import { saveFreeSpeechAnalysis } from '../core/db/actions';
 import { getTranscriptClips } from '../core/transcripts/transcriptLoader';
@@ -291,7 +294,7 @@ describe('Free Speech entry point and flow', () => {
       expect.objectContaining({
         transcript: 'Hello there, how are you today?',
         apiKey: 'AIzaTestKey',
-        modelId: 'gemini-helium',
+        modelId: DEFAULT_GEMINI_MODEL,
       }),
     );
 

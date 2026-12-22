@@ -3,8 +3,11 @@ import { HelpCircle, X } from 'lucide-react';
 
 export function SpeechTabGuideButton({
   variant = 'clip',
+  inGroup = false,
 }: {
   variant?: 'clip' | 'free-speech';
+  /** Render as a borderless segment inside a shared button group. */
+  inGroup?: boolean;
 } = {}) {
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -83,11 +86,19 @@ export function SpeechTabGuideButton({
         aria-expanded={open}
         aria-haspopup="dialog"
         title="Guide: what each highlight means"
-        className={`inline-flex items-center justify-center w-6 h-6 rounded-lg border transition-colors cursor-pointer ${
-          open
-            ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
-        }`}
+        className={
+          inGroup
+            ? `inline-flex items-center justify-center w-7 h-7 border-0 transition-colors cursor-pointer ${
+                open
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                  : 'bg-transparent text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]'
+              }`
+            : `inline-flex items-center justify-center w-6 h-6 rounded-lg border transition-colors cursor-pointer ${
+                open
+                  ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
+              }`
+        }
       >
         <HelpCircle className="w-3.5 h-3.5" />
       </button>
@@ -194,10 +205,13 @@ export function SpeechTabGuideButton({
                   <strong className="text-[var(--ink-secondary)]">Video:</strong> actual speaker pauses, weak/strong forms &amp; features
                 </p>
                 <p>
-                  <strong className="text-[var(--ink-secondary)]">Plain Lens:</strong> active lens highlights only
+                  <strong className="text-[var(--ink-secondary)]">Plain:</strong> active lens highlights only
                 </p>
                 <p>
-                  <strong className="text-[var(--ink-secondary)]">Full Cues:</strong> rhythm + all sound markers
+                  <strong className="text-[var(--ink-secondary)]">Cues:</strong> rhythm + all sound markers
+                </p>
+                <p>
+                  <strong className="text-[var(--ink-secondary)]">Rhythm:</strong> stress + weak forms + active lens
                 </p>
               </>
             ) : (

@@ -80,45 +80,41 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     expect(screen.getByRole('button', { name: /Loop: On/i })).toBeInTheDocument();
     expect(window.localStorage.getItem(LOOP_STORAGE_KEY)).toBe('true');
     expect(screen.getByText(/Single-Feature Lens · Pre-fortis Clipping/i)).toBeInTheDocument();
-    expect(screen.getByText(/^Lens:$/i)).toBeInTheDocument();
 
-    // Video is the first tab and default mode (Rhythm tab is removed); when uncached it renders Plain Lens text + ghost button
+    // Video is the first tab and default mode; Rhythm is back as the fourth tab
     const modeGroup = screen.getByRole('group', { name: /Speech Tab display mode/i });
     const modeButtons = within(modeGroup).getAllByRole('button');
-    expect(modeButtons.map((b) => b.textContent)).toEqual(['Video', 'Plain Lens', 'Full Cues']);
+    expect(modeButtons.map((b) => b.textContent)).toEqual(['Video', 'Plain', 'Cues', 'Rhythm']);
     expect(within(modeGroup).getByRole('button', { name: /^Video$/i })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    expect(within(modeGroup).queryByRole('button', { name: /^Rhythm$/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Analyze video delivery/i })).toBeInTheDocument();
     const marksInitial = Array.from(document.querySelectorAll('mark')).map((m) =>
       m.textContent?.toLowerCase(),
     );
     expect(marksInitial).toEqual(['fast', 'last-minute-save', 'about']);
 
-    // Full Cues shows all matched cues (¦, ɫ, ʔ, ʰ) and hides the uncached Video ghost button
-    await user.click(screen.getByRole('button', { name: /^Full Cues$/i }));
-    expect(screen.queryByRole('button', { name: /Analyze video delivery/i })).not.toBeInTheDocument();
+    // Cues shows all matched cues (¦, ɫ, ʔ, ʰ); the AI button stays available on every tab
+    await user.click(screen.getByRole('button', { name: /^Cues$/i }));
+    expect(screen.getByRole('button', { name: /Analyze video delivery/i })).toBeInTheDocument();
     expect(document.querySelectorAll('[data-cue="¦"]').length).toBeGreaterThan(0);
     expect(document.querySelectorAll('[data-cue="ɫ"]').length).toBeGreaterThan(0);
     expect(document.querySelectorAll('[data-cue="ʔ"]').length).toBeGreaterThan(0);
     expect(document.querySelectorAll('[data-cue="ʰ"]').length).toBeGreaterThan(0);
 
-    // Plain Lens: normal text with only active feature's matched words highlighted
-    await user.click(screen.getByRole('button', { name: /^Plain Lens$/i }));
+    // Rhythm mode: weak forms dimmed, clipping cues shown
+    await user.click(screen.getByRole('button', { name: /^Rhythm$/i }));
+    expect(document.querySelectorAll('[data-weak="true"]').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-cue="¦"]').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-cue="ɫ"]').length).toBe(0);
+
+    // Plain: normal text with only active feature's matched words highlighted
+    await user.click(screen.getByRole('button', { name: /^Plain$/i }));
     const marksAfterPlain = Array.from(document.querySelectorAll('mark')).map((m) =>
       m.textContent?.toLowerCase(),
     );
     expect(marksAfterPlain).toEqual(['fast', 'last-minute-save', 'about']);
-
-    // Click secondary feature chip 'Dark L (ɫ)' to switch lens
-    await user.click(screen.getByRole('button', { name: /Dark L \(ɫ\)/i }));
-    expect(screen.getByText(/Single-Feature Lens · Dark L \(ɫ\)/i)).toBeInTheDocument();
-    const marksDarkL = Array.from(document.querySelectorAll('mark')).map((m) =>
-      m.textContent?.toLowerCase(),
-    );
-    expect(marksDarkL).toEqual(['tall']);
 
     // Switch back to Video tab and verify clickable word still opens Word Inspector popover
     await user.click(screen.getByRole('button', { name: /^Video$/i }));
@@ -133,7 +129,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
     // Close dialog and confirm we are still on the exact same session card
     await user.click(within(dialog).getByRole('button', { name: /Close modal/i }));
-    expect(screen.getByText(/Single-Feature Lens · Dark L \(ɫ\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Single-Feature Lens · Pre-fortis Clipping/i)).toBeInTheDocument();
 
     // Inline Edit text saves locally by clip.id
     await user.click(screen.getByRole('button', { name: /Edit text/i }));
@@ -164,7 +160,8 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     renderApp(['/session?mode=sprint&clipId=rlmVxrq-3Go_69_77']);
 
     expect(await screen.findByRole('button', { name: /^Clean$/i })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Hide clip/i }));
+    await user.click(screen.getByRole('button', { name: /Card actions/i }));
+    await user.click(screen.getByRole('menuitem', { name: /Hide clip/i }));
 
     expect(await screen.findByText(/Focused Sprint Complete/i)).toBeInTheDocument();
     const hidden = await db.hiddenClips.get('rlmVxrq-3Go_69_77');
@@ -213,7 +210,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     await user.click(screen.getByRole('button', { name: /Start Practice/i }));
 
     for (let i = 0; i < 5; i += 1) {
-      await screen.findByText(new RegExp(`Card ${i + 1} / 5`));
+      await screen.findByText(new RegExp(`${i + 1} / 5`));
       await user.click(await screen.findByRole('button', { name: /^Clean$/i }));
     }
 
@@ -240,7 +237,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     renderApp(['/session?mode=standard']);
 
     for (let i = 0; i < 5; i += 1) {
-      await screen.findByText(new RegExp(`Card ${i + 1} / 5`));
+      await screen.findByText(new RegExp(`${i + 1} / 5`));
       await user.click(await screen.findByRole('button', { name: /^Clean$/i }));
     }
 
@@ -332,7 +329,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     // Feature Progress clicking a feature launches Focused 5-Card Sprint
     await user.click(screen.getByRole('button', { name: /Feature Progress/i }));
     await user.click(await screen.findByRole('button', { name: /Dark L \(ɫ\)/i }));
-    expect(await screen.findByText(/Focused 5-Card Sprint/i)).toBeInTheDocument();
+    expect(await screen.findByText('Practice Card')).toBeInTheDocument();
   });
 
   it('9. Gracefully ignores orphaned clipSrs and hiddenClips for non-existent clip IDs', async () => {
@@ -374,11 +371,11 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     window.localStorage.setItem(LOOP_STORAGE_KEY, 'true');
 
     renderApp(['/session?mode=express']);
-    await screen.findByText(/Card 1 \/ 5/);
+    await screen.findByText(/1 \/ 5/);
     expect(await screen.findByRole('button', { name: /Loop: On/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^Clean$/i }));
-    await screen.findByText(/Card 2 \/ 5/);
+    await screen.findByText(/2 \/ 5/);
     expect(await screen.findByRole('button', { name: /Loop: On/i })).toBeInTheDocument();
   });
 
@@ -403,12 +400,12 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
     // Slip Buster is a dedicated 1-click button independent of feature/speaker dropdowns
     await user.click(screen.getByRole('button', { name: /Slip Buster \(0\)/i }));
-    expect(await screen.findByText(/Slip Buster Sprint/i)).toBeInTheDocument();
+    expect(await screen.findByText('Practice Card')).toBeInTheDocument();
   });
 
   it('13. Session progress bar fills proportionally per card and shows stage labels in Standard mode', async () => {
     renderApp(['/session?mode=standard']);
-    expect(await screen.findByText(/Card 1 \/ 5/i)).toBeInTheDocument();
+    expect(await screen.findByText(/1 \/ 5/i)).toBeInTheDocument();
     expect(screen.getByText('Drills')).toBeInTheDocument();
     expect(screen.getByText('Live')).toBeInTheDocument();
     expect(screen.getByText('Audit')).toBeInTheDocument();
@@ -511,7 +508,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     const user = userEvent.setup();
     renderApp(['/session?mode=standard']);
 
-    await screen.findByText(/Card 1 \/ 5/);
+    await screen.findByText(/1 \/ 5/);
 
     // Grouped Record button (no "Record & Replay" text) and Replay button is removed
     expect(screen.queryByText(/Record & Replay/i)).not.toBeInTheDocument();
@@ -539,7 +536,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     // Complete 5 cards to enter Live step
     await user.click(screen.getByRole('button', { name: /^Clean$/i }));
     for (let i = 1; i < 5; i += 1) {
-      await screen.findByText(new RegExp(`Card ${i + 1} / 5`));
+      await screen.findByText(new RegExp(`${i + 1} / 5`));
       await user.click(await screen.findByRole('button', { name: /^Clean$/i }));
     }
 
@@ -591,18 +588,18 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
       `/session?mode=standard&step=cards&card=3&q=${encodeURIComponent(clipIds.join(','))}`,
     ]);
 
-    expect(await screen.findByText(/Card 3 \/ 5/i)).toBeInTheDocument();
+    expect(await screen.findByText(/3 \/ 5/i)).toBeInTheDocument();
     expect(screen.queryByText(/60-Second Live Transfer/i)).not.toBeInTheDocument();
 
     // The card shown is the 3rd pinned clip, not a re-rolled queue's first pick.
     await user.click(await screen.findByRole('button', { name: /^Clean$/i }));
-    expect(await screen.findByText(/Card 4 \/ 5/i)).toBeInTheDocument();
+    expect(await screen.findByText(/4 \/ 5/i)).toBeInTheDocument();
     const events = await db.ratingEvents.toArray();
     expect(events).toHaveLength(1);
     expect(events[0].clipId).toBe(clipIds[2]);
 
     for (let i = 4; i <= 5; i += 1) {
-      await screen.findByText(new RegExp(`Card ${i} / 5`));
+      await screen.findByText(new RegExp(`${i} / 5`));
       await user.click(await screen.findByRole('button', { name: /^Clean$/i }));
     }
     expect(await screen.findByText(/60-Second Live Transfer/i)).toBeInTheDocument();
@@ -613,7 +610,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     renderApp(['/session?mode=express']);
 
     for (let i = 0; i < 5; i += 1) {
-      await screen.findByText(new RegExp(`Card ${i + 1} / 5`));
+      await screen.findByText(new RegExp(`${i + 1} / 5`));
       await user.click(await screen.findByRole('button', { name: /^Clean$/i }));
     }
     expect(await screen.findByText(/Session #1 Complete/i)).toBeInTheDocument();
@@ -626,27 +623,29 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     expect((await db.userProgress.get('singleton'))?.sessionCounter).toBe(1);
   });
 
-  it('21. Focused 1-Card Sprint shows Next instead of Exit and switches to another random card', async () => {
+  it('21. Focused 1-Card Sprint exposes Next in the card menu and switches to another random card', async () => {
     const user = userEvent.setup();
     renderApp(['/session?mode=sprint&count=1']);
 
-    expect(await screen.findByText(/Focused 1-Card Sprint/i)).toBeInTheDocument();
+    expect(await screen.findByText(/1 \/ 1/)).toBeInTheDocument();
     await screen.findByText(/Click any word for IPA & examples/i);
+    expect(screen.queryByText(/Focused 1-Card Sprint/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Exit$/i })).not.toBeInTheDocument();
-    const nextBtn = screen.getByRole('button', { name: /^Next$/i });
     const getClipText = () =>
       screen.getByText(/Click any word for IPA & examples/i).parentElement?.previousElementSibling
         ?.textContent;
     const firstTranscript = getClipText();
 
-    await user.click(nextBtn);
+    await user.click(screen.getByRole('button', { name: /Card actions/i }));
+    await user.click(screen.getByRole('menuitem', { name: /^Next$/i }));
 
     await waitFor(() => {
       const updatedTranscript = getClipText();
       expect(updatedTranscript).toBeTruthy();
       expect(updatedTranscript).not.toBe(firstTranscript);
     });
-    expect(screen.getByText(/Card 1 \/ 1/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Next$/i })).toBeInTheDocument();
+    expect(screen.getByText(/1 \/ 1/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Card actions/i }));
+    expect(screen.getByRole('menuitem', { name: /^Next$/i })).toBeInTheDocument();
   });
 });

@@ -11,7 +11,6 @@ interface VideoDeliveryMapViewProps {
   referenceMap: ReferenceDeliveryMap;
   fallbackTranscript: string;
   onWordClick?: (word: string) => void;
-  footerAction?: React.ReactNode;
   errorMessage?: string | null;
 }
 
@@ -28,7 +27,7 @@ function getBoundaryBadge(status: ReferenceLinkingBoundary['status']): {
   if (status === 'linked') {
     return {
       label: 'Linked /r/',
-      className: 'bg-[var(--rate-clean-soft)] text-[var(--rate-clean)]',
+      className: 'bg-[var(--accent-soft)] text-[var(--accent-feature)]',
     };
   }
   if (status === 'paused') {
@@ -39,7 +38,7 @@ function getBoundaryBadge(status: ReferenceLinkingBoundary['status']): {
   }
   return {
     label: 'No link',
-    className: 'bg-[var(--rate-shaky-soft)] text-[var(--rate-shaky)]',
+    className: 'bg-[var(--accent-warm-soft)] text-[var(--accent-strong)]',
   };
 }
 
@@ -47,7 +46,6 @@ export function VideoDeliveryMapView({
   referenceMap,
   fallbackTranscript,
   onWordClick,
-  footerAction,
   errorMessage,
 }: VideoDeliveryMapViewProps) {
   const [showAllFunctionWords, setShowAllFunctionWords] = useState(false);
@@ -69,13 +67,9 @@ export function VideoDeliveryMapView({
     () => referenceMap.functionWords.filter((fw) => fw.form === 'strong'),
     [referenceMap.functionWords],
   );
-  const weakFunctionWords = useMemo(
-    () => referenceMap.functionWords.filter((fw) => fw.form === 'weak'),
-    [referenceMap.functionWords],
-  );
 
-  // Render annotatedTranscript with visual pause bars, weak/strong function-word styling,
-  // notable-feature underlines, and clickable words for IPA lookup.
+  // Render annotatedTranscript with visual pause dots, weak/strong function-word styling,
+  // notable-feature dotted underlines, and clickable words for IPA lookup.
   const renderedTranscript = useMemo(() => {
     const parts = annotatedText.split(/(\s*\|\s*)/);
     let fwCursor = 0;
@@ -89,8 +83,10 @@ export function VideoDeliveryMapView({
             role="separator"
             aria-label="pause"
             title="Speaker pause / phrase break"
-            className="inline-block w-5 mx-1.5 border-b-2 border-dotted border-[var(--border-strong)] align-middle select-none"
-          />
+            className="t-pause select-none"
+          >
+            ···
+          </span>
         );
       }
 
@@ -141,21 +137,20 @@ export function VideoDeliveryMapView({
           tooltipParts.push(`Look up "${word}"`);
         }
 
-        let styleClass =
-          'inline p-0 m-0 border-0 bg-transparent font-inherit cursor-pointer hover:underline decoration-dotted underline-offset-4';
+        const classNames = [
+          'inline p-0 m-0 border-0 bg-transparent font-inherit cursor-pointer hover:opacity-80 transition-opacity',
+        ];
 
         if (matchedFw?.form === 'weak') {
-          styleClass += ' text-[var(--ink-muted)] opacity-65 hover:opacity-100 transition-opacity';
+          classNames.push('t-weak');
         } else if (matchedFw?.form === 'strong') {
-          styleClass +=
-            ' rounded px-1 bg-[var(--st-stress-bg)] text-[var(--st-stress-ink)] font-semibold';
+          classNames.push('t-strong');
         } else {
-          styleClass += ' text-inherit';
+          classNames.push('text-inherit');
         }
 
         if (matchedFeatures && matchedFeatures.length > 0) {
-          styleClass +=
-            ' underline decoration-[var(--accent-primary)] decoration-2 underline-offset-4';
+          classNames.push('t-feature');
         }
 
         nodes.push(
@@ -166,7 +161,7 @@ export function VideoDeliveryMapView({
             data-video-feature={matchedFeatures ? 'true' : undefined}
             onClick={() => onWordClick?.(word)}
             title={tooltipParts.join(' · ')}
-            className={styleClass}
+            className={classNames.join(' ')}
           >
             {word}
           </button>,
@@ -187,175 +182,177 @@ export function VideoDeliveryMapView({
   }, [annotatedText, referenceMap.functionWords, notableByWord, onWordClick]);
 
   return (
-    <div className="space-y-3" data-video-delivery-map="true">
-      {/* Annotated transcript showing speaker pauses, weak/strong function words, and notable features */}
-      <div className="space-y-1">
-        <p className="text-base sm:text-lg leading-relaxed text-[var(--ink-primary)]">
-          {renderedTranscript}
-        </p>
+    <div className="flex flex-col gap-[18px]" data-video-delivery-map="true">
+      {/* Hero annotated transcript + legend bar */}
+      <div className="transcript-hero">
+        <p className="transcript-text">{renderedTranscript}</p>
+
+        <div className="transcript-legend-bar">
+          <div className="flex items-center gap-[14px] flex-wrap">
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="inline-block w-3 h-0 border-b-2 border-dotted border-[var(--accent-feature)]"
+                aria-hidden="true"
+              />
+              Speaker feature
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="inline-block w-3 h-0 border-b-2 border-[var(--accent-strong)]"
+                aria-hidden="true"
+              />
+              Strong form
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="inline-block w-[7px] h-[7px] rounded-full bg-[var(--ink-weak)] opacity-70"
+                aria-hidden="true"
+              />
+              Weak form
+            </span>
+          </div>
+        </div>
+
         {errorMessage && (
-          <p role="alert" className="text-[11px] text-[var(--rate-slipped)] leading-snug">
+          <p role="alert" className="mt-2 text-[11px] text-[var(--rate-slipped)] leading-snug">
             {errorMessage}
           </p>
         )}
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] text-[var(--ink-muted)]">
-            Actual speaker delivery · hover for notes, click any word for IPA
-          </p>
-          {footerAction}
-        </div>
       </div>
 
-      {/* Notable Modern RP features */}
-      {referenceMap.notableFeatures.length > 0 && (
-        <div className="space-y-1 border-t border-[var(--border-subtle)] pt-2">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-            Speaker Features
-          </div>
-          <ul className="space-y-1">
-            {referenceMap.notableFeatures.map((item, idx) => (
-              <li
-                key={`${item.word}-${item.feature}-${idx}`}
-                className="text-[11px] leading-snug text-[var(--ink-secondary)]"
-              >
-                <button
-                  type="button"
-                  onClick={() => onWordClick?.(item.word)}
-                  className="font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
-                >
-                  {item.word}
-                </button>{' '}
-                <span className="font-medium text-[var(--ink-primary)]">({item.feature})</span>
-                {item.heardAs && (
-                  <span className="text-[var(--ink-muted)]"> — {item.heardAs}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Linking /r/ boundaries */}
-      {referenceMap.linkingBoundaries.length > 0 && (
-        <div className="space-y-1 border-t border-[var(--border-subtle)] pt-2">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-            Linking Boundaries
-          </div>
-          <ul className="space-y-1">
-            {referenceMap.linkingBoundaries.map((boundary, idx) => {
-              const badge = getBoundaryBadge(boundary.status);
-              return (
-                <li
-                  key={`${boundary.pair}-${idx}`}
-                  className="text-[11px] leading-snug text-[var(--ink-secondary)]"
-                >
-                  <span
-                    className={`inline-block rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide mr-1.5 align-middle ${badge.className}`}
-                  >
-                    {badge.label}
-                  </span>
-                  <strong className="text-[var(--ink-primary)]">{boundary.pair}</strong>
-                  {boundary.heardAs && (
-                    <span className="text-[var(--ink-muted)]"> — {boundary.heardAs}</span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-
-      {/* Function words summary (strong highlighted + weak chips + expandable full notes) */}
-      {referenceMap.functionWords.length > 0 && (
-        <div className="space-y-1.5 border-t border-[var(--border-subtle)] pt-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              Function Words ({strongFunctionWords.length} strong · {weakFunctionWords.length} weak)
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowAllFunctionWords((v) => !v)}
-              className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
-            >
-              {showAllFunctionWords ? (
-                <>
-                  Hide notes <ChevronUp className="w-3 h-3" />
-                </>
-              ) : (
-                <>
-                  All notes <ChevronDown className="w-3 h-3" />
-                </>
-              )}
-            </button>
-          </div>
-
-          {!showAllFunctionWords ? (
-            <div className="space-y-1">
-              {strongFunctionWords.length > 0 && (
-                <ul className="space-y-0.5">
-                  {strongFunctionWords.map((fw, idx) => (
-                    <li
-                      key={`strong-${fw.word}-${idx}`}
-                      className="text-[11px] leading-snug text-[var(--ink-secondary)]"
-                    >
-                      <span className="inline-block rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide bg-[var(--st-stress-bg)] text-[var(--st-stress-ink)] mr-1.5 align-middle">
-                        Strong
-                      </span>
-                      <strong className="text-[var(--ink-primary)]">{fw.word}</strong>
-                      {fw.context && (
-                        <span className="text-[var(--ink-muted)]"> ({fw.context})</span>
-                      )}
-                      {fw.heardAs && (
-                        <span className="text-[var(--ink-muted)]"> — {fw.heardAs}</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {weakFunctionWords.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="text-[10px] text-[var(--ink-muted)] mr-0.5">Weak:</span>
-                  {weakFunctionWords.map((fw, idx) => (
-                    <span
-                      key={`weak-chip-${fw.word}-${idx}`}
-                      title={`${fw.context ? `"${fw.context}" — ` : ''}${fw.heardAs}`}
-                      className="rounded px-1.5 py-0.5 text-[10px] bg-[var(--bg-subtle)] text-[var(--ink-muted)]"
-                    >
-                      {fw.word}
-                    </span>
-                  ))}
-                </div>
-              )}
+      {/* Always-visible linguistic sections (weak list removed from default view) */}
+      <div className="flex flex-col gap-[18px] pt-1.5">
+        {/* Notable Modern RP features */}
+        {referenceMap.notableFeatures.length > 0 && (
+          <div className="flex flex-col gap-2 pt-[14px] border-t border-[var(--border-subtle)]">
+            <div className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+              Speaker Features
             </div>
-          ) : (
-            <ul className="space-y-0.5">
-              {referenceMap.functionWords.map((fw, idx) => (
+            <ul className="flex flex-col gap-1.5 text-[13px] leading-[1.5] text-[var(--ink-secondary)]">
+              {referenceMap.notableFeatures.map((item, idx) => (
                 <li
-                  key={`fw-${fw.word}-${idx}`}
-                  className="text-[11px] leading-snug text-[var(--ink-secondary)]"
+                  key={`${item.word}-${item.feature}-${idx}`}
+                  className="flex items-baseline flex-wrap gap-1.5"
                 >
-                  <span
-                    className={`inline-block rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide mr-1.5 align-middle ${
-                      fw.form === 'strong'
-                        ? 'bg-[var(--st-stress-bg)] text-[var(--st-stress-ink)]'
-                        : 'bg-[var(--bg-subtle)] text-[var(--ink-muted)]'
-                    }`}
+                  <button
+                    type="button"
+                    onClick={() => onWordClick?.(item.word)}
+                    className="font-semibold text-[var(--accent-feature)] hover:underline cursor-pointer"
                   >
-                    {fw.form}
+                    {item.word}
+                  </button>{' '}
+                  <span className="font-semibold text-[var(--ink-primary)]">
+                    ({item.feature})
                   </span>
-                  <strong className="text-[var(--ink-primary)]">{fw.word}</strong>
-                  {fw.context && (
-                    <span className="text-[var(--ink-muted)]"> ({fw.context})</span>
-                  )}
-                  {fw.heardAs && (
-                    <span className="text-[var(--ink-muted)]"> — {fw.heardAs}</span>
-                  )}
+                  {item.heardAs && <span>— {item.heardAs}</span>}
                 </li>
               ))}
             </ul>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+
+        {/* Linking /r/ boundaries */}
+        {referenceMap.linkingBoundaries.length > 0 && (
+          <div className="flex flex-col gap-2 pt-[14px] border-t border-[var(--border-subtle)]">
+            <div className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+              Linking Boundaries
+            </div>
+            <ul className="flex flex-col gap-1.5 text-[13px] leading-[1.5] text-[var(--ink-secondary)]">
+              {referenceMap.linkingBoundaries.map((boundary, idx) => {
+                const badge = getBoundaryBadge(boundary.status);
+                return (
+                  <li
+                    key={`${boundary.pair}-${idx}`}
+                    className="flex items-baseline flex-wrap gap-1.5"
+                  >
+                    <span
+                      className={`inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.05em] leading-[1.2] ${badge.className}`}
+                    >
+                      {badge.label}
+                    </span>
+                    <strong className="font-semibold text-[var(--ink-primary)]">
+                      {boundary.pair}
+                    </strong>
+                    {boundary.heardAs && <span>— {boundary.heardAs}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
+        {/* Strong function words (weak list hidden by default; All notes reveals everything) */}
+        {referenceMap.functionWords.length > 0 && (
+          <div className="flex flex-col gap-2 pt-[14px] border-t border-[var(--border-subtle)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+                Strong Function Words ({strongFunctionWords.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAllFunctionWords((v) => !v)}
+                className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
+              >
+                {showAllFunctionWords ? (
+                  <>
+                    Hide notes <ChevronUp className="w-3 h-3" />
+                  </>
+                ) : (
+                  <>
+                    All notes <ChevronDown className="w-3 h-3" />
+                  </>
+                )}
+              </button>
+            </div>
+
+            {!showAllFunctionWords ? (
+              strongFunctionWords.length > 0 && (
+                <ul className="flex flex-col gap-1.5 text-[13px] leading-[1.5] text-[var(--ink-secondary)]">
+                  {strongFunctionWords.map((fw, idx) => (
+                    <li
+                      key={`strong-${fw.word}-${idx}`}
+                      className="flex items-baseline flex-wrap gap-1.5"
+                    >
+                      <span className="inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.05em] leading-[1.2] bg-[var(--accent-strong-soft)] text-[var(--accent-strong)]">
+                        Strong
+                      </span>
+                      <strong className="font-semibold text-[var(--ink-primary)]">
+                        {fw.word}
+                      </strong>
+                      {fw.context && <span>({fw.context})</span>}
+                      {fw.heardAs && <span>— {fw.heardAs}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : (
+              <ul className="flex flex-col gap-1.5 text-[13px] leading-[1.5] text-[var(--ink-secondary)]">
+                {referenceMap.functionWords.map((fw, idx) => (
+                  <li
+                    key={`fw-${fw.word}-${idx}`}
+                    className="flex items-baseline flex-wrap gap-1.5"
+                  >
+                    <span
+                      className={`inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.05em] leading-[1.2] ${
+                        fw.form === 'strong'
+                          ? 'bg-[var(--accent-strong-soft)] text-[var(--accent-strong)]'
+                          : 'bg-[var(--bg-subtle)] text-[var(--ink-muted)]'
+                      }`}
+                    >
+                      {fw.form}
+                    </span>
+                    <strong className="font-semibold text-[var(--ink-primary)]">
+                      {fw.word}
+                    </strong>
+                    {fw.context && <span>({fw.context})</span>}
+                    {fw.heardAs && <span>— {fw.heardAs}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

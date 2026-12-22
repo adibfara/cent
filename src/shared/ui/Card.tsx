@@ -22,7 +22,9 @@ export function Card({
   return (
     <div
       className={`rounded-2xl border border-[var(--border-subtle)] ${
-        elevated ? 'bg-[var(--bg-elevated)] shadow-[var(--shadow-md)]' : 'bg-[var(--bg-surface)] shadow-[var(--shadow-sm)]'
+        elevated
+          ? 'bg-[var(--bg-elevated)] shadow-[var(--shadow-md)]'
+          : 'bg-[var(--bg-surface)] shadow-[var(--shadow-sm)]'
       } ${PAD[padding]} ${className}`}
       {...rest}
     >

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, EyeOff, Flame, Mic, Square, Flag } from 'lucide-react';
+import { ArrowRight, CheckCircle2, EyeOff, EllipsisVertical, Flame, Mic, Square, Flag } from 'lucide-react';
 import { useAllClips } from '../../core/clips/useClips';
 import { db, DEFAULT_USER_PROGRESS } from '../../core/db/database';
 import {
@@ -32,6 +32,12 @@ import { ClipPracticeCard } from './ClipPracticeCard';
 type SessionStep = 'cards' | 'live' | 'audit' | 'summary';
 
 const SESSION_STARTED_STORAGE_KEY = 'accent.session.startedAt';
+
+const GRADE_BUTTON_CLASSES: Record<Rating, string> = {
+  clean: 'bg-[var(--grade-clean-bg)] text-[var(--grade-clean-text)]',
+  shaky: 'bg-[var(--grade-shaky-bg)] text-[var(--grade-shaky-text)]',
+  slipped: 'bg-[var(--grade-slipped-bg)] text-[var(--grade-slipped-text)]',
+};
 
 function isSessionStep(value: string | null): value is SessionStep {
   return value === 'cards' || value === 'live' || value === 'audit' || value === 'summary';
@@ -99,7 +105,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
     isSessionStep(requestedStep) && steps.includes(requestedStep) ? requestedStep : 'cards';
   const stepIdx = Math.max(0, steps.indexOf(currentStep));
 
-  const [sessionStartedAt] = useState(() => {
+  const [sessionStartedAt, setSessionStartedAt] = useState(() => {
     const hasResumeParams =
       searchParams.has('step') || searchParams.has('card') || searchParams.has('q');
     if (hasResumeParams) {
@@ -118,6 +124,8 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
   const ratingInFlightRef = useRef(false);
   const [queue, setQueue] = useState<ClipQueueItem[] | null>(null);
   const [justRecordedId, setJustRecordedId] = useState<string | null>(null);
+  const [cardMenuOpen, setCardMenuOpen] = useState(false);
+  const cardMenuRef = useRef<HTMLDivElement | null>(null);
   const [completionInfo, setCompletionInfo] = useState<{
     sessionCounter: number;
     streakCount: number;
@@ -216,7 +224,26 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
 
   useEffect(() => {
     cardStartRef.current = Date.now();
+    setCardMenuOpen(false);
   }, [currentCard?.clip.id, cardIndex]);
+
+  useEffect(() => {
+    if (!cardMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (cardMenuRef.current && !cardMenuRef.current.contains(e.target as Node)) {
+        setCardMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCardMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [cardMenuOpen]);
 
   // Live trigger pills from practiced clips' triggerWords + active slips (3-4 pills)
   const liveTriggers = useMemo(() => {
@@ -379,6 +406,16 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
     setSearchParams(nextParams, { replace: true });
   };
 
+  const handleNextSprintCard = () => {
+    setCompletionInfo(null);
+    const now = Date.now();
+    sessionStartRef.current = now;
+    cardStartRef.current = now;
+    recordedCardSecondsRef.current = 0;
+    setSessionStartedAt(now);
+    handleNextRandomCard();
+  };
+
   const handleUpdateTranscript = async (clip: VideoClip, transcript: string) => {
     await saveClipTranscriptOverride(clip, transcript);
     setQueue((prev) =>
@@ -416,56 +453,127 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
     audit: 'Audit',
   };
 
-  return (
-    <div className="space-y-3 max-w-5xl mx-auto">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
-            {modeTitle}
-          </span>
-          <h1 className="text-base sm:text-lg font-bold text-[var(--ink-primary)] leading-tight">
-            {currentStep === 'cards'
-              ? 'Practice Card'
-              : currentStep === 'live'
-                ? '60-Second Live Transfer'
-                : currentStep === 'audit'
-                  ? 'Delayed Audit (Fresh Ears)'
-                  : 'Practice Complete'}
-          </h1>
-        </div>
+  const stepTitle =
+    currentStep === 'cards'
+      ? 'Practice Card'
+      : currentStep === 'live'
+        ? '60-Second Live Transfer'
+        : currentStep === 'audit'
+          ? 'Delayed Audit (Fresh Ears)'
+          : 'Practice Complete';
 
-        <div className="flex items-center gap-2 shrink-0">
+  return (
+    <div className="max-w-none mx-auto">
+      {/* Meta row: eyebrow left (cards step folds actions into the title row) */}
+      {currentStep !== 'cards' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+          <div className="min-w-0">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent-primary)]">
+              {modeTitle}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Title row: section title + counter + menu left, compact rating pills right */}
+      <section className="flex flex-wrap items-center justify-between gap-4 mb-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.025em] leading-tight text-[var(--ink-primary)]">
+            {stepTitle}
+          </h1>
+
           {currentStep === 'cards' && currentCard && queue && (
-            <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
-              Card {cardIndex + 1} / {queue.length}
+            <span className="text-[12.5px] font-medium tabular-nums text-[var(--ink-muted)] shrink-0">
+              {cardIndex + 1} / {queue.length}
             </span>
           )}
+
           {currentStep === 'cards' && currentCard && (
-            <Button
-              size="sm"
-              variant="ghost"
-              title="Permanently hide / discard this clip"
-              aria-label="Hide clip"
-              onClick={() => handleHideClip(currentCard.clip.id)}
-            >
-              <EyeOff className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Hide Clip</span>
-            </Button>
-          )}
-          {isSingleCardSprint && currentStep === 'cards' ? (
-            <Button variant="ghost" size="sm" onClick={handleNextRandomCard}>
-              Next
-            </Button>
-          ) : (
-            <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
-              Exit
-            </Button>
+            <div ref={cardMenuRef} className="relative shrink-0">
+              <button
+                type="button"
+                aria-label="Card actions"
+                aria-haspopup="menu"
+                aria-expanded={cardMenuOpen}
+                title="Card actions"
+                onClick={() => setCardMenuOpen((v) => !v)}
+                className="w-7 h-7 inline-flex items-center justify-center rounded-[7px] text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+              >
+                <EllipsisVertical className="w-4 h-4" aria-hidden="true" />
+              </button>
+
+              {cardMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute left-0 top-full mt-1 z-30 min-w-[150px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-md)]"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    title="Permanently hide / discard this clip"
+                    onClick={() => {
+                      setCardMenuOpen(false);
+                      void handleHideClip(currentCard.clip.id);
+                    }}
+                    className="w-full inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+                  >
+                    <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                    Hide clip
+                  </button>
+                  {isSingleCardSprint ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setCardMenuOpen(false);
+                        handleNextRandomCard();
+                      }}
+                      className="w-full inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+                    >
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      Next
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setCardMenuOpen(false);
+                        navigate('/');
+                      }}
+                      className="w-full inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+                    >
+                      Exit
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
-      </div>
 
-      {/* Proportional step progress indicator */}
-      <div className="space-y-1">
+        {currentStep === 'cards' && currentCard && (
+          <div
+            className="inline-flex items-stretch divide-x divide-[var(--border-subtle)] overflow-hidden rounded-full border border-[var(--border-subtle)]"
+            role="group"
+            aria-label="Grade this practice take"
+          >
+            {(['slipped', 'shaky', 'clean'] as const).map((rating) => (
+              <button
+                key={rating}
+                type="button"
+                onClick={() => void handleRateCard(rating)}
+                className={`h-8 px-[13px] text-[12.5px] font-semibold inline-flex items-center justify-center leading-none whitespace-nowrap transition-colors hover:brightness-95 cursor-pointer ${GRADE_BUTTON_CLASSES[rating]}`}
+              >
+                {rating === 'clean' ? 'Clean' : rating === 'shaky' ? 'Shaky' : 'Slipped'}
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Slim proportional step progress track */}
+      <div className="space-y-1 mb-5">
         {mode === 'standard' && (
           <div
             className="grid gap-1.5 text-[11px] font-medium"
@@ -508,7 +616,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
             return (
               <div
                 key={s}
-                className="h-1.5 rounded-full bg-[var(--bg-subtle)] overflow-hidden"
+                className="h-[3px] rounded-full bg-[var(--border-subtle)] overflow-hidden"
               >
                 <div
                   role="progressbar"
@@ -538,6 +646,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
             fromSlip={currentCard.fromSlip}
             onRate={handleRateCard}
             onUpdateTranscript={handleUpdateTranscript}
+            showRatings={false}
           />
         ) : (
           <Card elevated className="space-y-3 text-center py-6">
@@ -601,12 +710,25 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
             <span>{completionInfo?.streakCount ?? progress.streakCount}d streak</span>
           </div>
           <div className="flex flex-wrap justify-center gap-2 pt-2">
-            <Button variant="primary" size="lg" onClick={() => navigate('/')}>
-              Back to Home
-            </Button>
-            <Button variant="secondary" size="lg" onClick={() => navigate('/library')}>
-              Open Library
-            </Button>
+            {isSingleCardSprint ? (
+              <>
+                <Button variant="secondary" size="lg" onClick={() => navigate('/')}>
+                  Home
+                </Button>
+                <Button variant="primary" size="lg" onClick={handleNextSprintCard}>
+                  Next
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="primary" size="lg" onClick={() => navigate('/')}>
+                  Back to Home
+                </Button>
+                <Button variant="secondary" size="lg" onClick={() => navigate('/library')}>
+                  Open Library
+                </Button>
+              </>
+            )}
           </div>
         </Card>
       )}

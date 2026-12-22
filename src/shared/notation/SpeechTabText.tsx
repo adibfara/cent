@@ -78,7 +78,7 @@ function renderWordContent(token: SpeechTabWordToken, keyPrefix: string): React.
 
   const { start, end, kind } = stressSpan;
   const pillClass =
-    'rounded px-0.5 bg-[var(--st-stress-bg)] text-[var(--st-stress-ink)] font-semibold';
+    'rounded-[3px] px-0.5 bg-[var(--st-stress-bg)] text-[var(--st-stress-ink)] font-medium';
 
   const endBoundaryCues = cues.filter((c) => c.pos === surface.length);
 
@@ -150,7 +150,7 @@ export function SpeechTabText({
             return (
               <mark
                 key={`sep-${idx}`}
-                className="bg-transparent text-inherit underline decoration-[var(--accent-primary)] decoration-2 underline-offset-4"
+                className="bg-transparent t-feature"
               >
                 {seg.text}
               </mark>
@@ -160,7 +160,7 @@ export function SpeechTabText({
         }
 
         const btnClass = seg.isWeakForm
-          ? 'inline p-0 m-0 border-0 bg-transparent font-inherit text-[var(--ink-muted)] opacity-60 cursor-pointer hover:opacity-100 hover:underline decoration-dotted underline-offset-4 transition-opacity'
+          ? 'inline p-0 m-0 border-0 bg-transparent font-inherit t-weak cursor-pointer hover:opacity-100 hover:underline decoration-dotted underline-offset-4 transition-opacity'
           : 'inline p-0 m-0 border-0 bg-transparent font-inherit text-inherit cursor-pointer hover:underline decoration-dotted underline-offset-4';
 
         const buttonNode = (
@@ -180,7 +180,7 @@ export function SpeechTabText({
           return (
             <mark
               key={`m-${idx}`}
-              className="bg-transparent text-inherit underline decoration-[var(--accent-primary)] decoration-2 underline-offset-4 rounded-sm"
+              className="bg-transparent t-feature rounded-sm"
             >
               {buttonNode}
             </mark>

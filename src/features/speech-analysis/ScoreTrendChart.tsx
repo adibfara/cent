@@ -88,6 +88,9 @@ function TrendEdges({
 }
 
 export function getScoreBadgeClasses(score: number): string {
+  if (score > 90) {
+    return 'bg-[var(--rate-excellent-soft)] text-[var(--rate-excellent)] border-[var(--rate-excellent)]/25';
+  }
   if (score >= 80) {
     return 'bg-[var(--rate-clean-soft)] text-[var(--rate-clean)] border-[var(--rate-clean)]/25';
   }
@@ -102,7 +105,7 @@ export function ScoreDelta({ delta, className = '' }: { delta: number; className
   const colorClass = delta > 0 ? 'text-[var(--rate-clean)]' : 'text-[var(--rate-slipped)]';
   const label = delta > 0 ? `+${delta}` : `${delta}`;
   return (
-    <span className={`text-[9px] font-bold tabular-nums leading-none ${colorClass} ${className}`}>
+    <span className={`text-[10px] font-semibold tabular-nums leading-none ${colorClass} ${className}`}>
       {label}
     </span>
   );
@@ -126,11 +129,10 @@ export function ScoreTrendSparkline({
   const yMax = Math.min(100, rawMax + 20);
   const ySpan = Math.max(1, yMax - yMin);
 
-  const width = 260;
-  const height = 38;
-  const padX = 6;
-  const padY = 5;
-  const plotW = width - padX * 2;
+  const height = 36;
+  const padX = 3;
+  const padY = 6;
+  const plotW = 100 - padX * 2;
   const plotH = height - padY * 2;
 
   const coords = buildTrendPoints(analyses, {
@@ -138,68 +140,78 @@ export function ScoreTrendSparkline({
     plotWidth: plotW,
     mapScoreToY: (score) => padY + plotH - ((score - yMin) / ySpan) * plotH,
   });
-  const baselineY = height - padY;
-  const areaPath = buildSmoothAreaPath(coords, baselineY, {
-    minY: padY,
-    maxY: baselineY,
-  });
 
   return (
     <div
       ref={containerRef}
-      className="relative flex items-center gap-1.5"
+      className="relative flex items-center gap-[10px] py-0.5"
       aria-label="Score trend across attempts"
     >
-      <div className="flex flex-col justify-between h-[38px] text-[8px] leading-none text-[var(--ink-muted)] tabular-nums shrink-0 text-right w-5">
+      <div className="flex flex-col justify-between h-9 text-[10px] font-medium leading-none text-[var(--ink-muted)] tabular-nums shrink-0">
         <span>{Math.round(yMax)}</span>
         <span>{Math.round(yMin)}</span>
       </div>
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-[38px] overflow-visible"
-        role="img"
-        aria-label="Attempt scores over time"
-      >
-        <line
-          x1={padX}
-          x2={width - padX}
-          y1={height - padY}
-          y2={height - padY}
-          stroke="var(--border-subtle)"
-          strokeWidth="1"
-        />
-        {areaPath && (
-          <path d={areaPath} fill="var(--accent-soft)" opacity="0.65" />
-        )}
-        <TrendEdges
-          points={coords}
-          strokeWidth={1.75}
-          minY={padY}
-          maxY={baselineY}
-        />
+
+      <div className="relative flex-1 h-9">
+        <svg
+          viewBox={`0 0 100 ${height}`}
+          preserveAspectRatio="none"
+          className="w-full h-9 block overflow-visible"
+          role="img"
+          aria-label="Attempt scores over time"
+        >
+          {[padY, height - padY].map((y) => (
+            <line
+              key={y}
+              x1="0"
+              x2="100"
+              y1={y}
+              y2={y}
+              stroke="var(--border-subtle)"
+              strokeWidth="1"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+          {coords.slice(0, -1).map((p, idx) => {
+            const next = coords[idx + 1];
+            const d = `M ${p.x} ${p.y} L ${next.x} ${next.y}`;
+            return (
+              <path
+                key={`${p.id}-${next.id}`}
+                d={d}
+                fill="none"
+                stroke={getScoreColorVar(next.score)}
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            );
+          })}
+        </svg>
+
         {coords.map((p) => {
           const isActive = p.id === activeId;
           const dotColor = getScoreColorVar(p.score);
           return (
-            <g
+            <span
               key={p.id}
+              aria-hidden="true"
+              title={`Take ${p.attempt}: ${p.score}`}
               onMouseEnter={(event) => showTooltip(event, String(p.score))}
               onMouseMove={(event) => showTooltip(event, String(p.score))}
               onMouseLeave={hideTooltip}
-            >
-              <circle cx={p.x} cy={p.y} r="7" fill="transparent" />
-              <circle
-                cx={p.x}
-                cy={p.y}
-                r={isActive ? 3.2 : 2.1}
-                fill={isActive ? dotColor : 'var(--bg-surface)'}
-                stroke={dotColor}
-                strokeWidth="1.5"
-              />
-            </g>
+              className={`absolute block w-2 h-2 rounded-full border-[1.5px] border-[var(--bg-surface)] -translate-x-1/2 -translate-y-1/2 ${
+                isActive ? 'ring-2 ring-[var(--accent-soft)]' : ''
+              }`}
+              style={{
+                left: `${(p.x / 100) * 100}%`,
+                top: `${(p.y / height) * 100}%`,
+                backgroundColor: dotColor,
+              }}
+            />
           );
         })}
-      </svg>
+      </div>
       <ChartHoverTooltip hover={hover} />
     </div>
   );

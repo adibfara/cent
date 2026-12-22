@@ -13,14 +13,15 @@ const VARIANT_CLASSES: Record<Variant, string> = {
     'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] shadow-[var(--shadow-sm)]',
   secondary:
     'bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]',
-  ghost: 'bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]',
+  ghost:
+    'bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]',
   warm: 'bg-[var(--accent-warm)] text-white hover:opacity-90 shadow-[var(--shadow-sm)]',
   clean:
-    'bg-[var(--rate-clean-soft)] text-[var(--rate-clean)] border border-[var(--rate-clean)]/30 [@media(hover:hover)]:hover:bg-[var(--rate-clean)] [@media(hover:hover)]:hover:text-white',
+    'bg-[var(--grade-clean-bg)] text-[var(--grade-clean-text)] border border-[var(--grade-clean-border)] [@media(hover:hover)]:hover:brightness-95',
   shaky:
-    'bg-[var(--rate-shaky-soft)] text-[var(--rate-shaky)] border border-[var(--rate-shaky)]/30 [@media(hover:hover)]:hover:bg-[var(--rate-shaky)] [@media(hover:hover)]:hover:text-white',
+    'bg-[var(--grade-shaky-bg)] text-[var(--grade-shaky-text)] border border-[var(--grade-shaky-border)] [@media(hover:hover)]:hover:brightness-95',
   slipped:
-    'bg-[var(--rate-slipped-soft)] text-[var(--rate-slipped)] border border-[var(--rate-slipped)]/30 [@media(hover:hover)]:hover:bg-[var(--rate-slipped)] [@media(hover:hover)]:hover:text-white',
+    'bg-[var(--grade-slipped-bg)] text-[var(--grade-slipped-text)] border border-[var(--grade-slipped-border)] [@media(hover:hover)]:hover:brightness-95',
 };
 
 const SIZE_CLASSES: Record<Size, string> = {

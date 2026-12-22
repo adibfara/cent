@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
-import { Button } from '../ui/Button';
 
 function formatClipTime(sec: number): string {
   return `${Number(sec.toFixed(1))}s`;
@@ -65,15 +64,14 @@ export function CopyClipButton({ videoUrl, startSec, endSec }: CopyClipButtonPro
   };
 
   return (
-    <Button
-      variant="secondary"
-      size="sm"
+    <button
+      type="button"
       aria-label="Copy clip video with start and end time"
       title={copied ? 'Copied!' : 'Copy video with start and end time'}
-      className="px-2"
       onClick={() => void handleCopy()}
+      className="w-[34px] h-[32px] rounded-[8px] inline-flex items-center justify-center text-[var(--ink-secondary)] bg-[var(--bg-subtle)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
     >
-      {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-    </Button>
+      {copied ? <Check className="w-[14px] h-[14px]" /> : <Copy className="w-[14px] h-[14px]" />}
+    </button>
   );
 }
