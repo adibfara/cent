@@ -161,7 +161,7 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
     expect(screen.getByText(/AI Speech Analysis \(Gemini\)/i)).toBeInTheDocument();
     const keyInput = screen.getByLabelText(/Gemini API Key/i);
     const modelInput = screen.getByLabelText(/Model ID/i);
-    expect(modelInput).toHaveValue('gemini-helium');
+    expect(modelInput).toHaveValue('gemini-flash-latest');
 
     await user.type(keyInput, 'AIzaTestLocalKey');
     await user.clear(modelInput);
@@ -497,7 +497,8 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
     expect(screen.getByText(/elided middle vowel/i)).toBeInTheDocument();
     expect(screen.getByText(/Paused/i)).toBeInTheDocument();
     expect(screen.getByText(/full \/ˈɪntʉ\//i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Analyze video delivery/i })).not.toBeInTheDocument();
+    // AI button stays present on Video tab so the user can re-run anytime
+    expect(screen.getByRole('button', { name: /Analyze video delivery/i })).toBeInTheDocument();
     const geminiCalls = () =>
       fetchMock.mock.calls.filter(([u]) => String(u).includes('generativelanguage.googleapis.com'));
     expect(geminiCalls()).toHaveLength(1);
@@ -507,7 +508,11 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
     unmount();
     render(<ClipPracticeCard clip={clip} onRate={vi.fn()} />);
     expect(await screen.findByText(/Actual speaker delivery/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Analyze video delivery/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Analyze video delivery/i })).toBeInTheDocument();
     expect(geminiCalls()).toHaveLength(1);
+
+    // Clicking the button again force-refreshes Pass 1
+    await user.click(screen.getByRole('button', { name: /Analyze video delivery/i }));
+    await waitFor(() => expect(geminiCalls()).toHaveLength(2));
   });
 });

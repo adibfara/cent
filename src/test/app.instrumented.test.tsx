@@ -625,4 +625,28 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     expect(await screen.findByText(/Session #1 Complete/i)).toBeInTheDocument();
     expect((await db.userProgress.get('singleton'))?.sessionCounter).toBe(1);
   });
+
+  it('21. Focused 1-Card Sprint shows Next instead of Exit and switches to another random card', async () => {
+    const user = userEvent.setup();
+    renderApp(['/session?mode=sprint&count=1']);
+
+    expect(await screen.findByText(/Focused 1-Card Sprint/i)).toBeInTheDocument();
+    await screen.findByText(/Click any word for IPA & examples/i);
+    expect(screen.queryByRole('button', { name: /^Exit$/i })).not.toBeInTheDocument();
+    const nextBtn = screen.getByRole('button', { name: /^Next$/i });
+    const getClipText = () =>
+      screen.getByText(/Click any word for IPA & examples/i).parentElement?.previousElementSibling
+        ?.textContent;
+    const firstTranscript = getClipText();
+
+    await user.click(nextBtn);
+
+    await waitFor(() => {
+      const updatedTranscript = getClipText();
+      expect(updatedTranscript).toBeTruthy();
+      expect(updatedTranscript).not.toBe(firstTranscript);
+    });
+    expect(screen.getByText(/Card 1 \/ 1/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Next$/i })).toBeInTheDocument();
+  });
 });

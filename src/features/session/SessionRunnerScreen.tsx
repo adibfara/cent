@@ -352,6 +352,33 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
     }
   };
 
+  const isSingleCardSprint = mode === 'sprint' && singleCard && !onlySlips && !targetClipId;
+
+  const handleNextRandomCard = () => {
+    const excludeId = currentCard?.clip.id;
+    const pool =
+      excludeId && visibleClips.length > 1
+        ? visibleClips.filter((c) => c.id !== excludeId)
+        : visibleClips;
+    const built = buildClipQueue({
+      clips: pool,
+      slips: allSlipsRaw ?? [],
+      limit: 1,
+      filterFeat,
+      filterSpeaker,
+      onlySlips: false,
+      randomize: true,
+      dailyRoutine: false,
+    });
+    if (built.length === 0) return;
+    setQueue(built);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('step', 'cards');
+    nextParams.set('card', '1');
+    nextParams.set('q', built.map((item) => item.clip.id).join(','));
+    setSearchParams(nextParams, { replace: true });
+  };
+
   const handleUpdateTranscript = async (clip: VideoClip, transcript: string) => {
     await saveClipTranscriptOverride(clip, transcript);
     setQueue((prev) =>
@@ -425,9 +452,15 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
               <span className="hidden sm:inline">Hide Clip</span>
             </Button>
           )}
-          <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
-            Exit
-          </Button>
+          {isSingleCardSprint && currentStep === 'cards' ? (
+            <Button variant="ghost" size="sm" onClick={handleNextRandomCard}>
+              Next
+            </Button>
+          ) : (
+            <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
+              Exit
+            </Button>
+          )}
         </div>
       </div>
 

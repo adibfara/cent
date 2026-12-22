@@ -41,7 +41,7 @@ export {
 export type { GeminiAnalysisErrorCode, GeminiUsageMetadata };
 
 export const GEMINI_VIDEO_PADDING_SEC = 0.2;
-export const REFERENCE_MAP_PROMPT_VERSION = 'v1';
+export const REFERENCE_MAP_PROMPT_VERSION = 'v2';
 
 export function canonicalizeYouTubeUrl(videoUrl: string): string {
   const ytId = extractYouTubeId(videoUrl);
@@ -201,13 +201,13 @@ export function buildReferenceMapPrompt(transcript: string): string {
   const cleanTranscript = transcript.trim() || '(no transcript provided)';
 
   return [
-    'You are a phonetician documenting the exact spoken delivery of a native Modern RP (Southern Standard British / SSB) speaker in Attachment 1.',
+    'You are a phonetician documenting the exact spoken delivery of the native Modern RP (Southern Standard British / SSB) speaker in the audio track of the attached YouTube clip.',
     '',
-    'Ignore any background music, game audio, or sound effects — focus strictly on the speaker\'s voice.',
+    'Listen directly to the actual audio track of the attached YouTube clip (NOT any auto-generated timestamped transcript text that may appear alongside it). Ignore background music, game audio, or sound effects — focus strictly on the speaker\'s voice.',
     '',
     `Exact transcript: "${cleanTranscript}"`,
     '',
-    'Listen carefully to Attachment 1 and produce an objective Reference Delivery Map of what the speaker ACTUALLY produced (never assume textbook RP rules if the speaker spoke differently):',
+    'Produce an objective Reference Delivery Map of what the speaker ACTUALLY produced in the audio (never assume textbook RP rules if the speaker spoke differently):',
     '',
     '1. annotatedTranscript:',
     '   Copy the exact transcript and insert " | " wherever the speaker audibly pauses, takes a breath, or makes a distinct phrase break.',
@@ -237,7 +237,7 @@ export function buildReferenceMapPrompt(transcript: string): string {
     '   - feature: short feature name (e.g. "GOAT vowel", "non-rhotic coda", "released /t/")',
     '   - heardAs: short phonetic + plain-English note of what you literally heard.',
     '',
-    'Only document sounds you actually hear in Attachment 1. Never invent linking /r/ or weak forms from spelling alone.',
+    'Only document sounds you actually hear in the attached YouTube clip\'s audio. Never invent linking /r/ or weak forms from spelling alone.',
   ].join('\n');
 }
 
@@ -578,11 +578,26 @@ function logUsageMetadata(
   });
 }
 
+const REF_MAP_REFUSAL_RE = /^\s*(?:no audio|audio unavailable|cannot hear|unable to hear|no spoken audio)/i;
+
+/**
+ * Detects when Gemini intermittently fails to attend to the YouTube clip's audio
+ * track and writes a refusal message into `annotatedTranscript` with empty lists.
+ */
+export function isReferenceMapRefusal(map: ReferenceDeliveryMap): boolean {
+  const emptyLists =
+    map.functionWords.length === 0 &&
+    map.linkingBoundaries.length === 0 &&
+    map.notableFeatures.length === 0;
+  return emptyLists && REF_MAP_REFUSAL_RE.test(map.annotatedTranscript);
+}
+
 export async function getOrCreateReferenceDeliveryMap(params: {
   clip: VideoClip;
   apiKey: string;
   modelId?: string;
   promptVersion?: string;
+  forceRefresh?: boolean;
   referenceMapStore?: ReferenceMapCacheStore;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
@@ -596,40 +611,62 @@ export async function getOrCreateReferenceDeliveryMap(params: {
     apiKey,
     modelId = DEFAULT_GEMINI_MODEL,
     promptVersion = REFERENCE_MAP_PROMPT_VERSION,
+    forceRefresh = false,
     referenceMapStore = defaultReferenceMapStore,
     signal,
     fetchImpl = fetch,
   } = params;
 
   const trimmedTranscript = clip.transcript?.trim() ?? '';
-  const cached = await referenceMapStore.get(clip.id, promptVersion);
-  if (
-    cached &&
-    cached.referenceMap &&
-    (!cached.transcript || cached.transcript === trimmedTranscript)
-  ) {
-    return {
-      referenceMap: cached.referenceMap,
-      fromCache: true,
-    };
+  if (!forceRefresh) {
+    const cached = await referenceMapStore.get(clip.id, promptVersion);
+    if (
+      cached &&
+      cached.referenceMap &&
+      !isReferenceMapRefusal(cached.referenceMap) &&
+      (!cached.transcript || cached.transcript === trimmedTranscript)
+    ) {
+      return {
+        referenceMap: cached.referenceMap,
+        fromCache: true,
+      };
+    }
   }
 
   const trimmedKey = requireGeminiApiKey(apiKey);
   const trimmedModel = modelId.trim() || DEFAULT_GEMINI_MODEL;
   const body = buildReferenceMapRequestBody(clip);
 
-  const response = await generateGeminiContentWithUsage({
-    apiKey: trimmedKey,
-    modelId: trimmedModel,
-    body,
-    signal,
-    fetchImpl,
-    youtubeVideo: true,
-  });
+  // Retry once if Gemini intermittently reports audio unavailable for a YouTube clip
+  let lastUsage: GeminiUsageMetadata | undefined;
+  let referenceMap: ReferenceDeliveryMap | null = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const response = await generateGeminiContentWithUsage({
+      apiKey: trimmedKey,
+      modelId: trimmedModel,
+      body,
+      signal,
+      fetchImpl,
+      youtubeVideo: true,
+    });
 
-  logUsageMetadata('Pass 1 (Reference Map)', clip, response.usageMetadata);
+    logUsageMetadata('Pass 1 (Reference Map)', clip, response.usageMetadata);
+    lastUsage = response.usageMetadata;
 
-  const referenceMap = parseReferenceDeliveryMapJson(response.text);
+    const parsed = parseReferenceDeliveryMapJson(response.text);
+    if (!isReferenceMapRefusal(parsed)) {
+      referenceMap = parsed;
+      break;
+    }
+  }
+
+  if (!referenceMap) {
+    throw new GeminiAnalysisError(
+      'INVALID_RESPONSE',
+      'Gemini could not read the audio track for this YouTube clip. Please retry.',
+    );
+  }
+
   const now = Date.now();
 
   // Upsert on (clipId, promptVersion) to handle concurrent requests gracefully
@@ -646,7 +683,7 @@ export async function getOrCreateReferenceDeliveryMap(params: {
   return {
     referenceMap,
     fromCache: false,
-    usageMetadata: response.usageMetadata,
+    usageMetadata: lastUsage,
   };
 }
 

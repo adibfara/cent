@@ -14,6 +14,7 @@ import { getAiConfig, hasAiApiKey } from '../../core/ai/aiConfig';
 import {
   GeminiAnalysisError,
   getOrCreateReferenceDeliveryMap,
+  isReferenceMapRefusal,
   REFERENCE_MAP_PROMPT_VERSION,
 } from '../../core/ai/geminiSpeechAnalyzer';
 import { db } from '../../core/db/database';
@@ -98,6 +99,7 @@ export function ClipPracticeCard({
   const cachedReferenceMap =
     cachedRefRecord &&
     cachedRefRecord.referenceMap &&
+    !isReferenceMapRefusal(cachedRefRecord.referenceMap) &&
     (!cachedRefRecord.transcript || cachedRefRecord.transcript === trimmedTranscript)
       ? cachedRefRecord.referenceMap
       : null;
@@ -152,6 +154,7 @@ export function ClipPracticeCard({
         clip,
         apiKey: config.apiKey,
         modelId: config.modelId,
+        forceRefresh: true,
         signal: controller.signal,
       });
     } catch (err) {
@@ -448,66 +451,72 @@ export function ClipPracticeCard({
                 </div>
               ) : hasTranscript ? (
                 tabMode === 'video' ? (
-                  cachedReferenceMap ? (
-                    <div className="my-auto py-1">
-                      <VideoDeliveryMapView
-                        referenceMap={cachedReferenceMap}
-                        fallbackTranscript={clip.transcript ?? ''}
-                        onWordClick={(word) => setLookupWord(word)}
-                      />
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5 my-auto py-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <SpeechTabText
-                            text={clip.transcript ?? ''}
-                            matches={clip.matches}
-                            activeFeat={activeFeat}
-                            mode="plain"
-                            dictIndex={dictIndex}
-                            onWordClick={(word) => setLookupWord(word)}
-                          />
-                        </div>
-                        {mappingVideo ? (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label="Cancel video analysis"
-                            title="Cancel video analysis"
-                            onClick={cancelVideoMap}
-                            className="shrink-0 px-2 py-1 text-[11px] text-[var(--ink-muted)]"
-                          >
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                            <span>Cancel</span>
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label="Analyze video delivery"
-                            title="Analyze how the speaker delivers this clip"
-                            onClick={() => void runVideoMap()}
-                            className="shrink-0 px-2 py-1 text-[11px] text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-                          >
-                            <Sparkles className="w-3 h-3" />
-                            <span>Analyze video</span>
-                          </Button>
-                        )}
+                  (() => {
+                    const videoAnalyzeButton = mappingVideo ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label="Cancel video analysis"
+                        title="Cancel video analysis"
+                        onClick={cancelVideoMap}
+                        className="shrink-0 min-h-0 h-6 px-1.5 text-[var(--ink-muted)]"
+                      >
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label="Analyze video delivery"
+                        title={
+                          cachedReferenceMap
+                            ? 'Re-analyze how the speaker delivers this clip'
+                            : 'Analyze how the speaker delivers this clip'
+                        }
+                        onClick={() => void runVideoMap()}
+                        className="shrink-0 min-h-0 h-6 px-1.5 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                      </Button>
+                    );
+
+                    return cachedReferenceMap ? (
+                      <div className="my-auto py-1">
+                        <VideoDeliveryMapView
+                          referenceMap={cachedReferenceMap}
+                          fallbackTranscript={clip.transcript ?? ''}
+                          onWordClick={(word) => setLookupWord(word)}
+                          footerAction={videoAnalyzeButton}
+                          errorMessage={!mappingVideo ? videoMapError : null}
+                        />
                       </div>
-                      {videoMapError && !mappingVideo && (
-                        <p
-                          role="alert"
-                          className="text-[11px] text-[var(--rate-slipped)] leading-snug"
-                        >
-                          {videoMapError}
-                        </p>
-                      )}
-                      <p className="text-[11px] text-[var(--ink-muted)]">
-                        Click any word for IPA &amp; examples
-                      </p>
-                    </div>
-                  )
+                    ) : (
+                      <div className="space-y-1.5 my-auto py-1">
+                        <SpeechTabText
+                          text={clip.transcript ?? ''}
+                          matches={clip.matches}
+                          activeFeat={activeFeat}
+                          mode="plain"
+                          dictIndex={dictIndex}
+                          onWordClick={(word) => setLookupWord(word)}
+                        />
+                        {videoMapError && !mappingVideo && (
+                          <p
+                            role="alert"
+                            className="text-[11px] text-[var(--rate-slipped)] leading-snug"
+                          >
+                            {videoMapError}
+                          </p>
+                        )}
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] text-[var(--ink-muted)]">
+                            Click any word for IPA &amp; examples
+                          </p>
+                          {videoAnalyzeButton}
+                        </div>
+                      </div>
+                    );
+                  })()
                 ) : (
                   <div className="space-y-1.5 my-auto py-1">
                     <SpeechTabText

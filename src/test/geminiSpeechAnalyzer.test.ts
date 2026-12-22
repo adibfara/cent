@@ -10,6 +10,8 @@ import {
   canonicalizeYouTubeUrl,
   formatOffsetSec,
   GeminiAnalysisError,
+  getOrCreateReferenceDeliveryMap,
+  isReferenceMapRefusal,
   normalizeGeminiAudioMime,
   parseGeminiAnalysisJson,
   parseReferenceDeliveryMapJson,
@@ -473,11 +475,11 @@ describe('geminiSpeechAnalyzer (two-pass cached Modern RP evaluator)', () => {
       audioMimeType: 'audio/webm',
       apiKey: 'test-key-123',
       modelId: 'gemini-helium',
-      promptVersion: 'v2',
+      promptVersion: 'v3',
       fetchImpl: fetchMock as unknown as typeof fetch,
     });
     expect(fetchMock).toHaveBeenCalledTimes(5);
-    expect(await db.clipReferenceMaps.get([clip.id, 'v2'])).toBeDefined();
+    expect(await db.clipReferenceMaps.get([clip.id, 'v3'])).toBeDefined();
 
     // Editing the clip's transcript invalidates cached reference maps for that clip
     await saveClipTranscriptOverride(clip, 'Updated transcript text.');
@@ -526,6 +528,54 @@ describe('geminiSpeechAnalyzer (two-pass cached Modern RP evaluator)', () => {
     expect(a.overallScore).toBe(100);
     expect(b.overallScore).toBe(100);
     expect(await db.clipReferenceMaps.count()).toBe(1);
+  });
+
+  it('detects Audio unavailable refusals, retries once, and never caches refusal rows', async () => {
+    const clip = makeClip({ id: 'refusal-clip' });
+    const refusalMap: ReferenceDeliveryMap = {
+      annotatedTranscript: 'Audio unavailable: no audio or video track is attached to this prompt.',
+      functionWords: [],
+      linkingBoundaries: [],
+      notableFeatures: [],
+    };
+    const validMap = makeReferenceMap();
+
+    expect(isReferenceMapRefusal(refusalMap)).toBe(true);
+    expect(isReferenceMapRefusal(validMap)).toBe(false);
+
+    // First attempt refuses, second succeeds -> retries and caches only the valid map
+    const retryFetch = vi
+      .fn()
+      .mockResolvedValueOnce(makeJsonResponse(refusalMap))
+      .mockResolvedValueOnce(makeJsonResponse(validMap));
+
+    const res = await getOrCreateReferenceDeliveryMap({
+      clip,
+      apiKey: 'key',
+      fetchImpl: retryFetch as unknown as typeof fetch,
+    });
+    expect(retryFetch).toHaveBeenCalledTimes(2);
+    expect(res.referenceMap).toEqual(validMap);
+    expect((await db.clipReferenceMaps.get([clip.id, REFERENCE_MAP_PROMPT_VERSION]))?.referenceMap).toEqual(
+      validMap,
+    );
+
+    // Both attempts refuse -> throws INVALID_RESPONSE and leaves cache clean
+    const badClip = makeClip({ id: 'always-refuse-clip' });
+    const failFetch = vi
+      .fn()
+      .mockResolvedValueOnce(makeJsonResponse(refusalMap))
+      .mockResolvedValueOnce(makeJsonResponse(refusalMap));
+
+    await expect(
+      getOrCreateReferenceDeliveryMap({
+        clip: badClip,
+        apiKey: 'key',
+        fetchImpl: failFetch as unknown as typeof fetch,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    expect(failFetch).toHaveBeenCalledTimes(2);
+    expect(await db.clipReferenceMaps.get([badClip.id, REFERENCE_MAP_PROMPT_VERSION])).toBeUndefined();
   });
 
   it('maps missing key, auth errors, private videos, and invalid models to typed errors', async () => {

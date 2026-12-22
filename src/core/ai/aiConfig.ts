@@ -1,6 +1,6 @@
 export const GEMINI_API_KEY_STORAGE_KEY = 'ssb-studio:gemini-api-key';
 export const GEMINI_MODEL_ID_STORAGE_KEY = 'ssb-studio:gemini-model-id';
-export const DEFAULT_GEMINI_MODEL = 'gemini-helium';
+export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest';
 export const DEFAULT_GEMINI_TRANSCRIPTION_MODEL = 'gemini-flash-lite-latest';
 
 export interface AiConfig {

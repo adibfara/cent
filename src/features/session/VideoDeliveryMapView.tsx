@@ -11,6 +11,8 @@ interface VideoDeliveryMapViewProps {
   referenceMap: ReferenceDeliveryMap;
   fallbackTranscript: string;
   onWordClick?: (word: string) => void;
+  footerAction?: React.ReactNode;
+  errorMessage?: string | null;
 }
 
 const WORD_REGEX = /[A-Za-z0-9]+(?:[’‘ʼ'-][A-Za-z0-9]+)*/g;
@@ -45,6 +47,8 @@ export function VideoDeliveryMapView({
   referenceMap,
   fallbackTranscript,
   onWordClick,
+  footerAction,
+  errorMessage,
 }: VideoDeliveryMapViewProps) {
   const [showAllFunctionWords, setShowAllFunctionWords] = useState(false);
 
@@ -82,11 +86,11 @@ export function VideoDeliveryMapView({
           <span
             key={`pause-${partIdx}`}
             data-video-pause="true"
+            role="separator"
+            aria-label="pause"
             title="Speaker pause / phrase break"
-            className="inline-flex items-center mx-1.5 px-1 py-0.25 rounded bg-[var(--accent-soft)] text-[var(--accent-primary)] font-bold text-xs align-middle select-none"
-          >
-            |
-          </span>
+            className="inline-block w-5 mx-1.5 border-b-2 border-dotted border-[var(--border-strong)] align-middle select-none"
+          />
         );
       }
 
@@ -189,9 +193,17 @@ export function VideoDeliveryMapView({
         <p className="text-base sm:text-lg leading-relaxed text-[var(--ink-primary)]">
           {renderedTranscript}
         </p>
-        <p className="text-[11px] text-[var(--ink-muted)]">
-          Actual speaker delivery · hover for notes, click any word for IPA
-        </p>
+        {errorMessage && (
+          <p role="alert" className="text-[11px] text-[var(--rate-slipped)] leading-snug">
+            {errorMessage}
+          </p>
+        )}
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] text-[var(--ink-muted)]">
+            Actual speaker delivery · hover for notes, click any word for IPA
+          </p>
+          {footerAction}
+        </div>
       </div>
 
       {/* Notable Modern RP features */}
