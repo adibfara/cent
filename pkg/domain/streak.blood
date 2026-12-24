@@ -1,0 +1,143 @@
+namespace domain
+
+/// Civil calendar day (YYYY-MM-DD) using Howard Hinnant's proleptic Gregorian algorithms.
+@derive(Copy, Eq)
+pub struct DateParts {
+    pub year: i64
+    pub month: i64
+    pub day: i64
+}
+
+pub fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year }
+    let era = if y >= 0 { y / 400 } else { (y - 399) / 400 }
+    let yoe = y - era * 400
+    let mp = if month > 2 { month - 3 } else { month + 9 }
+    let doy = (153 * mp + 2) / 5 + day - 1
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    era * 146097 + doe - 719468
+}
+
+pub fn civil_from_days(z_in: i64) -> DateParts {
+    let z = z_in + 719468
+    let era = if z >= 0 { z / 146097 } else { (z - 146096) / 146097 }
+    let doe = z - era * 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let y = yoe + era * 400
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let d = doy - (153 * mp + 2) / 5 + 1
+    let m = if mp < 10 { mp + 3 } else { mp - 9 }
+    let year = if m <= 2 { y + 1 } else { y }
+    DateParts { year, month: m, day: d }
+}
+
+priv fn pad2(n: i64) -> str {
+    if n < 10 { "0$n" } else { "$n" }
+}
+
+priv fn pad4(n: i64) -> str {
+    if n < 10 { "000$n" }
+    else if n < 100 { "00$n" }
+    else if n < 1000 { "0$n" }
+    else { "$n" }
+}
+
+pub fn format_date_key(year: i64, month: i64, day: i64) -> str {
+    "${pad4(year)}-${pad2(month)}-${pad2(day)}"
+}
+
+pub fn date_key_from_epoch_ms(epoch_ms: i64) -> str {
+    let days = if epoch_ms >= 0 {
+        epoch_ms / 86_400_000
+    } else {
+        (epoch_ms - 86_399_999) / 86_400_000
+    }
+    let p = civil_from_days(days)
+    format_date_key(p.year, p.month, p.day)
+}
+
+pub fn parse_date_key(key: str) -> DateParts {
+    let parts = key.split("-")
+    if parts.len() < 3 {
+        return DateParts { year: 1970, month: 1, day: 1 }
+    }
+    let y = std.num.parse_i64(parts[0]) ?? 1970
+    let m = std.num.parse_i64(parts[1]) ?? 1
+    let d = std.num.parse_i64(parts[2]) ?? 1
+    DateParts { year: y, month: m, day: d }
+}
+
+pub fn add_days_to_key(date_key: str, delta_days: i64) -> str {
+    let p = parse_date_key(date_key)
+    let serial = days_from_civil(p.year, p.month, p.day) + delta_days
+    let out = civil_from_days(serial)
+    format_date_key(out.year, out.month, out.day)
+}
+
+pub fn diff_days(from_key: str, to_key: str) -> i64 {
+    let a = parse_date_key(from_key)
+    let b = parse_date_key(to_key)
+    days_from_civil(b.year, b.month, b.day) - days_from_civil(a.year, a.month, a.day)
+}
+
+pub fn get_effective_streak(progress: UserProgress, today_key: str) -> i64 {
+    let .Some(last) = progress.last_active_date else { return 0 }
+    if progress.streak_count <= 0 { return 0 }
+    let gap = diff_days(last, today_key)
+    if gap > 1 { 0 } else { progress.streak_count }
+}
+
+pub fn is_daily_activity_active(act: DailyActivity) -> bool {
+    act.sessions_completed + act.sprints_completed > 0 || act.active_seconds > 0
+}
+
+pub fn compute_streak_from_activities(activities: [DailyActivity], today_key: str) -> i64 {
+    let active: Set<str> = []
+    for act in activities {
+        if is_daily_activity_active(act) {
+            active.insert(act.date.clone())
+        }
+    }
+    let cursor = if active.contains(today_key) {
+        today_key.clone()
+    } else {
+        let yesterday = add_days_to_key(today_key, -1)
+        if active.contains(yesterday) {
+            yesterday
+        } else {
+            return 0
+        }
+    }
+    let streak: i64 = 0
+    loop {
+        if !active.contains(cursor) { break streak }
+        streak += 1
+        cursor = add_days_to_key(cursor, -1)
+    }
+}
+
+pub fn apply_practice_completion(
+    progress: UserProgress,
+    kind: PracticeKind,
+    today_key: str,
+) -> UserProgress {
+    let next_streak: i64 = 1
+    if progress.last_active_date is .Some(last) {
+        if last == today_key {
+            next_streak = if progress.streak_count > 1 { progress.streak_count } else { 1 }
+        } else if diff_days(last, today_key) == 1 {
+            let bumped = progress.streak_count + 1
+            next_streak = if bumped > 1 { bumped } else { 1 }
+        }
+    }
+    let next_counter = match kind {
+        .Session => progress.session_counter + 1
+        .Sprint => progress.session_counter
+    }
+    UserProgress {
+        session_counter: next_counter
+        streak_count: next_streak
+        last_active_date: .Some(today_key.clone())
+    }
+}

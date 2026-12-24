@@ -1,0 +1,401 @@
+namespace phonetics
+
+@derive(Copy, Eq)
+pub enum DictSource {
+    Custom
+    EnUk
+    Fallback
+}
+
+pub struct DictionaryEntry {
+    pub word: str
+    pub variants: Vec<str>
+    pub source: DictSource
+}
+
+pub struct DictionarySuggestion {
+    pub word: str
+    pub variants: Vec<str>
+    pub clip_count: u64
+}
+
+pub struct DictionaryIndex {
+    pub entries: Map<str, DictionaryEntry>
+    pub words: Vec<str>
+}
+
+pub fn normalize_word_key(raw: str) -> str {
+    let trimmed = domain.ascii_lower(raw.trim())
+    let norm = ""
+    for ch in trimmed.chars() {
+        if ch == 0x2019 || ch == 0x2018 || ch == 0x02BC || ch == '`' {
+            norm.push("'")
+        } else {
+            norm.push(domain.encode_cp(ch))
+        }
+    }
+    let start: u64 = 0
+    let end = norm.len()
+    loop {
+        if start >= end { break }
+        let b = norm.byte(start)
+        let ok = (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-'
+        if ok { break }
+        start += 1
+    }
+    loop {
+        if end <= start { break }
+        let b = norm.byte(end - 1)
+        let ok = (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-'
+        if ok { break }
+        end -= 1
+    }
+    if start >= end { "" } else { norm[start..end].clone() }
+}
+
+priv fn trim_slashes(s: str) -> str {
+    let t = s.trim()
+    let st: u64 = 0
+    let en = t.len()
+    loop {
+        if st >= en || t.byte(st) != '/' { break }
+        st += 1
+    }
+    loop {
+        if en <= st || t.byte(en - 1) != '/' { break }
+        en -= 1
+    }
+    if st >= en { "" } else { t[st..en].trim() }
+}
+
+pub fn parse_ipa_variants(raw_field: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in raw_field.split(",") {
+        let cleaned = trim_slashes(part)
+        if cleaned.is_empty() { continue }
+        let formatted = "/$cleaned/"
+        let seen = false
+        for v in out {
+            if v == formatted { seen = true; break }
+        }
+        if !seen { out.push(formatted) }
+    }
+    out
+}
+
+priv fn insert_fallback(mut entries: Map<str, DictionaryEntry>, word: str, ipa: str) {
+    let key = normalize_word_key(word)
+    let variants = parse_ipa_variants(ipa)
+    if !key.is_empty() && variants.len() > 0 {
+        entries.insert(key.clone(), DictionaryEntry { word: key, variants, source: .Fallback })
+    }
+}
+
+priv fn seed_fallbacks(mut entries: Map<str, DictionaryEntry>) {
+    insert_fallback(mut entries, "a", "/ə/")
+    insert_fallback(mut entries, "am", "/ˈæm/")
+    insert_fallback(mut entries, "are", "/ˈɑː/")
+    insert_fallback(mut entries, "as", "/ˈæz/")
+    insert_fallback(mut entries, "do", "/dˈuː/")
+    insert_fallback(mut entries, "does", "/dˈʌz/")
+    insert_fallback(mut entries, "have", "/hˈæv/")
+    insert_fallback(mut entries, "he", "/hˈiː/")
+    insert_fallback(mut entries, "no", "/nˈəʊ/")
+    insert_fallback(mut entries, "ok", "/əʊkˈeɪ/")
+    insert_fallback(mut entries, "okay", "/əʊkˈeɪ/")
+    insert_fallback(mut entries, "close", "/klˈəʊs/")
+    insert_fallback(mut entries, "fine", "/fˈaɪn/")
+    insert_fallback(mut entries, "finish", "/fˈɪnɪʃ/")
+    insert_fallback(mut entries, "house", "/hˈaʊs/")
+    insert_fallback(mut entries, "job", "/dʒˈɒb/")
+    insert_fallback(mut entries, "lead", "/lˈiːd/")
+    insert_fallback(mut entries, "live", "/lˈɪv/")
+    insert_fallback(mut entries, "minute", "/mˈɪnɪt/")
+    insert_fallback(mut entries, "mother", "/mˈʌðə/")
+    insert_fallback(mut entries, "nice", "/nˈaɪs/")
+    insert_fallback(mut entries, "number", "/nˈʌmbə/")
+    insert_fallback(mut entries, "path", "/pˈɑːθ/")
+    insert_fallback(mut entries, "perfect", "/pˈɜːfɪkt/")
+    insert_fallback(mut entries, "process", "/prˈəʊsɛs/")
+    insert_fallback(mut entries, "put", "/pˈʊt/")
+    insert_fallback(mut entries, "puts", "/pˈʊts/")
+    insert_fallback(mut entries, "putting", "/pˈʊtɪŋ/")
+    insert_fallback(mut entries, "quite", "/kwˈaɪt/")
+    insert_fallback(mut entries, "read", "/rˈiːd/")
+    insert_fallback(mut entries, "real", "/rˈiəl/")
+    insert_fallback(mut entries, "release", "/rɪlˈiːs/")
+    insert_fallback(mut entries, "research", "/rɪsˈɜːtʃ/")
+    insert_fallback(mut entries, "second", "/sˈɛkənd/")
+    insert_fallback(mut entries, "use", "/jˈuːz/")
+    insert_fallback(mut entries, "used", "/jˈuːzd/")
+    insert_fallback(mut entries, "aren't", "/ˈɑːnt/")
+    insert_fallback(mut entries, "can't", "/kˈɑːnt/")
+    insert_fallback(mut entries, "couldn't", "/kˈʊdənt/")
+    insert_fallback(mut entries, "didn't", "/dˈɪdənt/")
+    insert_fallback(mut entries, "doesn't", "/dˈʌzənt/")
+    insert_fallback(mut entries, "don't", "/dˈəʊnt/")
+    insert_fallback(mut entries, "hadn't", "/hˈædənt/")
+    insert_fallback(mut entries, "hasn't", "/hˈæzənt/")
+    insert_fallback(mut entries, "haven't", "/hˈævənt/")
+    insert_fallback(mut entries, "he'd", "/hˈiːd/")
+    insert_fallback(mut entries, "he'll", "/hˈiːl/")
+    insert_fallback(mut entries, "he's", "/hˈiːz/")
+    insert_fallback(mut entries, "i'd", "/ˈaɪd/")
+    insert_fallback(mut entries, "i'll", "/ˈaɪl/")
+    insert_fallback(mut entries, "i'm", "/ˈaɪm/")
+    insert_fallback(mut entries, "i've", "/ˈaɪv/")
+    insert_fallback(mut entries, "isn't", "/ˈɪzənt/")
+    insert_fallback(mut entries, "it's", "/ˈɪts/")
+    insert_fallback(mut entries, "let's", "/lˈɛts/")
+    insert_fallback(mut entries, "shouldn't", "/ʃˈʊdənt/")
+    insert_fallback(mut entries, "that's", "/ðˈæts/")
+    insert_fallback(mut entries, "there's", "/ðˈeəz/")
+    insert_fallback(mut entries, "they'd", "/ðˈeɪd/")
+    insert_fallback(mut entries, "they'll", "/ðˈeɪl/")
+    insert_fallback(mut entries, "they're", "/ðˈeə/")
+    insert_fallback(mut entries, "they've", "/ðˈeɪv/")
+    insert_fallback(mut entries, "wasn't", "/wˈɒzənt/")
+    insert_fallback(mut entries, "we'd", "/wˈiːd/")
+    insert_fallback(mut entries, "we'll", "/wˈiːl/")
+    insert_fallback(mut entries, "we're", "/wˈiə/")
+    insert_fallback(mut entries, "we've", "/wˈiːv/")
+    insert_fallback(mut entries, "what's", "/wˈɒts/")
+    insert_fallback(mut entries, "where's", "/wˈeəz/")
+    insert_fallback(mut entries, "who's", "/hˈuːz/")
+    insert_fallback(mut entries, "won't", "/wˈəʊnt/")
+    insert_fallback(mut entries, "wouldn't", "/wˈʊdənt/")
+    insert_fallback(mut entries, "you'd", "/jˈuːd/")
+    insert_fallback(mut entries, "you'll", "/jˈuːl/")
+    insert_fallback(mut entries, "you're", "/jˈɔː/")
+    insert_fallback(mut entries, "you've", "/jˈuːv/")
+}
+
+pub fn build_dictionary_index(en_uk_text: str, custom_json: str) -> DictionaryIndex {
+    let entries: Map<str, DictionaryEntry> = Map.new()
+    seed_fallbacks(mut entries)
+
+    for raw_line in en_uk_text.lines() {
+        let line = raw_line.trim()
+        if line.is_empty() { continue }
+        let tab = line.find("\t") catch { std.NotFound => continue }
+        if tab == 0 { continue }
+        let key = normalize_word_key(line[..tab].clone())
+        if key.is_empty() { continue }
+        let variants = parse_ipa_variants(line[tab + 1..].clone())
+        if variants.len() == 0 { continue }
+
+        if entries.get_view(key) is .Some(existing) && existing.source == .EnUk {
+            let merged: Vec<str> = []
+            for v in existing.variants { merged.push(v.clone()) }
+            for v in variants {
+                let seen = false
+                for mv in merged {
+                    if mv == v { seen = true; break }
+                }
+                if !seen { merged.push(v.clone()) }
+            }
+            entries.insert(key.clone(), DictionaryEntry { word: key, variants: merged, source: .EnUk })
+        } else {
+            entries.insert(key.clone(), DictionaryEntry { word: key, variants, source: .EnUk })
+        }
+    }
+
+    // Apply optional custom-ipa.json overrides (object of string -> string | string[])
+    let parsed_custom = std.json.decode_value_bytes(custom_json, 16) catch { _ => std.json.Value.Null }
+    if parsed_custom is .Object { keys, values } {
+        for i in 0..keys.len() {
+            let key = normalize_word_key(keys.get(i))
+            if key.is_empty() { continue }
+            let val = values.get(i)
+            let variants: Vec<str> = match val {
+                .Str(s) => parse_ipa_variants(s)
+                .List { items } => {
+                    let out: Vec<str> = []
+                    for j in 0..items.len() {
+                        if items.get(j) is .Str(es) {
+                            for v in parse_ipa_variants(es) { out.push(v.clone()) }
+                        }
+                    }
+                    out
+                }
+                _ => []
+            }
+            if variants.len() > 0 {
+                entries.insert(key.clone(), DictionaryEntry { word: key, variants, source: .Custom })
+            }
+        }
+    }
+
+    let words: Vec<str> = []
+    for k in entries.keys_view() { words.push(k.clone()) }
+    DictionaryIndex { entries, words }
+}
+
+pub fn load_dictionary_from_dir(lexicon_dir: str) -> DictionaryIndex needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let en_path = std.path.join(lexicon_dir, "en_UK.txt")
+    let custom_path = std.path.join(lexicon_dir, "custom-ipa.json")
+    let en_uk = std.sys.Fs.read_text(en_path)?
+    let custom = std.sys.Fs.read_text(custom_path) ?? "{}"
+    build_dictionary_index(en_uk, custom)
+}
+
+priv fn lookup_with_inflections(index: DictionaryIndex, key: str) -> Option<DictionaryEntry> {
+    if index.entries.get_view(key) is .Some(e) {
+        return .Some(e.to_owned())
+    }
+    let cands: Vec<str> = []
+    let n = key.len()
+    if key.ends_with("ies") && n > 4 {
+        cands.push("${key[..n - 3]}y")
+    }
+    if key.ends_with("es") && n > 3 {
+        cands.push(key[..n - 2].clone())
+        cands.push(key[..n - 1].clone())
+    } else if key.ends_with("s") && n > 2 && !key.ends_with("ss") {
+        cands.push(key[..n - 1].clone())
+    }
+    if key.ends_with("ied") && n > 4 {
+        cands.push("${key[..n - 3]}y")
+    }
+    if key.ends_with("ed") && n > 3 {
+        let stem = key[..n - 2]
+        cands.push(stem.clone())
+        cands.push(key[..n - 1].clone())
+        if stem.len() >= 3 && stem.byte(stem.len() - 1) == stem.byte(stem.len() - 2) {
+            cands.push(stem[..stem.len() - 1].clone())
+        }
+    }
+    if key.ends_with("ing") && n > 4 {
+        let stem = key[..n - 3]
+        cands.push(stem.clone())
+        cands.push("${stem}e")
+        if stem.len() >= 3 && stem.byte(stem.len() - 1) == stem.byte(stem.len() - 2) {
+            cands.push(stem[..stem.len() - 1].clone())
+        }
+    }
+    for cand in cands {
+        if index.entries.get_view(cand) is .Some(hit) {
+            return .Some(hit.to_owned())
+        }
+    }
+    .None
+}
+
+pub fn lookup_word(index: DictionaryIndex, raw_word: str) -> Option<DictionaryEntry> {
+    let key = normalize_word_key(raw_word)
+    if key.is_empty() { return .None }
+    if lookup_with_inflections(index, key) is .Some(e) {
+        return .Some(e)
+    }
+    if key.ends_with("'s") && key.len() > 2 {
+        return lookup_with_inflections(index, key[..key.len() - 2].clone())
+    }
+    .None
+}
+
+pub fn search_suggestions(
+    index: DictionaryIndex,
+    raw_query: str,
+    corpus_counts: Map<str, u64>,
+    limit: u64,
+) -> Vec<DictionarySuggestion> {
+    let q = normalize_word_key(raw_query)
+    if q.is_empty() || limit == 0 { return [] }
+
+    let prefix_corpus: Vec<DictionarySuggestion> = []
+    let prefix_other: Vec<DictionarySuggestion> = []
+
+    for word in index.words {
+        if word == q { continue }
+        if !word.starts_with(q) { continue }
+        let .Some(entry) = index.entries.get_view(word) else { continue }
+        let cc: u64 = if corpus_counts.get_view(word) is .Some(v) { v.to_owned() } else { 0 }
+        let item = DictionarySuggestion {
+            word: word.clone()
+            variants: entry.variants.clone()
+            clip_count: cc
+        }
+        if cc > 0 {
+            prefix_corpus.push(item)
+        } else if prefix_other.len() < limit * 2 {
+            prefix_other.push(item)
+        }
+    }
+
+    // Sort corpus matches by clip_count desc, then length asc
+    for i in 1..prefix_corpus.len() {
+        let j = i
+        loop {
+            if j == 0 { break }
+            let a = prefix_corpus[j - 1]
+            let b = prefix_corpus[j]
+            let swap = if b.clip_count != a.clip_count {
+                b.clip_count > a.clip_count
+            } else {
+                b.word.len() < a.word.len()
+            }
+            if !swap { break }
+            let tc = prefix_corpus[j - 1].clone()
+            prefix_corpus[j - 1] = prefix_corpus[j].clone()
+            prefix_corpus[j] = tc
+            j -= 1
+        }
+    }
+
+    let results: Vec<DictionarySuggestion> = []
+    if index.entries.get_view(q) is .Some(exact) {
+        let cc: u64 = if corpus_counts.get_view(q) is .Some(v) { v.to_owned() } else { 0 }
+        results.push(DictionarySuggestion {
+            word: exact.word.clone()
+            variants: exact.variants.clone()
+            clip_count: cc
+        })
+    }
+    for item in prefix_corpus {
+        if results.len() >= limit { break }
+        results.push(item.clone())
+    }
+    for item in prefix_other {
+        if results.len() >= limit { break }
+        results.push(item.clone())
+    }
+    results
+}
+
+pub fn transcribe_text_to_ipa(index: DictionaryIndex, text: str) -> str {
+    let trimmed = text.trim()
+    if trimmed.is_empty() { return "" }
+    let out = ""
+    let tok = ""
+    for ch in trimmed.chars() {
+        let is_tok = (ch >= 'a' && ch <= 'z')
+            || (ch >= 'A' && ch <= 'Z')
+            || (ch >= '0' && ch <= '9')
+            || ch == '\''
+            || ch == '-'
+            || ch == 0x2019
+            || ch == 0x2018
+            || ch == 0x02BC
+        if is_tok {
+            tok.push(domain.encode_cp(ch))
+        } else {
+            if !tok.is_empty() {
+                if lookup_word(index, tok) is .Some(e) && e.variants.len() > 0 {
+                    out.push(trim_slashes(e.variants[0]))
+                } else {
+                    out.push(tok)
+                }
+                tok = ""
+            }
+            out.push(domain.encode_cp(ch))
+        }
+    }
+    if !tok.is_empty() {
+        if lookup_word(index, tok) is .Some(e) && e.variants.len() > 0 {
+            out.push(trim_slashes(e.variants[0]))
+        } else {
+            out.push(tok)
+        }
+    }
+    "/$out/"
+}

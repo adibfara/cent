@@ -1,0 +1,526 @@
+namespace storage
+
+pub struct StorageError {
+    pub message: str
+}
+
+/// Complete local state snapshot (mirrored to SQLite and JSON backups).
+pub struct AppSnapshot {
+    pub schema_version: i64 = 1
+    pub updated_at: i64 = 0
+    pub progress: domain.UserProgress = domain.UserProgress {}
+    pub preferences: domain.UserPreferences = domain.UserPreferences {}
+    pub clips: Vec<domain.VideoClip> = []
+    pub slips: Vec<domain.LoggedSlip> = []
+    pub rating_events: Vec<domain.RatingEvent> = []
+    pub daily_activity: Vec<domain.DailyActivity> = []
+    pub clip_analyses: Vec<domain.ClipAnalysisRecord> = []
+    pub clip_best_scores: Vec<domain.ClipBestScoreRecord> = []
+    pub free_speech_analyses: Vec<domain.FreeSpeechAnalysisRecord> = []
+    pub hidden_clip_ids: Vec<str> = []
+    pub clip_text_overrides: Vec<domain.ClipTextOverrideRecord> = []
+}
+
+priv fn esc(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 8)
+    for i in 0..s.len() {
+        let ch = s.byte(i)
+        if ch == '"' { out.push_str("\\\"") }
+        else if ch == '\\' { out.push_str("\\\\") }
+        else if ch == '\n' { out.push_str("\\n") }
+        else if ch == '\r' { out.push_str("\\r") }
+        else if ch == '\t' { out.push_str("\\t") }
+        else { out.push_byte(ch) }
+    }
+    out.to_str() ?? ""
+}
+
+priv fn opt_str_json(v: Option<str>) -> str {
+    match v {
+        .Some(s) => "\"${esc(s)}\""
+        .None => "null"
+    }
+}
+
+priv fn features_json(feats: [domain.FeatureTag]) -> str {
+    let out = "["
+    for i in 0..feats.len() {
+        if i > 0 { out.push(",") }
+        out.push("\"${feats[i].slug()}\"")
+    }
+    out.push("]")
+    out
+}
+
+/// Export an `AppSnapshot` to portable JSON (compatible with web backup re-import).
+pub fn export_snapshot_json(snap: AppSnapshot) -> str {
+    let b = std.bytes.Bytes.with_capacity(4096)
+    b.push_str("{\"schemaVersion\":${snap.schema_version},\"updatedAt\":${snap.updated_at},")
+    b.push_str("\"userProgress\":{\"sessionCounter\":${snap.progress.session_counter},\"streakCount\":${snap.progress.streak_count},\"lastActiveDate\":${opt_str_json(snap.progress.last_active_date)}},")
+    b.push_str("\"preferences\":{\"theme\":\"${esc(snap.preferences.theme)}\",\"loopEnabled\":${if snap.preferences.loop_enabled { "true" } else { "false" }},\"playbackRate\":${snap.preferences.playback_rate},\"defaultSpeechTabMode\":\"${esc(snap.preferences.default_speech_tab_mode)}\",\"geminiApiKey\":\"${esc(snap.preferences.gemini_api_key)}\",\"geminiModelId\":\"${esc(snap.preferences.gemini_model_id)}\",\"geminiEvalModelId\":\"${esc(snap.preferences.gemini_eval_model_id)}\",\"geminiTranscriptionModelId\":\"${esc(snap.preferences.gemini_transcription_model_id)}\"},")
+
+    // dailyActivity
+    b.push_str("\"dailyActivity\":[")
+    for i in 0..snap.daily_activity.len() {
+        if i > 0 { b.push_byte(',') }
+        let a = snap.daily_activity[i]
+        b.push_str("{\"date\":\"${esc(a.date)}\",\"sessionsCompleted\":${a.sessions_completed},\"sprintsCompleted\":${a.sprints_completed},\"activeSeconds\":${a.active_seconds}}")
+    }
+    b.push_str("],")
+
+    // loggedSlips
+    b.push_str("\"loggedSlips\":[")
+    for i in 0..snap.slips.len() {
+        if i > 0 { b.push_byte(',') }
+        let s = snap.slips[i]
+        b.push_str("{\"id\":\"${esc(s.id)}\",\"wordOrPhrase\":\"${esc(s.word_or_phrase)}\",\"contextNote\":${opt_str_json(s.context_note)},\"features\":${features_json(s.features)},\"status\":\"${s.status.as_str()}\",\"count\":${s.count},\"createdAt\":${s.created_at}}")
+    }
+    b.push_str("],")
+
+    // ratingEvents
+    b.push_str("\"ratingEvents\":[")
+    for i in 0..snap.rating_events.len() {
+        if i > 0 { b.push_byte(',') }
+        let ev = snap.rating_events[i]
+        b.push_str("{\"id\":${ev.id},\"clipId\":${opt_str_json(ev.clip_id)},\"feature\":\"${ev.feature.slug()}\",\"mode\":\"${ev.mode.as_str()}\",\"rating\":\"${ev.rating.as_str()}\",\"durationSec\":${ev.duration_sec},\"createdAt\":${ev.created_at}}")
+    }
+    b.push_str("],")
+
+    // hiddenClips
+    b.push_str("\"hiddenClips\":[")
+    for i in 0..snap.hidden_clip_ids.len() {
+        if i > 0 { b.push_byte(',') }
+        b.push_str("\"${esc(snap.hidden_clip_ids[i])}\"")
+    }
+    b.push_str("],")
+
+    // clipBestScores
+    b.push_str("\"clipBestScores\":[")
+    for i in 0..snap.clip_best_scores.len() {
+        if i > 0 { b.push_byte(',') }
+        let bs = snap.clip_best_scores[i]
+        b.push_str("{\"clipId\":\"${esc(bs.clip_id)}\",\"bestScore\":${bs.best_score},\"bestAnalysisId\":\"${esc(bs.best_analysis_id)}\",\"attemptsCount\":${bs.attempts_count},\"updatedAt\":${bs.updated_at}}")
+    }
+    b.push_str("],")
+
+    // clipAnalyses (including full MAJOR/MINOR tips!)
+    b.push_str("\"clipAnalyses\":[")
+    for i in 0..snap.clip_analyses.len() {
+        if i > 0 { b.push_byte(',') }
+        let ca = snap.clip_analyses[i]
+        b.push_str("{\"id\":\"${esc(ca.id)}\",\"clipId\":\"${esc(ca.clip_id)}\",\"transcript\":\"${esc(ca.transcript)}\",\"modelId\":\"${esc(ca.model_id)}\",\"overallScore\":${ca.overall_score},\"verdict\":\"${esc(ca.verdict)}\",\"nailed\":${opt_str_json(ca.nailed)},\"createdAt\":${ca.created_at},\"rubric\":{\"vowels\":${ca.rubric.vowels},\"consonantsAndNonRhoticity\":${ca.rubric.consonants_and_non_rhoticity},\"rhythmStressLinking\":${ca.rubric.rhythm_stress_linking},\"intonation\":${ca.rubric.intonation}},\"tips\":[")
+        for ti in 0..ca.tips.len() {
+            if ti > 0 { b.push_byte(',') }
+            let tp = ca.tips[ti]
+            let sev_s = match tp.severity { .Some(.Major) => "major", .Some(.Minor) => "minor", .None => "" }
+            b.push_str("{\"word\":\"${esc(tp.word)}\",\"speakerDid\":\"${esc(tp.speaker_did)}\",\"youDid\":\"${esc(tp.you_did)}\",\"fix\":\"${esc(tp.fix)}\",\"severity\":\"$sev_s\"}")
+        }
+        b.push_str("]}")
+    }
+    b.push_str("],")
+
+    // freeSpeechAnalyses (including tips!)
+    b.push_str("\"freeSpeechAnalyses\":[")
+    for i in 0..snap.free_speech_analyses.len() {
+        if i > 0 { b.push_byte(',') }
+        let fa = snap.free_speech_analyses[i]
+        b.push_str("{\"id\":\"${esc(fa.id)}\",\"transcript\":\"${esc(fa.transcript)}\",\"modelId\":\"${esc(fa.model_id)}\",\"overallScore\":${fa.overall_score},\"verdict\":\"${esc(fa.verdict)}\",\"createdAt\":${fa.created_at},\"rubric\":{\"vowels\":${fa.rubric.vowels},\"consonantsAndNonRhoticity\":${fa.rubric.consonants_and_non_rhoticity},\"stressAndWeakForms\":${fa.rubric.stress_and_weak_forms},\"linkingAndRhythm\":${fa.rubric.linking_and_rhythm},\"intonation\":${fa.rubric.intonation}},\"tips\":[")
+        for ti in 0..fa.tips.len() {
+            if ti > 0 { b.push_byte(',') }
+            let tp = fa.tips[ti]
+            b.push_str("{\"word\":\"${esc(tp.word)}\",\"youDid\":\"${esc(tp.you_did)}\",\"fix\":\"${esc(tp.fix)}\"}")
+        }
+        b.push_str("]}")
+    }
+    b.push_str("],")
+
+    // clipTextOverrides
+    b.push_str("\"clipTextOverrides\":[")
+    for i in 0..snap.clip_text_overrides.len() {
+        if i > 0 { b.push_byte(',') }
+        let ov = snap.clip_text_overrides[i]
+        b.push_str("{\"clipId\":\"${esc(ov.clip_id)}\",\"transcript\":\"${esc(ov.transcript)}\",\"updatedAt\":${ov.updated_at}}")
+    }
+    b.push_str("]}")
+    b.to_str() ?? "{}"
+}
+
+priv fn j_str(obj: std.json.Value, key: str) -> str {
+    match obj.get_view(key) {
+        .Some(.Str(s)) => s.clone()
+        _ => ""
+    }
+}
+
+priv fn j_opt_str(obj: std.json.Value, key: str) -> Option<str> {
+    match obj.get_view(key) {
+        .Some(.Str(s)) if !s.is_empty() => .Some(s.clone())
+        _ => .None
+    }
+}
+
+priv fn j_i64(obj: std.json.Value, key: str) -> i64 {
+    match obj.get_view(key) {
+        .Some(.Number(n)) => domain.round_f64_to_i64(std.num.parse_f64(n.text) ?? 0.0)
+        _ => 0
+    }
+}
+
+priv fn j_f64(obj: std.json.Value, key: str, fallback: f64) -> f64 {
+    match obj.get_view(key) {
+        .Some(.Number(n)) => std.num.parse_f64(n.text) ?? fallback
+        _ => fallback
+    }
+}
+
+priv fn j_bool(obj: std.json.Value, key: str, fallback: bool) -> bool {
+    match obj.get_view(key) {
+        .Some(.Bool(b)) => b
+        _ => fallback
+    }
+}
+
+/// Import an `AppSnapshot` from JSON (supports legacy web backups and native exports).
+pub fn import_snapshot_json(raw_json: str) -> AppSnapshot fails { StorageError } {
+    let root = std.json.decode_value_bytes(raw_json, 32) catch {
+        _ => fail StorageError { message: "Backup file is not valid JSON." }
+    }
+    let snap = AppSnapshot {}
+    snap.schema_version = j_i64(root, "schemaVersion")
+    if snap.schema_version == 0 { snap.schema_version = 1 }
+    snap.updated_at = j_i64(root, "updatedAt")
+
+    if root.get_view("userProgress") is .Some(up_v) {
+        let up = up_v.to_owned()
+        snap.progress = domain.UserProgress {
+            session_counter: j_i64(up, "sessionCounter")
+            streak_count: j_i64(up, "streakCount")
+            last_active_date: j_opt_str(up, "lastActiveDate")
+        }
+    }
+
+    if root.get_view("preferences") is .Some(pr_v) {
+        let pr = pr_v.to_owned()
+        let th = j_str(pr, "theme")
+        let st = j_str(pr, "defaultSpeechTabMode")
+        let gkey = j_str(pr, "geminiApiKey")
+        let gmod = j_str(pr, "geminiModelId")
+        let gevm = j_str(pr, "geminiEvalModelId")
+        let gtrm = j_str(pr, "geminiTranscriptionModelId")
+        snap.preferences = domain.UserPreferences {
+            theme: if th.is_empty() { "dark" } else { th }
+            loop_enabled: j_bool(pr, "loopEnabled", true)
+            playback_rate: j_f64(pr, "playbackRate", 1.0)
+            default_speech_tab_mode: if st.is_empty() { "rhythm" } else { st }
+            gemini_api_key: gkey
+            gemini_model_id: if gmod.is_empty() { "gemini-flash-latest" } else { gmod }
+            gemini_eval_model_id: if gevm.is_empty() { "gemini-helium" } else { gevm }
+            gemini_transcription_model_id: if gtrm.is_empty() { "gemini-flash-lite-latest" } else { gtrm }
+        }
+    }
+
+    if root.get_view("dailyActivity") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            let dt = j_str(it, "date")
+            if dt.is_empty() { continue }
+            snap.daily_activity.push(domain.DailyActivity {
+                date: dt
+                sessions_completed: j_i64(it, "sessionsCompleted")
+                sprints_completed: j_i64(it, "sprintsCompleted")
+                active_seconds: j_i64(it, "activeSeconds")
+            })
+        }
+    }
+
+    if root.get_view("loggedSlips") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            let id = j_str(it, "id")
+            let word = j_str(it, "wordOrPhrase")
+            if id.is_empty() || word.is_empty() { continue }
+            let feats: Vec<domain.FeatureTag> = []
+            if it.get_view("features") is .Some(.List { items: fl }) {
+                for j in 0..fl.len() {
+                    if fl.get(j) is .Str(slug) {
+                        if domain.feature_from_slug(slug) is .Some(ft) { feats.push(ft) }
+                    }
+                }
+            }
+            snap.slips.push(domain.LoggedSlip {
+                id
+                word_or_phrase: word
+                context_note: j_opt_str(it, "contextNote")
+                features: feats
+                status: domain.slip_status_from_str(j_str(it, "status"))
+                count: { let c = j_i64(it, "count"); if c < 1 { 1 } else { c } }
+                created_at: j_i64(it, "createdAt")
+            })
+        }
+    }
+
+    if root.get_view("ratingEvents") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            let feat = domain.feature_from_slug(j_str(it, "feature")) ?? .WeakForms
+            snap.rating_events.push(domain.RatingEvent {
+                id: j_i64(it, "id")
+                clip_id: j_opt_str(it, "clipId")
+                feature: feat
+                mode: domain.practice_mode_from_str(j_str(it, "mode"))
+                rating: domain.rating_from_str(j_str(it, "rating"))
+                duration_sec: j_i64(it, "durationSec")
+                created_at: j_i64(it, "createdAt")
+            })
+        }
+    }
+
+    if root.get_view("hiddenClips") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            if items.get(i) is .Str(cid) {
+                snap.hidden_clip_ids.push(cid.clone())
+            }
+        }
+    }
+
+    if root.get_view("clipBestScores") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            let cid = j_str(it, "clipId")
+            if cid.is_empty() { continue }
+            snap.clip_best_scores.push(domain.ClipBestScoreRecord {
+                clip_id: cid
+                best_score: j_i64(it, "bestScore")
+                best_analysis_id: j_str(it, "bestAnalysisId")
+                attempts_count: j_i64(it, "attemptsCount")
+                updated_at: j_i64(it, "updatedAt")
+            })
+        }
+    }
+
+    if root.get_view("clipAnalyses") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            let id = j_str(it, "id")
+            if id.is_empty() { continue }
+            let rubric = match it.get_view("rubric") {
+                .Some(rv) => {
+                    let r = rv.to_owned()
+                    domain.ClipRubricScores {
+                        vowels: j_i64(r, "vowels")
+                        consonants_and_non_rhoticity: j_i64(r, "consonantsAndNonRhoticity")
+                        rhythm_stress_linking: j_i64(r, "rhythmStressLinking")
+                        intonation: j_i64(r, "intonation")
+                    }
+                }
+                .None => domain.ClipRubricScores {}
+            }
+            let tips: Vec<domain.SpeechAnalysisTip> = []
+            if it.get_view("tips") is .Some(.List { items: t_items }) {
+                for ti in 0..t_items.len() {
+                    let tp = t_items.get(ti)
+                    let sev_s = domain.ascii_lower(j_str(tp, "severity"))
+                    let sev: Option<domain.TipSeverity> = if sev_s == "major" { .Some(.Major) } else if sev_s == "minor" { .Some(.Minor) } else { .None }
+                    tips.push(domain.SpeechAnalysisTip {
+                        word: j_str(tp, "word")
+                        speaker_did: j_str(tp, "speakerDid")
+                        you_did: j_str(tp, "youDid")
+                        fix: j_str(tp, "fix")
+                        severity: sev
+                    })
+                }
+            }
+            snap.clip_analyses.push(domain.ClipAnalysisRecord {
+                id
+                clip_id: j_str(it, "clipId")
+                transcript: j_str(it, "transcript")
+                model_id: j_str(it, "modelId")
+                overall_score: j_i64(it, "overallScore")
+                rubric
+                verdict: j_str(it, "verdict")
+                nailed: j_opt_str(it, "nailed")
+                tips
+                created_at: j_i64(it, "createdAt")
+            })
+        }
+    }
+
+    if root.get_view("freeSpeechAnalyses") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            let id = j_str(it, "id")
+            if id.is_empty() { continue }
+            let rubric = match it.get_view("rubric") {
+                .Some(rv) => {
+                    let r = rv.to_owned()
+                    domain.SpeechRubricScores {
+                        vowels: j_i64(r, "vowels")
+                        consonants_and_non_rhoticity: j_i64(r, "consonantsAndNonRhoticity")
+                        stress_and_weak_forms: j_i64(r, "stressAndWeakForms")
+                        linking_and_rhythm: j_i64(r, "linkingAndRhythm")
+                        intonation: j_i64(r, "intonation")
+                    }
+                }
+                .None => domain.SpeechRubricScores {}
+            }
+            let tips: Vec<domain.FreeSpeechAnalysisTip> = []
+            if it.get_view("tips") is .Some(.List { items: t_items }) {
+                for ti in 0..t_items.len() {
+                    let tp = t_items.get(ti)
+                    tips.push(domain.FreeSpeechAnalysisTip {
+                        word: j_str(tp, "word")
+                        you_did: j_str(tp, "youDid")
+                        fix: j_str(tp, "fix")
+                    })
+                }
+            }
+            snap.free_speech_analyses.push(domain.FreeSpeechAnalysisRecord {
+                id
+                transcript: j_str(it, "transcript")
+                model_id: j_str(it, "modelId")
+                overall_score: j_i64(it, "overallScore")
+                rubric
+                verdict: j_str(it, "verdict")
+                tips
+                created_at: j_i64(it, "createdAt")
+            })
+        }
+    }
+
+    if root.get_view("clipTextOverrides") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            let cid = j_str(it, "clipId")
+            if cid.is_empty() { continue }
+            snap.clip_text_overrides.push(domain.ClipTextOverrideRecord {
+                clip_id: cid
+                transcript: j_str(it, "transcript")
+                updated_at: j_i64(it, "updatedAt")
+            })
+        }
+    }
+
+    snap
+}
+
+pub fn save_backup_file(path: str, snap: AppSnapshot) needs { std.sys.Fs } fails { StorageError } {
+    let json = export_snapshot_json(snap)
+    std.sys.write_text(path, json) catch {
+        _ => fail StorageError { message: "Could not write backup file to $path." }
+    }
+}
+
+pub fn load_backup_file(path: str) -> AppSnapshot needs { std.sys.Fs } fails { StorageError } {
+    let json = std.sys.Fs.read_text(path) catch {
+        _ => fail StorageError { message: "Could not read backup file from $path." }
+    }
+    import_snapshot_json(json)?
+}
+
+/// Record a clip rating event, update SRS state, and bump daily activity.
+pub fn apply_clip_rating_to_snapshot(
+    mut snap: AppSnapshot,
+    clip_id: str,
+    rating: domain.Rating,
+    duration_sec: i64,
+    today_key: str,
+    now_ms: i64,
+) {
+    let matched_feat = domain.FeatureTag.WeakForms
+    for i in 0..snap.clips.len() {
+        if snap.clips[i].id == clip_id {
+            matched_feat = snap.clips[i].primary_feat
+            let next_srs = domain.apply_rating(snap.clips[i].srs, rating, now_ms)
+            snap.clips[i].srs = next_srs
+            snap.clips[i].updated_at = now_ms
+            break
+        }
+    }
+    let next_id = snap.rating_events.len().to_i64() + 1
+    snap.rating_events.push(domain.RatingEvent {
+        id: next_id
+        clip_id: .Some(clip_id.clone())
+        feature: matched_feat
+        mode: .Drill
+        rating
+        duration_sec: if duration_sec < 1 { 1 } else { duration_sec }
+        created_at: now_ms
+    })
+    let found_day = false
+    for i in 0..snap.daily_activity.len() {
+        if snap.daily_activity[i].date == today_key {
+            snap.daily_activity[i].active_seconds += duration_sec
+            found_day = true
+            break
+        }
+    }
+    if !found_day {
+        snap.daily_activity.push(domain.DailyActivity {
+            date: today_key.clone()
+            sessions_completed: 0
+            sprints_completed: 0
+            active_seconds: if duration_sec < 0 { 0 } else { duration_sec }
+        })
+    }
+    snap.updated_at = now_ms
+}
+
+/// Record a clip AI analysis and update `clip_best_scores`.
+pub fn record_clip_analysis(mut snap: AppSnapshot, rec: domain.ClipAnalysisRecord, now_ms: i64) {
+    let cid = rec.clip_id.clone()
+    let sc = rec.overall_score
+    let aid = rec.id.clone()
+    snap.clip_analyses.push(rec.clone())
+
+    let found = false
+    for i in 0..snap.clip_best_scores.len() {
+        if snap.clip_best_scores[i].clip_id == cid {
+            snap.clip_best_scores[i].attempts_count += 1
+            if sc >= snap.clip_best_scores[i].best_score {
+                snap.clip_best_scores[i].best_score = sc
+                snap.clip_best_scores[i].best_analysis_id = aid.clone()
+            }
+            snap.clip_best_scores[i].updated_at = now_ms
+            found = true
+            break
+        }
+    }
+    if !found {
+        snap.clip_best_scores.push(domain.ClipBestScoreRecord {
+            clip_id: cid
+            best_score: sc
+            best_analysis_id: aid
+            attempts_count: 1
+            updated_at: now_ms
+        })
+    }
+    snap.updated_at = now_ms
+}
+
+/// Default local app data directory (`$XDG_DATA_HOME/ssb-studio` or `$HOME/.local/share/ssb-studio`).
+pub fn default_data_dir() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("XDG_DATA_HOME") is .Some(xdg) && !xdg.is_empty() {
+        return std.path.join(xdg, "ssb-studio")
+    }
+    if std.sys.Env.var("HOME") is .Some(home) && !home.is_empty() {
+        return std.path.join(home, ".local/share/ssb-studio")
+    }
+    ".ssb-studio"
+}
+
+/// Backfill daily_activity rows when user has a streak count but no activity rows yet.
+pub fn backfill_streak_activity(mut snap: AppSnapshot, today_key: str) {
+    let eff = domain.get_effective_streak(snap.progress, today_key)
+    if eff > 0 && snap.daily_activity.len() == 0 {
+        if snap.progress.last_active_date is .Some(last) {
+            for idx in 0..eff {
+                snap.daily_activity.push(domain.DailyActivity {
+                    date: domain.add_days_to_key(last, 0 - idx)
+                    sessions_completed: 1
+                    sprints_completed: 0
+                    active_seconds: 0
+                })
+            }
+        }
+    }
+}

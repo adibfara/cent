@@ -1,0 +1,246 @@
+namespace sync
+
+pub const FIREBASE_PROJECT_ID: str = "accent-11ce1"
+pub const FIREBASE_API_KEY: str = "AIzaSyAEY1oEQV4aCgUeO1pV0K_taId2XrsnbZY"
+pub const FIREBASE_AUTH_DOMAIN: str = "accent-11ce1.firebaseapp.com"
+
+@derive(Copy, Eq)
+pub enum SyncStatus {
+    LocalOnly
+    Connecting
+    Syncing
+    Synced
+    Error
+}
+
+pub struct AuthUser {
+    pub uid: str
+    pub email: str
+    pub display_name: str
+    pub id_token: str
+    pub refresh_token: str
+}
+
+pub struct SyncError {
+    pub message: str
+}
+
+pub fn firestore_user_doc_url(uid: str) -> str {
+    "https://firestore.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID/databases/(default)/documents/users/$uid"
+}
+
+pub fn firestore_table_doc_url(uid: str, table_name: str) -> str {
+    "https://firestore.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID/databases/(default)/documents/users/$uid/tables/$table_name"
+}
+
+pub fn firebase_refresh_url() -> str {
+    "https://securetoken.googleapis.com/v1/token?key=$FIREBASE_API_KEY"
+}
+
+pub fn firebase_sign_in_idp_url() -> str {
+    "https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=$FIREBASE_API_KEY"
+}
+
+pub fn firebase_sign_in_password_url() -> str {
+    "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$FIREBASE_API_KEY"
+}
+
+pub fn firebase_web_signin_url() -> str {
+    "https://$FIREBASE_AUTH_DOMAIN/"
+}
+
+pub fn firestore_tables_list_url(uid: str) -> str {
+    "https://firestore.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID/databases/(default)/documents/users/$uid/tables"
+}
+
+pub fn SyncStatus.label(st: SyncStatus) -> str {
+    match st {
+        .LocalOnly => "Local only"
+        .Connecting => "Signing in..."
+        .Syncing => "Syncing..."
+        .Synced => "Synced"
+        .Error => "Sync error"
+    }
+}
+
+/// Sign in directly with Firebase Auth email & password (returns id_token, refresh_token, uid).
+pub fn sign_in_with_password(email: str, password: str) -> AuthUser needs { std.sys.Process, std.sys.Fs } fails { SyncError } {
+    let em = email.trim()
+    let pw = password.trim()
+    if em.is_empty() || pw.is_empty() {
+        fail SyncError { message: "Enter your email and password, or paste a Firebase refresh token." }
+    }
+    let tmp_path = match std.os.target() {
+        .Windows => "ssb-auth-req.json"
+        _ => "/tmp/ssb-auth-req.json"
+    }
+    let body = "{\"email\":${std.json.encode(em)},\"password\":${std.json.encode(pw)},\"returnSecureToken\":true}"
+    std.sys.write_text(tmp_path, body) catch {
+        _ => fail SyncError { message: "Could not stage auth request." }
+    }
+    let argv: Vec<str> = [
+        "curl", "-sS", "--max-time", "20",
+        "-X", "POST",
+        "-H", "Content-Type: application/json",
+        "--data-binary", "@$tmp_path",
+        firebase_sign_in_password_url(),
+    ]
+    let outs = std.sys.run_batch([std.sys.argv_command(argv)], 1) catch {
+        _ => fail SyncError { message: "Could not reach Firebase Auth endpoint." }
+    }
+    if outs.len() == 0 {
+        fail SyncError { message: "Empty response from Firebase Auth." }
+    }
+    let parsed = std.json.decode_value_bytes(outs[0].stdout, 16) catch {
+        _ => fail SyncError { message: "Invalid JSON from Firebase Auth." }
+    }
+    let id_token = match parsed.get_view("idToken") {
+        .Some(.Str(s)) => s.clone()
+        _ => fail SyncError { message: "Sign-in failed. Check credentials or sign in via Google token." }
+    }
+    let refresh_token = match parsed.get_view("refreshToken") {
+        .Some(.Str(s)) => s.clone()
+        _ => ""
+    }
+    let uid = match parsed.get_view("localId") {
+        .Some(.Str(s)) => s.clone()
+        _ => ""
+    }
+    let disp = match parsed.get_view("displayName") {
+        .Some(.Str(s)) => s.clone()
+        _ => em.clone()
+    }
+    AuthUser {
+        uid
+        email: em.clone()
+        display_name: disp
+        id_token
+        refresh_token
+    }
+}
+
+priv fn fs_str(obj: std.json.Value, key: str) -> str {
+    let .Some(fv) = obj.get_view(key) else { return "" }
+    match fv.get_view("stringValue") {
+        .Some(.Str(s)) => s.clone()
+        _ => ""
+    }
+}
+
+priv fn fs_int(obj: std.json.Value, key: str) -> i64 {
+    let .Some(fv) = obj.get_view(key) else { return 0 }
+    match fv.get_view("integerValue") {
+        .Some(.Str(s)) => std.num.parse_i64(s) ?? 0
+        .Some(.Number(n)) => std.num.parse_i64(n.text) ?? 0
+        _ => 0
+    }
+}
+
+/// Apply Firestore root document JSON (`users/{uid}`) onto an `AppSnapshot`.
+pub fn apply_firestore_root_json(raw_json: str, mut snap: storage.AppSnapshot) -> bool {
+    let parsed = std.json.decode_value_bytes(raw_json, 32) catch { _ => return false }
+    let .Some(fields) = parsed.get_view("fields") else { return false }
+    let sc_root = fs_int(fields.to_owned(), "updatedAt")
+    if sc_root > snap.updated_at { snap.updated_at = sc_root }
+    if fields.get_view("userProgress") is .Some(up) {
+        if up.get_view("mapValue") is .Some(mv) {
+            if mv.get_view("fields") is .Some(uf) {
+                let ufo = uf.to_owned()
+                let sc = fs_int(ufo, "sessionCounter")
+                if sc > snap.progress.session_counter { snap.progress.session_counter = sc }
+                let st = fs_int(ufo, "streakCount")
+                if st > snap.progress.streak_count { snap.progress.streak_count = st }
+                let ld = fs_str(ufo, "lastActiveDate")
+                if !ld.is_empty() { snap.progress.last_active_date = .Some(ld) }
+            }
+        }
+    }
+    true
+}
+
+/// Pull user root document from Firestore REST API using a Firebase ID token.
+pub fn fetch_firestore_root(uid: str, id_token: str) -> str needs { std.sys.Process } fails { SyncError } {
+    if uid.trim().is_empty() || id_token.trim().is_empty() {
+        fail SyncError { message: "Sign in with Google first to sync with Firestore." }
+    }
+    let url = firestore_user_doc_url(uid.trim())
+    let argv: Vec<str> = [
+        "curl", "-sS", "--max-time", "20",
+        "-H", "Authorization: Bearer ${id_token.trim()}",
+        url,
+    ]
+    let outs = std.sys.run_batch([std.sys.argv_command(argv)], 1) catch {
+        _ => fail SyncError { message: "Network error reaching Firestore." }
+    }
+    if outs.len() == 0 {
+        fail SyncError { message: "Empty response from Firestore." }
+    }
+    outs[0].stdout.clone()
+}
+
+/// Pull Firestore root document and merge into local snapshot.
+pub fn pull_firestore_into_snapshot(uid: str, id_token: str, mut snap: storage.AppSnapshot) -> bool needs { std.sys.Process } fails { SyncError } {
+    let raw = fetch_firestore_root(uid, id_token)?
+    apply_firestore_root_json(raw, mut snap)
+}
+
+/// Push user progress & preferences to Firestore `users/{uid}` via REST PATCH.
+pub fn push_firestore_root(uid: str, id_token: str, snap: storage.AppSnapshot) needs { std.sys.Process, std.sys.Fs } fails { SyncError } {
+    if uid.trim().is_empty() || id_token.trim().is_empty() {
+        fail SyncError { message: "Sign in with Google first to push to Firestore." }
+    }
+    let tmp_path = match std.os.target() {
+        .Windows => "ssb-firestore-root.json"
+        _ => "/tmp/ssb-firestore-root.json"
+    }
+    let last_date = snap.progress.last_active_date ?? ""
+    let body = "{\"fields\":{\"schemaVersion\":{\"integerValue\":\"${snap.schema_version}\"},\"updatedAt\":{\"integerValue\":\"${snap.updated_at}\"},\"userProgress\":{\"mapValue\":{\"fields\":{\"sessionCounter\":{\"integerValue\":\"${snap.progress.session_counter}\"},\"streakCount\":{\"integerValue\":\"${snap.progress.streak_count}\"},\"lastActiveDate\":{\"stringValue\":\"$last_date\"}}}}}}"
+    std.sys.write_text(tmp_path, body) catch {
+        _ => fail SyncError { message: "Could not stage Firestore payload." }
+    }
+    let url = "${firestore_user_doc_url(uid.trim())}?updateMask.fieldPaths=schemaVersion&updateMask.fieldPaths=updatedAt&updateMask.fieldPaths=userProgress"
+    let argv: Vec<str> = [
+        "curl", "-sS", "--max-time", "20",
+        "-X", "PATCH",
+        "-H", "Authorization: Bearer ${id_token.trim()}",
+        "-H", "Content-Type: application/json",
+        "--data-binary", "@$tmp_path",
+        url,
+    ]
+    let _ = std.sys.run_batch([std.sys.argv_command(argv)], 1) catch {
+        _ => fail SyncError { message: "Network error writing to Firestore." }
+    }
+}
+
+/// Exchange a Firebase refresh token for a fresh ID token via Secure Token API.
+pub fn refresh_id_token(refresh_token: str) -> (str, str) needs { std.sys.Process } fails { SyncError } {
+    let rt = refresh_token.trim()
+    if rt.is_empty() {
+        fail SyncError { message: "Missing Firebase refresh token." }
+    }
+    let argv: Vec<str> = [
+        "curl", "-sS", "--max-time", "20",
+        "-X", "POST",
+        "-H", "Content-Type: application/x-www-form-urlencoded",
+        "-d", "grant_type=refresh_token&refresh_token=$rt",
+        firebase_refresh_url(),
+    ]
+    let outs = std.sys.run_batch([std.sys.argv_command(argv)], 1) catch {
+        _ => fail SyncError { message: "Could not reach Firebase Auth token endpoint." }
+    }
+    if outs.len() == 0 {
+        fail SyncError { message: "Empty response from Firebase Auth." }
+    }
+    let parsed = std.json.decode_value_bytes(outs[0].stdout, 16) catch {
+        _ => fail SyncError { message: "Invalid JSON from Firebase Auth." }
+    }
+    let id_tok = match parsed.get_view("id_token") {
+        .Some(.Str(s)) => s.clone()
+        _ => fail SyncError { message: "Firebase Auth did not return an id_token." }
+    }
+    let uid = match parsed.get_view("user_id") {
+        .Some(.Str(s)) => s.clone()
+        _ => ""
+    }
+    (id_tok, uid)
+}

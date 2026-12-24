@@ -1,0 +1,122 @@
+namespace phonetics
+
+pub struct CorpusIndex {
+    pub counts: Map<str, u64>
+    pub segments_by_word: Map<str, Vec<u64>>
+    pub all_segments: Vec<ResolvedSegment>
+}
+
+pub struct SpokenExamplesResult {
+    pub exact_indices: Vec<u64>
+    pub inflection_forms: Vec<str>
+    pub inflection_indices: Vec<u64>
+}
+
+pub fn tokenize_words(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let tok = ""
+    for ch in text.chars() {
+        let ok = (ch >= 'a' && ch <= 'z')
+            || (ch >= 'A' && ch <= 'Z')
+            || (ch >= '0' && ch <= '9')
+            || ch == '\''
+            || ch == '-'
+            || ch == 0x2019
+            || ch == 0x2018
+            || ch == 0x02BC
+        if ok {
+            tok.push(domain.encode_cp(ch))
+        } else if !tok.is_empty() {
+            let key = normalize_word_key(tok)
+            if !key.is_empty() { out.push(key) }
+            tok = ""
+        }
+    }
+    if !tok.is_empty() {
+        let key = normalize_word_key(tok)
+        if !key.is_empty() { out.push(key) }
+    }
+    out
+}
+
+pub fn build_corpus_index(all_segments: Vec<ResolvedSegment>) -> CorpusIndex {
+    let counts: Map<str, u64> = Map.new()
+    let segments_by_word: Map<str, Vec<u64>> = Map.new()
+
+    for idx in 0..all_segments.len() {
+        let unique: Set<str> = []
+        for w in tokenize_words(all_segments[idx].text) {
+            unique.insert(w.clone())
+        }
+        for w in unique.items_view() {
+            let prev: u64 = if counts.get_view(w) is .Some(v) { v.to_owned() } else { 0 }
+            counts.insert(w.clone(), prev + 1)
+            segments_by_word.push_entry(w.clone(), idx)
+        }
+    }
+
+    CorpusIndex { counts, segments_by_word, all_segments: all_segments.clone() }
+}
+
+pub fn corpus_word_count(index: CorpusIndex, raw_word: str) -> u64 {
+    let key = normalize_word_key(raw_word)
+    if key.is_empty() { return 0 }
+    if index.counts.get_view(key) is .Some(v) { v.to_owned() } else { 0 }
+}
+
+priv fn inflection_candidates(base: str) -> Vec<str> {
+    if base.len() < 2 { return [] }
+    let cands: Vec<str> = [
+        "${base}s", "${base}es", "${base}ed", "${base}d",
+        "${base}ing", "${base}er", "${base}est", "${base}ly",
+    ]
+    if base.ends_with("y") && base.len() > 2 {
+        let stem = base[..base.len() - 1]
+        cands.push("${stem}ies")
+        cands.push("${stem}ied")
+        cands.push("${stem}ier")
+        cands.push("${stem}iest")
+    }
+    if base.ends_with("e") && base.len() > 2 {
+        let stem = base[..base.len() - 1]
+        cands.push("${stem}ing")
+        cands.push("${stem}ed")
+        cands.push("${stem}er")
+    }
+    cands
+}
+
+pub fn find_spoken_examples(index: CorpusIndex, raw_word: str) -> SpokenExamplesResult {
+    let key = normalize_word_key(raw_word)
+    if key.is_empty() {
+        return SpokenExamplesResult { exact_indices: [], inflection_forms: [], inflection_indices: [] }
+    }
+    let exact: Vec<u64> = []
+    let seen: Set<u64> = []
+    if index.segments_by_word.get_view(key) is .Some(list) {
+        for i in 0..list.len() {
+            let idx = list[i]
+            exact.push(idx)
+            seen.insert(idx)
+        }
+    }
+    let inf_forms: Vec<str> = []
+    let inf_indices: Vec<u64> = []
+    for form in inflection_candidates(key) {
+        if form == key { continue }
+        if index.segments_by_word.get_view(form) is .Some(list) {
+            for i in 0..list.len() {
+                let idx = list[i]
+                if seen.contains(idx) { continue }
+                seen.insert(idx)
+                inf_forms.push(form.clone())
+                inf_indices.push(idx)
+            }
+        }
+    }
+    SpokenExamplesResult {
+        exact_indices: exact
+        inflection_forms: inf_forms
+        inflection_indices: inf_indices
+    }
+}

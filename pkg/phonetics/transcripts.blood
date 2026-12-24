@@ -1,0 +1,256 @@
+namespace phonetics
+
+pub struct TranscriptChapter {
+    pub title: str
+    pub start_sec: f64
+}
+
+pub struct TranscriptSegment {
+    pub start_sec: f64
+    pub end_sec: f64
+    pub text: str
+}
+
+pub struct TranscriptClip {
+    pub id: str
+    pub start_sec: f64
+    pub end_sec: f64
+    pub chapter: str
+    pub text: str
+    pub primary_feat: domain.FeatureTag
+    pub matches: Vec<domain.FeatureMatchGroup>
+    pub trigger_words: Vec<str>
+}
+
+pub struct TranscriptFile {
+    pub video_id: str
+    pub youtube_url: str
+    pub speaker: str
+    pub chapters: Vec<TranscriptChapter>
+    pub clips: Vec<TranscriptClip>
+    pub segments: Vec<TranscriptSegment>
+}
+
+pub struct ResolvedSegment {
+    pub id: str
+    pub video_id: str
+    pub youtube_url: str
+    pub speaker: str
+    pub chapter: str
+    pub start_sec: f64
+    pub end_sec: f64
+    pub text: str
+}
+
+pub fn resolve_chapter_title(chapters: [TranscriptChapter], start_sec: f64) -> str {
+    if chapters.len() == 0 { return "" }
+    let resolved = ""
+    for ch in chapters {
+        if ch.start_sec <= start_sec {
+            resolved = ch.title.clone()
+        } else {
+            break
+        }
+    }
+    if resolved.is_empty() { chapters[0].title.clone() } else { resolved }
+}
+
+priv fn json_str(obj: std.json.Value, key: str) -> str {
+    match obj.get_view(key) {
+        .Some(.Str(s)) => s.clone()
+        _ => ""
+    }
+}
+
+priv fn json_f64(obj: std.json.Value, key: str) -> f64 {
+    match obj.get_view(key) {
+        .Some(.Number(n)) => std.num.parse_f64(n.text) ?? 0.0
+        _ => 0.0
+    }
+}
+
+priv fn parse_matches(val: std.json.Value) -> Vec<domain.FeatureMatchGroup> {
+    let out: Vec<domain.FeatureMatchGroup> = []
+    if val is .Object { keys, values } {
+        for i in 0..keys.len() {
+            let slug = keys.get(i)
+            let .Some(feat) = domain.feature_from_slug(slug) else { continue }
+            let words: Vec<str> = []
+            if values.get(i) is .List { items } {
+                for j in 0..items.len() {
+                    if items.get(j) is .Str(w) { words.push(w.clone()) }
+                }
+            }
+            if words.len() > 0 {
+                out.push(domain.FeatureMatchGroup { feature: feat, words })
+            }
+        }
+    }
+    out
+}
+
+pub fn parse_transcript_file(raw_json: str) -> Option<TranscriptFile> {
+    let root = std.json.decode_value_bytes(raw_json, 32) catch { _ => return .None }
+    let video_id = json_str(root, "videoId")
+    let youtube_url = json_str(root, "youtubeUrl")
+    if video_id.is_empty() || youtube_url.is_empty() { return .None }
+    let speaker = json_str(root, "speaker")
+
+    let chapters: Vec<TranscriptChapter> = []
+    if root.get_view("chapters") is .Some(.List { items }) {
+        for j in 0..items.len() {
+            let ch = items.get(j)
+            let title = json_str(ch, "title")
+            let start_sec = json_f64(ch, "startSec")
+            chapters.push(TranscriptChapter { title, start_sec })
+        }
+    }
+
+    let clips: Vec<TranscriptClip> = []
+    if root.get_view("clips") is .Some(.List { items }) {
+        for j in 0..items.len() {
+            let c = items.get(j)
+            let id = json_str(c, "id")
+            if id.is_empty() { continue }
+            let start_sec = json_f64(c, "startSec")
+            let end_sec = json_f64(c, "endSec")
+            let chapter = json_str(c, "chapter")
+            let text = json_str(c, "text")
+            let p_slug = json_str(c, "primaryFeat")
+            let primary_feat = domain.feature_from_slug(p_slug) ?? .WeakForms
+            let matches = match c.get_view("matches") {
+                .Some(mv) => parse_matches(mv.clone())
+                .None => []
+            }
+            let trigger_words: Vec<str> = []
+            if c.get_view("triggerWords") is .Some(.List { items: tw }) {
+                for k in 0..tw.len() {
+                    if tw.get(k) is .Str(s) { trigger_words.push(s.clone()) }
+                }
+            }
+            clips.push(TranscriptClip {
+                id, start_sec, end_sec, chapter, text, primary_feat, matches, trigger_words
+            })
+        }
+    }
+
+    let segments: Vec<TranscriptSegment> = []
+    if root.get_view("segments") is .Some(.List { items }) {
+        for j in 0..items.len() {
+            let s = items.get(j)
+            segments.push(TranscriptSegment {
+                start_sec: json_f64(s, "startSec")
+                end_sec: json_f64(s, "endSec")
+                text: json_str(s, "text")
+            })
+        }
+    }
+
+    .Some(TranscriptFile { video_id, youtube_url, speaker, chapters, clips, segments })
+}
+
+pub fn load_transcript_files_from_dir(dir: str) -> Vec<TranscriptFile> needs { std.sys.Fs } {
+    let idx_path = std.path.join(dir, "index.json")
+    let idx_text = std.sys.Fs.read_text(idx_path) catch { _ => return [] }
+    let idx_json = std.json.decode_value_bytes(idx_text, 16) catch { _ => return [] }
+    let out: Vec<TranscriptFile> = []
+    if idx_json is .List { items } {
+        for j in 0..items.len() {
+            if items.get(j) is .Str(fname) {
+                let p = std.path.join(dir, fname)
+                let body = std.sys.Fs.read_text(p) catch { _ => continue }
+                if parse_transcript_file(body) is .Some(tf) {
+                    out.push(tf)
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn transcript_files_to_clips(files: [TranscriptFile]) -> Vec<domain.VideoClip> {
+    let clips: Vec<domain.VideoClip> = []
+    for file in files {
+        for raw in file.clips {
+            let secondary: Vec<domain.FeatureTag> = []
+            for g in raw.matches {
+                if g.feature != raw.primary_feat && g.words.len() > 0 {
+                    secondary.push(g.feature)
+                }
+            }
+            let ch = if raw.chapter.is_empty() {
+                resolve_chapter_title(file.chapters, raw.start_sec)
+            } else {
+                raw.chapter.clone()
+            }
+            clips.push(domain.VideoClip {
+                id: raw.id.clone()
+                source: .Transcript
+                video_url: file.youtube_url.clone()
+                video_id: .Some(file.video_id.clone())
+                start_sec: raw.start_sec
+                end_sec: raw.end_sec
+                speaker: .Some(file.speaker.clone())
+                chapter: .Some(ch)
+                transcript: .Some(raw.text.clone())
+                primary_feat: raw.primary_feat
+                secondary_feats: secondary
+                matches: raw.matches.clone()
+                listen_for: .None
+                trigger_words: raw.trigger_words.clone()
+                hidden: false
+                srs: domain.create_initial_srs(0)
+                created_at: 0
+                updated_at: 0
+            })
+        }
+    }
+    clips
+}
+
+pub fn transcript_files_to_segments(files: [TranscriptFile]) -> Vec<ResolvedSegment> {
+    let out: Vec<ResolvedSegment> = []
+    let seen: Set<str> = []
+    for file in files {
+        for i in 0..file.segments.len() {
+            let seg = file.segments[i]
+            let text = seg.text.trim()
+            if text.is_empty() { continue }
+            let key = "${file.video_id}:${seg.start_sec}:${seg.end_sec}"
+            seen.insert(key)
+            out.push(ResolvedSegment {
+                id: "seg:${file.video_id}:${seg.start_sec}:${seg.end_sec}:$i"
+                video_id: file.video_id.clone()
+                youtube_url: file.youtube_url.clone()
+                speaker: file.speaker.clone()
+                chapter: resolve_chapter_title(file.chapters, seg.start_sec)
+                start_sec: seg.start_sec
+                end_sec: seg.end_sec
+                text
+            })
+        }
+        for c in file.clips {
+            let text = c.text.trim()
+            if text.is_empty() { continue }
+            let key = "${file.video_id}:${c.start_sec}:${c.end_sec}"
+            if seen.contains(key) { continue }
+            seen.insert(key)
+            let ch = if c.chapter.is_empty() {
+                resolve_chapter_title(file.chapters, c.start_sec)
+            } else {
+                c.chapter.clone()
+            }
+            out.push(ResolvedSegment {
+                id: "clip:${c.id}"
+                video_id: file.video_id.clone()
+                youtube_url: file.youtube_url.clone()
+                speaker: file.speaker.clone()
+                chapter: ch
+                start_sec: c.start_sec
+                end_sec: c.end_sec
+                text
+            })
+        }
+    }
+    out
+}

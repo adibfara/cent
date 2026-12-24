@@ -1,0 +1,17 @@
+namespace sync
+
+test "firestore urls target accent-11ce1 project" {
+    assert firestore_user_doc_url("u123") == "https://firestore.googleapis.com/v1/projects/accent-11ce1/databases/(default)/documents/users/u123"
+    assert firestore_table_doc_url("u123", "loggedSlips") == "https://firestore.googleapis.com/v1/projects/accent-11ce1/databases/(default)/documents/users/u123/tables/loggedSlips"
+    assert firestore_tables_list_url("u123").ends_with("/users/u123/tables")
+    assert SyncStatus.Synced.label() == "Synced"
+}
+
+test "apply_firestore_root_json merges progress" {
+    let snap = storage.AppSnapshot {}
+    let doc = r#"{"fields":{"updatedAt":{"integerValue":"99999"},"userProgress":{"mapValue":{"fields":{"sessionCounter":{"integerValue":"7"},"streakCount":{"integerValue":"4"},"lastActiveDate":{"stringValue":"2026-12-23"}}}}}}"#
+    assert apply_firestore_root_json(doc, mut snap)
+    assert snap.progress.session_counter == 7
+    assert snap.progress.streak_count == 4
+    assert snap.progress.last_active_date is .Some("2026-12-23")
+}

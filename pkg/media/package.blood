@@ -1,0 +1,19 @@
+/// Cross-platform audio recording/playback and external media launching.
+Package {
+    name: "media"
+    src: "."
+    caps: [.Process, .Fs, .Clock]
+    test_caps: [.Fs, .Clock]
+    ffi: .Some {
+        value: Ffi {
+            symbols: ["ssb_win_*"]
+            common: Link { c_sources: ["win_media.c"], include_dirs: ["include"] }
+            windows: Link { libs: ["winmm", "shell32", "ole32", "user32", "gdi32", "ws2_32"] }
+        }
+    }
+    deps: [Dep { name: "domain" }]
+    batches: [
+        Batch { name: "media", include: ["pkg/media/*.blood"], exclude: ["pkg/media/*_tests.blood"] }
+        Batch { name: "tests", marks: [.Test, .Leaf], include: ["pkg/media/*_tests.blood"] }
+    ]
+}

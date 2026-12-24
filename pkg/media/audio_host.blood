@@ -1,0 +1,283 @@
+namespace media
+
+pub struct AudioError {
+    pub message: str
+}
+
+pub struct RecordedTake {
+    pub path: str
+    pub wav_bytes: Vec<u8>
+    pub mime_type: str
+    pub duration_sec: i64
+    pub rms_level: f32
+}
+
+/// Cross-platform microphone capture and audio playback service.
+/// Linux uses ALSA (`arecord` / `aplay`); macOS uses `sox` / `afplay`.
+pub service AudioHost {
+    fn start_recording(output_path: str) -> bool fails { AudioError }
+    fn stop_recording(output_path: str, elapsed_sec: i64) -> RecordedTake fails { AudioError }
+    fn play_file(path: str) -> bool fails { AudioError }
+    fn open_url(url: str) -> bool fails { AudioError }
+}
+
+/// Compute normalized RMS level (0.0..=1.0) from little-endian 16-bit signed PCM bytes.
+pub fn compute_pcm16_rms(pcm: [u8]) -> f32 {
+    if pcm.len() < 2 { return 0.0 }
+    let samples = pcm.len() / 2
+    let sum_sq: f64 = 0.0
+    for i in 0..samples {
+        let lo = pcm[i * 2].to_u32()
+        let hi = pcm[i * 2 + 1].to_u32()
+        let raw = lo | (hi << 8)
+        let signed: i32 = if raw >= 32768 {
+            raw.to_i32() - 65536
+        } else {
+            raw.to_i32()
+        }
+        let norm = signed.to_f64() / 32768.0
+        sum_sq += norm * norm
+    }
+    let rms = (sum_sq / samples.to_f64()).sqrt()
+    let boosted = rms * 3.5
+    if boosted > 1.0 { 1.0 } else { boosted.to_f32() }
+}
+
+/// Encode mono 16-bit PCM samples as a canonical RIFF/WAVE file.
+pub fn encode_wav_mono16(pcm: [u8], sample_rate: u32) -> Vec<u8> {
+    let data_len = pcm.len().to_u32()
+    let byte_rate = sample_rate * 2
+    let total_chunk = 36 + data_len
+    let out = std.bytes.Bytes.with_capacity(44 + pcm.len())
+    out.push_str("RIFF")
+    out.push_u32_le(total_chunk)
+    out.push_str("WAVEfmt ")
+    out.push_u32_le(16)
+    out.push_u16_le(1) // PCM
+    out.push_u16_le(1) // mono
+    out.push_u32_le(sample_rate)
+    out.push_u32_le(byte_rate)
+    out.push_u16_le(2) // block align
+    out.push_u16_le(16) // bits per sample
+    out.push_str("data")
+    out.push_u32_le(data_len)
+    out.push_bytes(pcm)
+    std.bytes.Bytes.into_vec(move out)
+}
+
+/// Build a YouTube watch URL anchored to a specific start timestamp in seconds.
+pub fn youtube_url_at(video_url: str, start_sec: f64) -> str {
+    let t = start_sec.to_i64()
+    if t <= 0 { return video_url.clone() }
+    if video_url.contains("?") {
+        "${video_url}&t=${t}s"
+    } else {
+        "${video_url}?t=${t}s"
+    }
+}
+
+/// Build a YouGlish UK pronunciation search URL for any word or phrase.
+pub fn youglish_uk_url(word: str) -> str {
+    let cleaned = word.trim()
+    if cleaned.is_empty() {
+        "https://youglish.com/english/uk"
+    } else {
+        "https://youglish.com/pronounce/${cleaned}/english/uk"
+    }
+}
+
+/// Extract YouTube video ID from watch, youtu.be, shorts, or embed URLs.
+pub fn extract_youtube_id(url: str) -> Option<str> {
+    let trimmed = url.trim()
+    if trimmed.is_empty() { return .None }
+    let short_pos = trimmed.find("youtu.be/") catch { std.NotFound => std.u64.MAX }
+    if short_pos != std.u64.MAX {
+        let rest = trimmed[short_pos + 9..]
+        let end = rest.len()
+        for i in 0..rest.len() {
+            let b = rest.byte(i)
+            if b == '?' || b == '&' || b == '/' || b == '#' { end = i; break }
+        }
+        return if end > 0 { .Some(rest[..end].clone()) } else { .None }
+    }
+    let v_pos = trimmed.find("v=") catch { std.NotFound => std.u64.MAX }
+    if v_pos != std.u64.MAX {
+        let rest = trimmed[v_pos + 2..]
+        let end = rest.len()
+        for i in 0..rest.len() {
+            let b = rest.byte(i)
+            if b == '&' || b == '#' { end = i; break }
+        }
+        return if end > 0 { .Some(rest[..end].clone()) } else { .None }
+    }
+    let sh_pos = trimmed.find("/shorts/") catch { std.NotFound => std.u64.MAX }
+    if sh_pos != std.u64.MAX {
+        let rest = trimmed[sh_pos + 8..]
+        let end = rest.len()
+        for i in 0..rest.len() {
+            let b = rest.byte(i)
+            if b == '?' || b == '&' || b == '/' || b == '#' { end = i; break }
+        }
+        return if end > 0 { .Some(rest[..end].clone()) } else { .None }
+    }
+    .None
+}
+
+pub extern service WinMedia {
+    fn rec_start() -> i32 = "ssb_win_rec_start"
+    fn rec_level() -> f32 = "ssb_win_rec_level"
+    fn rec_ms() -> i64 = "ssb_win_rec_ms"
+    fn rec_stop(path: [u8]) -> i32 = "ssb_win_rec_stop"
+    fn play_start(path: [u8], duration_ms: i64) -> i32 = "ssb_win_play_start"
+    fn play_wav(path: [u8]) -> i32 = "ssb_win_play_wav"
+    fn play_stop() -> i32 = "ssb_win_play_stop"
+    fn play_state() -> i32 = "ssb_win_play_state"
+    fn play_progress() -> f32 = "ssb_win_play_progress"
+    fn now_ms() -> i64 = "ssb_win_now_ms"
+    fn open_url(url: [u8]) -> i32 = "ssb_win_open_url"
+    fn clipboard_set(utf8: [u8]) -> i32 = "ssb_win_clipboard_set"
+    fn http_start(
+        method: [u8],
+        url: [u8],
+        hdr_path: [u8],
+        body_path: [u8],
+        out_path: [u8],
+    ) -> i32 = "ssb_win_http_start"
+    fn http_start_gemini_audio(
+        url: [u8],
+        hdr_path: [u8],
+        wav_path: [u8],
+        video_url: [u8],
+        start_sec: i64,
+        end_sec: i64,
+        prompt_path: [u8],
+        body_path: [u8],
+        out_path: [u8],
+        mode: i32,
+    ) -> i32 = "ssb_win_http_start_gemini_audio"
+    fn http_poll(job_id: i32) -> i32 = "ssb_win_http_poll"
+    fn http_release(job_id: i32) -> i32 = "ssb_win_http_release"
+    fn client_width_pt() -> f32 = "ssb_win_client_width_pt"
+    fn webview_sync(
+        visible: i32,
+        x_pt: f32, y_pt: f32, w_pt: f32, h_pt: f32,
+        vid: [u8],
+        start_sec: f64, end_sec: f64,
+        loop_on: i32, rate: f64,
+    ) -> i32 = "ssb_win_webview_sync"
+    fn webview_cmd(cmd: i32) -> i32 = "ssb_win_webview_cmd"
+    fn webview_hide() -> i32 = "ssb_win_webview_hide"
+}
+
+pub layer AudioHostLive: AudioHost needs { std.sys.Process, std.sys.Fs, WinMedia } {
+    fn start_recording(output_path: str) -> bool fails { AudioError } {
+        if std.os.target() is .Windows {
+            let rc = WinMedia.rec_start()
+            if rc != 0 {
+                fail AudioError { message: "Could not open Windows microphone (MMRESULT $rc)." }
+            }
+            return true
+        }
+        let recorder_cmd: Vec<str> = match std.os.target() {
+            .MacOs => ["sox", "-d", "-r", "16000", "-c", "1", "-b", "16", output_path.clone(), "&"],
+            _ => ["sh", "-c", "arecord -q -f S16_LE -r 16000 -c 1 \"$output_path\" >/dev/null 2>&1 & echo $! > /tmp/ssb-rec.pid"],
+        }
+        let _ = std.sys.run_batch([std.sys.argv_command(recorder_cmd)], 1) catch {
+            _ => fail AudioError { message: "Could not start microphone recorder." }
+        }
+        true
+    }
+
+    fn stop_recording(output_path: str, elapsed_sec: i64) -> RecordedTake fails { AudioError } {
+        if std.os.target() is .Windows {
+            let path_bytes = std.bytes.of_str(output_path)
+            let rc = WinMedia.rec_stop(path_bytes)
+            if rc < 0 {
+                fail AudioError { message: "Could not save Windows microphone take (error $rc)." }
+            }
+        } else {
+            let stop_argv: Vec<str> = match std.os.target() {
+                .MacOs => ["pkill", "-INT", "sox"],
+                _ => ["sh", "-c", "if [ -f /tmp/ssb-rec.pid ]; then kill -INT $(cat /tmp/ssb-rec.pid) 2>/dev/null || true; rm -f /tmp/ssb-rec.pid; fi"],
+            }
+            let _ = std.sys.run_batch([std.sys.argv_command(stop_argv)], 1) catch {
+                _ => fail AudioError { message: "Could not stop microphone recorder." }
+            }
+        }
+        let wav = std.sys.Fs.read(output_path) catch { _ => [] }
+        let rms: f32 = if wav.len() > 44 {
+            compute_pcm16_rms(wav.view_of()[44..])
+        } else {
+            0.0
+        }
+        let wav_ms: i64 = if wav.len() > 44 {
+            ((wav.len() - 44).to_i64() / 2) * 1000 / 16000
+        } else {
+            0
+        }
+        let dur_from_wav = (wav_ms + 500) / 1000
+        let dur = if dur_from_wav > 0 { dur_from_wav } else if elapsed_sec > 0 { elapsed_sec } else { 1 }
+        RecordedTake {
+            path: output_path.clone()
+            wav_bytes: wav
+            mime_type: "audio/wav"
+            duration_sec: dur
+            rms_level: rms
+        }
+    }
+
+    fn play_file(path: str) -> bool fails { AudioError } {
+        if std.os.target() is .Windows {
+            let path_bytes = std.bytes.of_str(path)
+            let rc = WinMedia.play_start(path_bytes, 0)
+            if rc != 0 {
+                fail AudioError { message: "Could not play audio file on Windows." }
+            }
+            return true
+        }
+        let argv: Vec<str> = match std.os.target() {
+            .MacOs => ["afplay", path.clone()],
+            _ => ["aplay", "-q", path.clone()],
+        }
+        let _ = std.sys.run_batch([std.sys.argv_command(argv)], 1) catch {
+            _ => fail AudioError { message: "Could not play audio file." }
+        }
+        true
+    }
+
+    fn open_url(url: str) -> bool fails { AudioError } {
+        if std.os.target() is .Windows {
+            let url_bytes = std.bytes.of_str(url)
+            let rc = WinMedia.open_url(url_bytes)
+            if rc != 0 {
+                fail AudioError { message: "Could not open URL in default Windows browser." }
+            }
+            return true
+        }
+        let argv: Vec<str> = match std.os.target() {
+            .MacOs => ["open", url.clone()],
+            _ => ["xdg-open", url.clone()],
+        }
+        let _ = std.sys.run_batch([std.sys.argv_command(argv)], 1) catch {
+            _ => fail AudioError { message: "Could not open URL in default browser." }
+        }
+        true
+    }
+}
+
+pub layer AudioHostMemory: AudioHost {
+    fn start_recording(_output_path: str) -> bool fails { AudioError } { true }
+    fn stop_recording(output_path: str, elapsed_sec: i64) -> RecordedTake fails { AudioError } {
+        let sample_pcm: Vec<u8> = [0, 0, 0x00, 0x20, 0x00, 0x40, 0x00, 0x20]
+        let wav = encode_wav_mono16(sample_pcm, 16000)
+        RecordedTake {
+            path: output_path.clone()
+            wav_bytes: wav
+            mime_type: "audio/wav"
+            duration_sec: if elapsed_sec < 1 { 1 } else { elapsed_sec }
+            rms_level: compute_pcm16_rms(sample_pcm)
+        }
+    }
+    fn play_file(_path: str) -> bool fails { AudioError } { true }
+    fn open_url(_url: str) -> bool fails { AudioError } { true }
+}

@@ -1,0 +1,43 @@
+namespace media
+
+test "wav encoding builds valid RIFF header" {
+    let pcm: Vec<u8> = [0, 0, 0x10, 0x20]
+    let wav = encode_wav_mono16(pcm, 16000)
+    assert wav.len() == 48
+    assert wav[0] == 'R'
+    assert wav[1] == 'I'
+    assert wav[2] == 'F'
+    assert wav[3] == 'F'
+    assert wav[8] == 'W'
+    assert wav[9] == 'A'
+    assert wav[10] == 'V'
+    assert wav[11] == 'E'
+}
+
+test "pcm16 rms meter returns normalized range" {
+    let silence: Vec<u8> = [0, 0, 0, 0]
+    assert compute_pcm16_rms(silence) == 0.0
+    let loud: Vec<u8> = [0x00, 0x40, 0x00, 0x40]
+    let level = compute_pcm16_rms(loud)
+    assert level > 0.5
+    assert level <= 1.0
+}
+
+test "youtube and youglish url helpers" {
+    assert extract_youtube_id("https://www.youtube.com/watch?v=0m60QbT85Tc&t=10s") == .Some("0m60QbT85Tc")
+    assert extract_youtube_id("https://youtu.be/abc123?t=5") == .Some("abc123")
+    assert extract_youtube_id("https://youtube.com/shorts/xyz999") == .Some("xyz999")
+    assert youtube_url_at("https://www.youtube.com/watch?v=abc", 42.7) == "https://www.youtube.com/watch?v=abc&t=42s"
+    assert youglish_uk_url("schedule") == "https://youglish.com/pronounce/schedule/english/uk"
+}
+
+test "memory audio host records round-trip wav" {
+    provide { AudioHostMemory } {
+        assert AudioHost.start_recording("/tmp/test.wav")?
+        let take = AudioHost.stop_recording("/tmp/test.wav", 4)?
+        assert take.duration_sec == 4
+        assert take.wav_bytes.len() > 44
+        assert AudioHost.play_file(take.path)?
+        assert AudioHost.open_url("https://youglish.com/english/uk")?
+    }
+}

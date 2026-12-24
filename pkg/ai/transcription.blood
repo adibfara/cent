@@ -1,0 +1,44 @@
+namespace ai
+
+pub const TRANSCRIPTION_PROMPT: str = "Transcribe the English speech in this audio recording verbatim.\nOutput ONLY the transcription as plain text.\n- Preserve contractions, filler words, false starts, and repeated words as spoken.\n- Do not correct grammar, summarize, translate, or add commentary.\n- If there is no intelligible speech, return an empty string."
+
+pub fn clean_transcription_text(raw: str) -> str {
+    let text = raw.trim()
+    if text.starts_with("```") && text.ends_with("```") && text.len() > 6 {
+        let inner = text[3..text.len() - 3].trim()
+        if inner.starts_with("plaintext") { text = inner[9..].trim() }
+        else if inner.starts_with("text") { text = inner[4..].trim() }
+        else { text = inner }
+    }
+    if text.len() >= 2 && text.byte(0) == '"' && text.byte(text.len() - 1) == '"' {
+        text = text[1..text.len() - 1].trim()
+    }
+    domain.clean_speech_text(text)
+}
+
+pub fn transcribe_audio(
+    audio_bytes: [u8],
+    audio_mime: str,
+    api_key: str,
+    model_id: str,
+) -> str needs { GeminiHttp } fails { AiError } {
+    if audio_bytes.len() == 0 {
+        fail AiError { code: .InvalidAudio, message: "Your recording is empty." }
+    }
+    if audio_bytes.len() > MAX_INLINE_AUDIO_BYTES {
+        fail AiError { code: .InvalidAudio, message: "Recording exceeds 15 MB inline limit." }
+    }
+    let mime = normalize_audio_mime(audio_mime)
+    let b64 = encode_base64(audio_bytes)
+    let body = "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"inlineData\":{\"mimeType\":\"$mime\",\"data\":\"$b64\"}},{\"text\":\"${json_escape(TRANSCRIPTION_PROMPT)}\"}]}],\"generationConfig\":{\"temperature\":0,\"responseMimeType\":\"text/plain\",\"maxOutputTokens\":1024}}"
+    let model = if model_id.trim().is_empty() { DEFAULT_GEMINI_TRANSCRIPTION_MODEL } else { model_id.trim() }
+    let raw = generate_content(api_key, model, body, false)?
+    let cleaned = clean_transcription_text(raw)
+    if cleaned.is_empty() {
+        fail AiError {
+            code: .NoSpeech
+            message: "No intelligible speech was detected. Try recording again."
+        }
+    }
+    cleaned
+}

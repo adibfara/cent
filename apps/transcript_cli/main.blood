@@ -1,0 +1,19 @@
+namespace transcript_cli
+
+pub fn process_summary(files: [phonetics.TranscriptFile]) -> str {
+    let total_clips: u64 = 0
+    let total_segs: u64 = 0
+    for f in files {
+        total_clips += f.clips.len()
+        total_segs += f.segments.len()
+    }
+    "Processed ${files.len()} transcript file(s): $total_clips clips, $total_segs segments."
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let dir = if args.len() > 0 { args[0].clone() } else { "data/transcripts" }
+    let files = phonetics.load_transcript_files_from_dir(dir)
+    std.sys.Stdio.write_out("${process_summary(files)}\n")?
+    0
+}

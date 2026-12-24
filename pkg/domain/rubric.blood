@@ -1,0 +1,105 @@
+namespace domain
+
+pub const CLIP_WEIGHT_VOWELS: f64 = 30.0
+pub const CLIP_WEIGHT_CONSONANTS: f64 = 30.0
+pub const CLIP_WEIGHT_RHYTHM: f64 = 25.0
+pub const CLIP_WEIGHT_INTONATION: f64 = 15.0
+
+pub fn clamp_rubric_axis(value: i64) -> i64 {
+    if value < 0 { 0 } else if value > 20 { 20 } else { value }
+}
+
+pub fn clamp_clip_rubric_axis(value: i64) -> i64 {
+    if value < 0 { 0 } else if value > 5 { 5 } else { value }
+}
+
+pub fn round_f64_to_i64(x: f64) -> i64 {
+    if x >= 0.0 {
+        (x + 0.5).to_i64()
+    } else {
+        (x - 0.5).to_i64()
+    }
+}
+
+pub fn sum_speech_rubric(rubric: SpeechRubricScores) -> i64 {
+    clamp_rubric_axis(rubric.vowels)
+        + clamp_rubric_axis(rubric.consonants_and_non_rhoticity)
+        + clamp_rubric_axis(rubric.stress_and_weak_forms)
+        + clamp_rubric_axis(rubric.linking_and_rhythm)
+        + clamp_rubric_axis(rubric.intonation)
+}
+
+pub fn normalize_legacy_rubric(legacy: SpeechRubricScores) -> ClipRubricScores {
+    let v = round_f64_to_i64(clamp_rubric_axis(legacy.vowels).to_f64() / 4.0)
+    let c = round_f64_to_i64(clamp_rubric_axis(legacy.consonants_and_non_rhoticity).to_f64() / 4.0)
+    let r_avg = (clamp_rubric_axis(legacy.stress_and_weak_forms)
+        + clamp_rubric_axis(legacy.linking_and_rhythm)).to_f64() / 8.0
+    let r = round_f64_to_i64(r_avg)
+    let i = round_f64_to_i64(clamp_rubric_axis(legacy.intonation).to_f64() / 4.0)
+    ClipRubricScores {
+        vowels: clamp_clip_rubric_axis(v)
+        consonants_and_non_rhoticity: clamp_clip_rubric_axis(c)
+        rhythm_stress_linking: clamp_clip_rubric_axis(r)
+        intonation: clamp_clip_rubric_axis(i)
+    }
+}
+
+pub fn compute_weighted_clip_score(rubric: ClipRubricScores) -> i64 {
+    let sum = (clamp_clip_rubric_axis(rubric.vowels).to_f64() / 5.0) * CLIP_WEIGHT_VOWELS
+        + (clamp_clip_rubric_axis(rubric.consonants_and_non_rhoticity).to_f64() / 5.0) * CLIP_WEIGHT_CONSONANTS
+        + (clamp_clip_rubric_axis(rubric.rhythm_stress_linking).to_f64() / 5.0) * CLIP_WEIGHT_RHYTHM
+        + (clamp_clip_rubric_axis(rubric.intonation).to_f64() / 5.0) * CLIP_WEIGHT_INTONATION
+    round_f64_to_i64(sum)
+}
+
+pub fn ascii_lower(s: str) -> str {
+    let b = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0..s.len() {
+        let ch = s.byte(i)
+        if ch >= 'A' && ch <= 'Z' {
+            b.push_byte(ch + 32)
+        } else {
+            b.push_byte(ch)
+        }
+    }
+    b.to_str() ?? ""
+}
+
+pub fn encode_cp(cp: u32) -> str {
+    let b = std.bytes.Bytes.new()
+    if cp < 0x80 {
+        b.push_byte(cp.to_u8())
+    } else if cp < 0x800 {
+        b.push_byte((0xC0 | (cp >> 6)).to_u8())
+        b.push_byte((0x80 | (cp & 0x3F)).to_u8())
+    } else if cp < 0x10000 {
+        b.push_byte((0xE0 | (cp >> 12)).to_u8())
+        b.push_byte((0x80 | ((cp >> 6) & 0x3F)).to_u8())
+        b.push_byte((0x80 | (cp & 0x3F)).to_u8())
+    } else {
+        b.push_byte((0xF0 | (cp >> 18)).to_u8())
+        b.push_byte((0x80 | ((cp >> 12) & 0x3F)).to_u8())
+        b.push_byte((0x80 | ((cp >> 6) & 0x3F)).to_u8())
+        b.push_byte((0x80 | (cp & 0x3F)).to_u8())
+    }
+    b.to_str() ?? ""
+}
+
+pub fn clean_speech_text(value: str) -> str {
+    let trimmed = value.trim()
+    let out = ""
+    let in_ws = false
+    for b in trimmed.chars() {
+        let is_ws = b == ' ' || b == '\t' || b == '\n' || b == '\r'
+        if is_ws {
+            if !in_ws {
+                out.push(" ")
+                in_ws = true
+            }
+        } else {
+            out.push(encode_cp(b))
+            in_ws = false
+        }
+    }
+    out
+}

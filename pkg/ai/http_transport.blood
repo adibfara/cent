@@ -1,0 +1,120 @@
+namespace ai
+
+@derive(Copy, Eq)
+pub enum AiErrorCode {
+    MissingApiKey
+    InvalidApiKey
+    UnsupportedVideoUrl
+    VideoUnavailable
+    InvalidAudio
+    InvalidTranscript
+    NoSpeech
+    ModelNotFound
+    RateLimited
+    NetworkError
+    Timeout
+    InvalidResponse
+    ApiError
+}
+
+pub struct AiError {
+    pub code: AiErrorCode
+    pub message: str
+    pub status: i64 = 0
+    pub prompt_api_key: bool = false
+}
+
+pub struct HttpReply {
+    pub status: i64
+    pub body: str
+}
+
+/// Transport boundary for Gemini HTTPS POST requests.
+/// Production uses `CurlHttpLive` (audited OS TLS on Linux and macOS); tests use `GeminiHttpStub`.
+pub service GeminiHttp {
+    fn post_json(url: str, api_key: str, body: str, timeout_sec: u64) -> HttpReply fails { AiError }
+}
+
+pub layer CurlHttpLive: GeminiHttp needs { std.sys.Process, std.sys.Fs } {
+    fn post_json(url: str, api_key: str, body: str, timeout_sec: u64) -> HttpReply fails { AiError } {
+        let req_path = match std.os.target() {
+            .Windows => "ssb-gemini-req.json"
+            _ => "/tmp/ssb-gemini-req.json"
+        }
+        let hdr_path = match std.os.target() {
+            .Windows => "ssb-gemini-hdr.txt"
+            _ => "/tmp/ssb-gemini-hdr.txt"
+        }
+        std.sys.write_text(req_path, body) catch {
+            _ => fail AiError {
+                code: .NetworkError
+                message: "Failed to stage request payload."
+            }
+        }
+        std.sys.write_text(hdr_path, "x-goog-api-key: $api_key\nContent-Type: application/json\n") catch {
+            _ => fail AiError {
+                code: .NetworkError
+                message: "Failed to stage request headers."
+            }
+        }
+        let max_time = if timeout_sec == 0 { 60 } else { timeout_sec }
+        let argv: Vec<str> = [
+            "curl",
+            "-sS",
+            "--max-time", "$max_time",
+            "-X", "POST",
+            "-H", "@$hdr_path",
+            "--data-binary", "@$req_path",
+            "-w", "\n__SSB_STATUS__:%{http_code}",
+            url.clone(),
+        ]
+        let outs = std.sys.run_batch([std.sys.argv_command(argv)], 1) catch {
+            _ => fail AiError {
+                code: .NetworkError
+                message: "Network error reaching Gemini API via curl."
+            }
+        }
+        if outs.len() == 0 {
+            fail AiError {
+                code: .NetworkError
+                message: "No output from curl."
+            }
+        }
+        let out = outs[0].clone()
+        let raw = out.stdout
+        let marker = "\n__SSB_STATUS__:"
+        let pos = raw.find(marker) catch {
+            std.NotFound => {
+                if !out.stderr.is_empty() {
+                    fail AiError {
+                        code: .NetworkError
+                        message: "curl failed: ${out.stderr}"
+                    }
+                }
+                fail AiError {
+                    code: .InvalidResponse
+                    message: "Missing HTTP status from curl response."
+                }
+            }
+        }
+        let body_text = raw[..pos].clone()
+        let status_text = raw[pos + marker.len()..].trim()
+        let status = std.num.parse_i64(status_text) ?? 0
+        if status == 0 {
+            fail AiError {
+                code: .Timeout
+                message: "AI request timed out or failed to connect."
+            }
+        }
+        HttpReply { status, body: body_text }
+    }
+}
+
+pub layer GeminiHttpStubOk: GeminiHttp {
+    fn post_json(_url: str, _api_key: str, _body: str, _timeout_sec: u64) -> HttpReply fails { AiError } {
+        HttpReply {
+            status: 200
+            body: r#"{"candidates":[{"content":{"parts":[{"text":"{\"rubric\":{\"vowels\":16,\"consonantsAndNonRhoticity\":17,\"stressAndWeakForms\":15,\"linkingAndRhythm\":16,\"intonation\":16},\"verdict\":\"Natural Modern RP delivery.\",\"tips\":[]}"}]}}]}"#
+        }
+    }
+}

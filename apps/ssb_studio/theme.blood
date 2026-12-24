@@ -1,0 +1,317 @@
+namespace ssb_studio
+
+/// Exact Warm Editorial Paper (Light) and Warm Obsidian (Dark) design tokens from main:src/theme/tokens.css.
+pub struct Palette {
+    pub dark: bool
+    pub bg_canvas: ui.Color
+    pub bg_surface: ui.Color
+    pub bg_subtle: ui.Color
+    pub bg_hover: ui.Color
+    pub bg_active_pill: ui.Color
+    pub border_subtle: ui.Color
+    pub border_strong: ui.Color
+    pub ink_primary: ui.Color
+    pub ink_secondary: ui.Color
+    pub ink_muted: ui.Color
+    pub ink_weak: ui.Color
+    pub accent_primary: ui.Color
+    pub accent_hover: ui.Color
+    pub accent_ink: ui.Color
+    pub accent_soft: ui.Color
+    pub accent_warm: ui.Color
+    pub accent_warm_soft: ui.Color
+    pub wave_played: ui.Color
+    pub wave_unplayed: ui.Color
+    pub grade_clean_bg: ui.Color
+    pub grade_clean_border: ui.Color
+    pub grade_clean_ink: ui.Color
+    pub grade_shaky_bg: ui.Color
+    pub grade_shaky_border: ui.Color
+    pub grade_shaky_ink: ui.Color
+    pub grade_slipped_bg: ui.Color
+    pub grade_slipped_border: ui.Color
+    pub grade_slipped_ink: ui.Color
+    pub rate_clean: ui.Color
+    pub rate_clean_soft: ui.Color
+    pub rate_shaky: ui.Color
+    pub rate_shaky_soft: ui.Color
+    pub rate_slipped: ui.Color
+    pub rate_slipped_soft: ui.Color
+    pub rate_excellent: ui.Color
+    pub rate_excellent_soft: ui.Color
+    pub sev_major_bg: ui.Color
+    pub sev_major_ink: ui.Color
+    pub sev_minor_bg: ui.Color
+    pub sev_minor_ink: ui.Color
+    pub nailed_bg: ui.Color
+    pub nailed_ink: ui.Color
+    pub heat_empty: ui.Color
+    pub heat_floor: ui.Color
+    pub heat_target: ui.Color
+}
+
+priv fn rgb(r: u8, g: u8, b: u8) -> ui.Color {
+    ui.Color.srgb(r, g, b, 1.0)
+}
+
+pub fn palette(dark: bool) -> Palette {
+    if dark {
+        Palette {
+            dark: true
+            bg_canvas: rgb(0x13, 0x14, 0x16)
+            bg_surface: rgb(0x1A, 0x1C, 0x1F)
+            bg_subtle: rgb(0x22, 0x25, 0x2A)
+            bg_hover: rgb(0x2A, 0x2E, 0x34)
+            bg_active_pill: rgb(0x2C, 0x30, 0x37)
+            border_subtle: rgb(0x2A, 0x2D, 0x33)
+            border_strong: rgb(0x39, 0x3D, 0x45)
+            ink_primary: rgb(0xF2, 0xF0, 0xEB)
+            ink_secondary: rgb(0xA8, 0xA5, 0x9E)
+            ink_muted: rgb(0x84, 0x81, 0x7B)
+            ink_weak: rgb(0x6E, 0x6B, 0x65)
+            accent_primary: rgb(0x3A, 0x9D, 0x88)
+            accent_hover: rgb(0x45, 0xB0, 0x99)
+            accent_ink: rgb(0x0F, 0x14, 0x13)
+            accent_soft: rgb(0x1C, 0x2E, 0x2B)
+            accent_warm: rgb(0xD9, 0x84, 0x5B)
+            accent_warm_soft: rgb(0x2E, 0x22, 0x1C)
+            wave_played: rgb(0x3A, 0x9D, 0x88)
+            wave_unplayed: rgb(0x3B, 0x3E, 0x45)
+            grade_clean_bg: rgb(0x19, 0x2D, 0x28)
+            grade_clean_border: rgb(0x2B, 0x54, 0x4A)
+            grade_clean_ink: rgb(0x72, 0xCB, 0xB8)
+            grade_shaky_bg: rgb(0x2A, 0x24, 0x19)
+            grade_shaky_border: rgb(0x5A, 0x48, 0x26)
+            grade_shaky_ink: rgb(0xE8, 0xB9, 0x5F)
+            grade_slipped_bg: rgb(0x2D, 0x1D, 0x1F)
+            grade_slipped_border: rgb(0x62, 0x34, 0x38)
+            grade_slipped_ink: rgb(0xEA, 0x8F, 0x8F)
+            rate_clean: rgb(0x45, 0xC4, 0x86)
+            rate_clean_soft: rgb(0x1B, 0x30, 0x26)
+            rate_shaky: rgb(0xF0, 0xB3, 0x54)
+            rate_shaky_soft: rgb(0x31, 0x2A, 0x1D)
+            rate_slipped: rgb(0xF0, 0x6E, 0x6E)
+            rate_slipped_soft: rgb(0x31, 0x20, 0x22)
+            rate_excellent: rgb(0xB7, 0x94, 0xF6)
+            rate_excellent_soft: rgb(0x29, 0x24, 0x37)
+            sev_major_bg: rgb(0x33, 0x1F, 0x21)
+            sev_major_ink: rgb(0xEE, 0x90, 0x90)
+            sev_minor_bg: rgb(0x31, 0x2A, 0x1D)
+            sev_minor_ink: rgb(0xE8, 0xB9, 0x5F)
+            nailed_bg: rgb(0x1C, 0x2E, 0x2B)
+            nailed_ink: rgb(0x72, 0xCB, 0xB8)
+            heat_empty: rgb(0x24, 0x27, 0x2C)
+            heat_floor: rgb(0x2D, 0x6F, 0x64)
+            heat_target: rgb(0x3A, 0x9D, 0x88)
+        }
+    } else {
+        Palette {
+            dark: false
+            bg_canvas: rgb(0xF5, 0xF4, 0xF0)
+            bg_surface: rgb(0xFF, 0xFF, 0xFF)
+            bg_subtle: rgb(0xF8, 0xF7, 0xF4)
+            bg_hover: rgb(0xF0, 0xEE, 0xE9)
+            bg_active_pill: rgb(0xFF, 0xFF, 0xFF)
+            border_subtle: rgb(0xE5, 0xE3, 0xDD)
+            border_strong: rgb(0xD2, 0xCF, 0xC7)
+            ink_primary: rgb(0x1C, 0x19, 0x17)
+            ink_secondary: rgb(0x57, 0x53, 0x4E)
+            ink_muted: rgb(0x78, 0x71, 0x6C)
+            ink_weak: rgb(0x8C, 0x87, 0x81)
+            accent_primary: rgb(0x1B, 0x6B, 0x5C)
+            accent_hover: rgb(0x15, 0x57, 0x4B)
+            accent_ink: rgb(0xFF, 0xFF, 0xFF)
+            accent_soft: rgb(0xE6, 0xF0, 0xEE)
+            accent_warm: rgb(0xB8, 0x5A, 0x33)
+            accent_warm_soft: rgb(0xF5, 0xEA, 0xE4)
+            wave_played: rgb(0x1B, 0x6B, 0x5C)
+            wave_unplayed: rgb(0xD9, 0xD6, 0xCF)
+            grade_clean_bg: rgb(0xEB, 0xF5, 0xF0)
+            grade_clean_border: rgb(0xC5, 0xE2, 0xD4)
+            grade_clean_ink: rgb(0x16, 0x5B, 0x43)
+            grade_shaky_bg: rgb(0xFA, 0xF3, 0xE6)
+            grade_shaky_border: rgb(0xEB, 0xD6, 0xB0)
+            grade_shaky_ink: rgb(0x8A, 0x53, 0x11)
+            grade_slipped_bg: rgb(0xFA, 0xEC, 0xEC)
+            grade_slipped_border: rgb(0xEB, 0xC5, 0xC5)
+            grade_slipped_ink: rgb(0x9E, 0x2E, 0x2E)
+            rate_clean: rgb(0x1F, 0x7A, 0x4D)
+            rate_clean_soft: rgb(0xE4, 0xF4, 0xEB)
+            rate_shaky: rgb(0xB4, 0x69, 0x0E)
+            rate_shaky_soft: rgb(0xFD, 0xF2, 0xDC)
+            rate_slipped: rgb(0xB9, 0x38, 0x38)
+            rate_slipped_soft: rgb(0xFC, 0xE8, 0xE8)
+            rate_excellent: rgb(0x7C, 0x3A, 0xED)
+            rate_excellent_soft: rgb(0xF0, 0xE8, 0xFF)
+            sev_major_bg: rgb(0xF9, 0xE6, 0xE6)
+            sev_major_ink: rgb(0xA6, 0x2B, 0x2B)
+            sev_minor_bg: rgb(0xF9, 0xEE, 0xDD)
+            sev_minor_ink: rgb(0x8F, 0x54, 0x0F)
+            nailed_bg: rgb(0xEB, 0xF5, 0xF0)
+            nailed_ink: rgb(0x16, 0x5B, 0x43)
+            heat_empty: rgb(0xE9, 0xE5, 0xDD)
+            heat_floor: rgb(0x9F, 0xD3, 0xC7)
+            heat_target: rgb(0x1B, 0x6B, 0x5C)
+        }
+    }
+}
+
+pub fn score_colors(p: Palette, score: i64) -> (ui.Color, ui.Color) {
+    if score > 90 { (p.rate_excellent_soft, p.rate_excellent) }
+    else if score >= 80 { (p.rate_clean_soft, p.rate_clean) }
+    else if score >= 60 { (p.rate_shaky_soft, p.rate_shaky) }
+    else { (p.rate_slipped_soft, p.rate_slipped) }
+}
+
+pub fn card_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 16.0
+        pad: ui.Insets.all(20.0)
+        shadow_blur: 6.0
+        shadow_dy: 2.0
+        shadow_alpha: if p.dark { 0.22 } else { 0.04 }
+        clip_children: true
+    }
+}
+
+pub fn card_elevated_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 16.0
+        pad: ui.Insets.all(20.0)
+        shadow_blur: 18.0
+        shadow_dy: 6.0
+        shadow_alpha: if p.dark { 0.34 } else { 0.06 }
+        clip_children: true
+    }
+}
+
+pub fn subcard_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: .Some(p.bg_subtle)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 12.0
+        pad: ui.Insets.all(12.0)
+        clip_children: true
+    }
+}
+
+pub fn btn_primary_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: .Some(p.accent_primary)
+        hover_bg: .Some(p.accent_hover)
+        pressed_bg: .Some(p.accent_hover)
+        color: .Some(p.accent_ink)
+        radius: 10.0
+        pad: ui.Insets.xy(8.0, 0.0)
+        font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD)
+    }
+}
+
+pub fn btn_secondary_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: .Some(p.bg_surface)
+        hover_bg: .Some(p.bg_hover)
+        pressed_bg: .Some(p.bg_hover)
+        border: .Some(p.border_strong)
+        border_w: 1.0
+        color: .Some(p.ink_primary)
+        radius: 9.0
+        pad: ui.Insets.xy(6.0, 0.0)
+        font: ui.Font.sized(12.5, ui.FACE_MEDIUM)
+    }
+}
+
+pub fn btn_ghost_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.0))
+        hover_bg: .Some(p.bg_hover)
+        pressed_bg: .Some(p.bg_hover)
+        color: .Some(p.ink_secondary)
+        hover_color: .Some(p.ink_primary)
+        radius: 8.0
+        pad: ui.Insets.xy(4.0, 0.0)
+        font: ui.Font.sized(12.5, ui.FACE_MEDIUM)
+    }
+}
+
+pub fn btn_warm_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: .Some(p.accent_warm)
+        hover_bg: .Some(p.accent_warm)
+        hover_opacity: .Some(0.90)
+        color: .Some(rgb(0xFF, 0xFF, 0xFF))
+        radius: 9.0
+        pad: ui.Insets.xy(8.0, 0.0)
+        font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD)
+    }
+}
+
+pub fn btn_nav_style(p: Palette, active: bool) -> ui.Style {
+    // Matches main:AppShell.tsx — active uses bg_subtle + inset 1px border_subtle
+    ui.Style {
+        bg: .Some(if active { p.bg_subtle } else { p.bg_canvas })
+        hover_bg: .Some(if active { p.bg_subtle } else { p.bg_hover })
+        border: if active { .Some(p.border_subtle) } else { .None }
+        border_w: if active { 1.0 } else { 0.0 }
+        color: .Some(if active { p.ink_primary } else { p.ink_secondary })
+        radius: 8.0
+        pad: ui.Insets.xy(4.0, 0.0)
+        font: ui.Font.sized(13.0, if active { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })
+    }
+}
+
+pub fn btn_seg_style(p: Palette, active: bool) -> ui.Style {
+    ui.Style {
+        bg: .Some(if active { p.bg_active_pill } else { p.bg_subtle })
+        hover_bg: .Some(if active { p.bg_active_pill } else { p.bg_hover })
+        border: if active { .Some(p.border_subtle) } else { .None }
+        border_w: if active { 1.0 } else { 0.0 }
+        color: .Some(if active { p.ink_primary } else { p.ink_secondary })
+        radius: 7.0
+        pad: ui.Insets.xy(4.0, 0.0)
+        font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD)
+    }
+}
+
+pub fn btn_grade_pill_style(bg: ui.Color, ink: ui.Color, radius_l: f32, radius_r: f32) -> ui.Style {
+    // Matches main:SessionRunnerScreen.tsx — shared outer pill, no per-pill border, hover darken
+    ui.Style {
+        bg: .Some(bg)
+        hover_bg: .Some(bg)
+        hover_opacity: .Some(0.86)
+        pressed_opacity: .Some(0.78)
+        color: .Some(ink)
+        radii: .Some(ui.CornerRadii { tl: radius_l, tr: radius_r, br: radius_r, bl: radius_l })
+        pad: ui.Insets.xy(4.0, 0.0)
+        font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD)
+    }
+}
+
+pub fn pill_badge_style(bg: ui.Color, fg: ui.Color) -> ui.Style {
+    ui.Style {
+        bg: .Some(bg)
+        color: .Some(fg)
+        radius: 999.0
+        pad: ui.Insets.xy(11.0, 5.0)
+        font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD)
+    }
+}
+
+pub fn input_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: .Some(p.bg_subtle)
+        border: .Some(p.border_strong)
+        border_w: 1.0
+        color: .Some(p.ink_primary)
+        radius: 10.0
+        pad: ui.Insets.xy(12.0, 8.0)
+        font: ui.Font.sized(13.5, ui.FACE_REGULAR)
+    }
+}

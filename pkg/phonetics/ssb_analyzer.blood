@@ -1,0 +1,470 @@
+namespace phonetics
+
+pub struct SsbSymbolNote {
+    pub symbol: str
+    pub note: str
+}
+
+pub struct DetectedWordFeature {
+    pub feature: domain.FeatureTag
+    pub label: str
+    pub cue: str
+}
+
+pub struct WordSsbBreakdown {
+    pub symbol_notes: Vec<SsbSymbolNote>
+    pub features: Vec<DetectedWordFeature>
+    pub weak_form_note: Option<str>
+}
+
+pub fn weak_form_note_for(key: str) -> Option<str> {
+    match key {
+        "the" => .Some("Weak /ðə/ before consonants (\"the man\"); prevocalic /ði/ before vowels (\"the apple\"); strong /ðiː/ only for emphasis.")
+        "to" => .Some("Weak /tə/ before consonants (\"to go\"); /tu/ or /tʊ/ before vowels; strong /tuː/ only when stressed or clause-final.")
+        "for" => .Some("Weak /fə/ before consonants (\"for me\"); Linking R /fər/ before vowels (\"for a\"); strong /fɔː/ when stressed.")
+        "of" => .Some("Weak /əv/ in rapid speech (or /ə/ before consonants); strong /ɒv/ only when stranded or stressed.")
+        "at" => .Some("Weak /ət/ in phrases (\"at home\"); strong /æt/ (TRAP /a/) only when contrasted or final.")
+        "from" => .Some("Weak /frəm/ in unstressed slots; strong /frɒm/ only when stressed or clause-final.")
+        "as" => .Some("Weak /əz/ in comparisons (\"as good as\"); strong /æz/ only when stressed.")
+        "than" => .Some("Weak /ðən/ inside comparisons (\"better than\"); strong /ðæn/ is rare.")
+        "that" => .Some("Weak /ðət/ as a conjunction/relative (\"know that\"); strong /ðæt/ as a demonstrative (\"that one\").")
+        "and" => .Some("Weak /ənd/ or /ən/ (\"fish and chips\"); strong /ænd/ only when emphasized.")
+        "but" => .Some("Weak /bət/ at the start of clauses; strong /bʌt/ only when emphasized.")
+        "or" => .Some("Weak /ə/ before consonants (\"tea or coffee\"); Linking R /ər/ before vowels (\"or else\"); strong /ɔː/ only when stressed.")
+        "you" => .Some("Weak /jə/ or /ju/ in running speech (\"do you know\"); strong /juː/ only when contrasted or clause-final.")
+        "can" => .Some("Weak /kən/ before verbs (\"I can go\"); strong /kæn/ when stressed, negative (\"can't\" /kɑːnt/), or clause-final.")
+        "could" => .Some("Weak /kəd/ in fluid speech; strong /kʊd/ when stressed or clause-final.")
+        "should" => .Some("Weak /ʃəd/ before verbs; strong /ʃʊd/ when stressed or clause-final.")
+        "would" => .Some("Weak /wəd/ before verbs; strong /wʊd/ when stressed or clause-final.")
+        "have" => .Some("Weak /əv/ or /həv/ as auxiliary (\"would have\"); strong /hæv/ as main possession verb.")
+        "has" => .Some("Weak /əz/ or /həz/ as auxiliary; strong /hæz/ as main verb or stressed.")
+        "had" => .Some("Weak /əd/ or /həd/ as auxiliary; strong /hæd/ as main verb or stressed.")
+        "are" => .Some("Weak /ə/ before consonants, Linking R /ər/ before vowels; strong /ɑː/ when stressed or final.")
+        "were" => .Some("Weak /wə/ before consonants, /wər/ before vowels; strong /wɜː/ when stressed or final.")
+        "was" => .Some("Weak /wəz/ in running speech; strong /wɒz/ when emphasized or final.")
+        "a" => .Some("Weak /ə/ before consonant sounds; use \"an\" /ən/ before vowel sounds; strong /eɪ/ only for emphasis.")
+        "an" => .Some("Weak /ən/ before vowel sounds; strong /æn/ only when emphasized.")
+        "them" => .Some("Weak /ðəm/ (or /əm/) as unstressed object; strong /ðɛm/ when contrasted.")
+        "us" => .Some("Weak /əs/ as unstressed object; strong /ʌs/ when contrasted.")
+        "some" => .Some("Weak /səm/ for unspecified quantity (\"some tea\"); strong /sʌm/ for \"certain\" or emphasized.")
+        _ => .None
+    }
+}
+
+pub fn is_multi_vowel(s: str) -> bool {
+    match s {
+        "iː" | "uː" | "ɑː" | "ɔː" | "ɜː" | "oː" | "eː" | "aː" | "ɛː"
+        | "eɪ" | "aɪ" | "ɔɪ" | "əʊ" | "aʊ" | "ɪə" | "iə" | "eə" | "ɛə" | "ʊə" => true
+        _ => false
+    }
+}
+
+pub fn is_single_vowel(s: str) -> bool {
+    match s {
+        "æ" | "a" | "ɑ" | "ɒ" | "ɔ" | "ə" | "ɛ" | "ɜ" | "ɪ" | "i" | "ʊ" | "u" | "ʌ" | "ɐ" | "e" | "o" => true
+        _ => false
+    }
+}
+
+pub fn is_syllabic(s: str) -> bool {
+    s == "l̩" || s == "n̩" || s == "m̩"
+}
+
+priv fn is_affricate(s: str) -> bool {
+    s == "tʃ" || s == "dʒ"
+}
+
+priv fn is_known_consonant(s: str) -> bool {
+    match s {
+        "p" | "b" | "t" | "d" | "k" | "ɡ" | "f" | "v" | "θ" | "ð" | "s" | "z"
+        | "ʃ" | "ʒ" | "h" | "m" | "n" | "ŋ" | "l" | "ɫ" | "r" | "w" | "j" | "x" | "ɬ" => true
+        _ => false
+    }
+}
+
+priv fn is_ipa_vowel(p: str) -> bool {
+    is_single_vowel(p) || is_multi_vowel(p)
+}
+
+priv fn is_ipa_consonant(p: str) -> bool {
+    !is_ipa_vowel(p) && p != "ˈ" && p != "ˌ"
+}
+
+priv fn is_legal_onset(cons: [str]) -> bool {
+    if cons.len() == 0 { return true }
+    if cons.len() == 1 { return cons[0] != "ŋ" }
+    if cons.len() == 2 {
+        let pair = "${cons[0]}${cons[1]}"
+        return match pair {
+            "sp" | "st" | "sk" | "sf" | "sm" | "sn" | "sl" | "sw" | "sj"
+            | "pr" | "pl" | "pj" | "tr" | "tw" | "tj" | "kr" | "kl" | "kw" | "kj"
+            | "br" | "bl" | "bj" | "dr" | "dw" | "dj" | "ɡr" | "ɡl" | "ɡw" | "ɡj"
+            | "fr" | "fl" | "fj" | "vj" | "θr" | "θw" | "θj" | "ʃr" | "ʃw"
+            | "mj" | "nj" | "hj" | "lj" | "hw" => true
+            _ => false
+        }
+    }
+    if cons.len() == 3 {
+        let tri = "${cons[0]}${cons[1]}${cons[2]}"
+        return match tri {
+            "spl" | "spr" | "spj" | "str" | "stj" | "skr" | "skl" | "skw" | "skj" => true
+            _ => false
+        }
+    }
+    false
+}
+
+priv fn is_clipping_vowel(p: str) -> bool {
+    match p {
+        "iː" | "uː" | "ɑː" | "ɔː" | "ɜː" | "eɪ" | "aɪ" | "ɔɪ" | "əʊ" | "aʊ" => true
+        _ => false
+    }
+}
+
+priv fn is_voiceless_coda(p: str) -> bool {
+    match p {
+        "p" | "t" | "k" | "f" | "θ" | "s" | "ʃ" | "tʃ" => true
+        _ => false
+    }
+}
+
+priv fn push_unique_feat(
+    mut list: Vec<DetectedWordFeature>,
+    feature: domain.FeatureTag,
+    label: str,
+    cue: str,
+) {
+    for item in list {
+        if item.feature == feature { return }
+    }
+    list.push(DetectedWordFeature { feature, label: label.clone(), cue: cue.clone() })
+}
+
+priv struct ParsedPhonemes {
+    phonemes: Vec<str>
+    stressed_vowels: Vec<u64>
+    stressed_onsets: Map<u64, Vec<str>>
+}
+
+priv fn parse_phonemes(raw_ipa: str) -> ParsedPhonemes {
+    // Extract Unicode code points
+    let cps: Vec<str> = []
+    for ch in raw_ipa.trim().chars() {
+        if ch == '/' || ch == 0x0361 || ch == 0x035C || ch == 0x02B2 || ch == 0x0303 { continue }
+        if ch == ' ' || ch == '.' || ch == '-' { continue }
+        if ch == 0x0279 { cps.push("r") } // ɹ -> r
+        else if ch == 'g' { cps.push("ɡ") }
+        else { cps.push(domain.encode_cp(ch)) }
+    }
+
+    let phonemes: Vec<str> = []
+    let stress_marks: Vec<u64> = []
+    let i: u64 = 0
+    loop {
+        if i >= cps.len() { break }
+        let ch = cps[i]
+        if ch == "ˈ" {
+            stress_marks.push(phonemes.len())
+            i += 1
+            continue
+        }
+        if ch == "ˌ" {
+            i += 1
+            continue
+        }
+        if i + 1 < cps.len() {
+            let pair = "$ch${cps[i + 1]}"
+            if is_affricate(pair) || is_syllabic(pair) || is_multi_vowel(pair) {
+                phonemes.push(pair)
+                i += 2
+                continue
+            }
+        }
+        if is_single_vowel(ch) || is_known_consonant(ch) {
+            phonemes.push(ch.clone())
+        }
+        i += 1
+    }
+
+    let stressed_vowels: Vec<u64> = []
+    let stressed_onsets: Map<u64, Vec<str>> = Map.new()
+
+    for pos in stress_marks {
+        if pos >= phonemes.len() { continue }
+        if is_ipa_vowel(phonemes[pos]) {
+            let already = false
+            for sv in stressed_vowels { if sv == pos { already = true; break } }
+            if !already { stressed_vowels.push(pos) }
+
+            let preceding: Vec<str> = []
+            if pos > 0 {
+                let k = pos
+                loop {
+                    if k == 0 { break }
+                    k -= 1
+                    if is_ipa_vowel(phonemes[k]) { break }
+                    preceding.push(phonemes[k].clone())
+                }
+                preceding.reverse()
+            }
+            let onset: Vec<str> = []
+            for s in 0..preceding.len() {
+                let cand: Vec<str> = []
+                for idx in s..preceding.len() { cand.push(preceding[idx].clone()) }
+                if is_legal_onset(cand) {
+                    onset = cand
+                    break
+                }
+            }
+            stressed_onsets.insert(pos, onset)
+        } else {
+            let onset: Vec<str> = []
+            let k = pos
+            loop {
+                if k >= phonemes.len() || is_ipa_vowel(phonemes[k]) { break }
+                onset.push(phonemes[k].clone())
+                k += 1
+            }
+            if k < phonemes.len() && is_ipa_vowel(phonemes[k]) {
+                let already = false
+                for sv in stressed_vowels { if sv == k { already = true; break } }
+                if !already { stressed_vowels.push(k) }
+                stressed_onsets.insert(k, onset)
+            }
+        }
+    }
+
+    if stressed_vowels.len() == 0 {
+        let v_idx: Vec<u64> = []
+        for idx in 0..phonemes.len() {
+            if is_ipa_vowel(phonemes[idx]) { v_idx.push(idx) }
+        }
+        if v_idx.len() == 1 {
+            let vi = v_idx[0]
+            stressed_vowels.push(vi)
+            let onset: Vec<str> = []
+            for idx in 0..vi {
+                if is_ipa_consonant(phonemes[idx]) { onset.push(phonemes[idx].clone()) }
+            }
+            stressed_onsets.insert(vi, onset)
+        }
+    }
+
+    ParsedPhonemes { phonemes, stressed_vowels, stressed_onsets }
+}
+
+pub fn analyze_word_for_modern_ssb(word: str, variants: [str]) -> WordSsbBreakdown {
+    let key = normalize_word_key(word)
+    let primary_ipa = if variants.len() > 0 { variants[0].clone() } else { "" }
+    let parsed = parse_phonemes(primary_ipa)
+    let phonemes = parsed.phonemes
+    let stressed_vowels = parsed.stressed_vowels
+    let stressed_onsets = parsed.stressed_onsets
+
+    let symbol_notes: Vec<SsbSymbolNote> = []
+    let has_stressed_ae = false
+    let has_stressed_a = false
+    let has_stressed_u = false
+    let has_thought = false
+    for vi in stressed_vowels {
+        let p = phonemes[vi]
+        if p == "æ" { has_stressed_ae = true }
+        if p == "a" { has_stressed_a = true }
+        if p == "uː" { has_stressed_u = true }
+        if p == "ɔː" || p == "ʊə" || p == "oː" { has_thought = true }
+    }
+    let has_cure = false
+    for p in phonemes {
+        if p == "ʊə" { has_cure = true; break }
+    }
+
+    if has_stressed_ae {
+        symbol_notes.push(SsbSymbolNote {
+            symbol: "æ → /a/"
+            note: "Target accent uses open front /a/ (TRAP) — wider jaw than Persian /ɛ/."
+        })
+    }
+    if has_stressed_u {
+        symbol_notes.push(SsbSymbolNote {
+            symbol: "uː → /ʉw/"
+            note: "Target accent fronts GOOSE to /ʉw/ with relaxed, lightly rounded lips."
+        })
+    }
+    if has_cure {
+        symbol_notes.push(SsbSymbolNote {
+            symbol: "ʊə → /oː/"
+            note: "Usually merged to a single /oː/ (THOUGHT/CURE) in the target accent."
+        })
+    }
+    if primary_ipa.contains("ɐ") {
+        symbol_notes.push(SsbSymbolNote {
+            symbol: "ɐ → /ə/"
+            note: "Unstressed schwa /ə/ — keep this syllable ultra-light and central."
+        })
+    }
+    if phonemes.len() > 0 && (key.ends_with("r") || key.ends_with("re")) {
+        let last_p = phonemes[phonemes.len() - 1]
+        if last_p != "r" && is_ipa_vowel(last_p) {
+            symbol_notes.push(SsbSymbolNote {
+                symbol: "Final -r"
+                note: "Silent at rest (non-rhotic); becomes Linking R /ɹ/ before a vowel-initial word."
+            })
+        }
+    }
+
+    let features: Vec<DetectedWordFeature> = []
+    let weak_form_note = weak_form_note_for(key)
+    if weak_form_note is .Some(_) {
+        push_unique_feat(
+            mut features,
+            .WeakForms,
+            "Weak Form",
+            "Reduce to unstressed /ə/ or /ɪ/ in connected speech unless emphasized.",
+        )
+    }
+
+    // Dark L
+    for k in 0..phonemes.len() {
+        let p = phonemes[k]
+        if p == "l̩" || p == "ɫ" {
+            push_unique_feat(
+                mut features,
+                .DarkL,
+                "Dark L (ɫ)",
+                "Retract tongue dorsum toward /ʊ/ on coda /l/ instead of Persian bright /l/.",
+            )
+            break
+        }
+        if p == "l" && (k + 1 == phonemes.len() || is_ipa_consonant(phonemes[k + 1])) {
+            push_unique_feat(
+                mut features,
+                .DarkL,
+                "Dark L (ɫ)",
+                "Keep coda /l/ dark with raised tongue back (links clear only before a vowel).",
+            )
+            break
+        }
+    }
+
+    if has_stressed_ae || has_stressed_a {
+        push_unique_feat(
+            mut features,
+            .TrapA,
+            "TRAP /a/",
+            "Open front-low /a/; drop the jaw so it stays distinct from DRESS /ɛ/.",
+        )
+    }
+    if has_stressed_u {
+        push_unique_feat(
+            mut features,
+            .GooseFront,
+            "GOOSE /ʉw/",
+            "Front the tongue forward without heavy Persian lip rounding.",
+        )
+    }
+    if has_thought {
+        push_unique_feat(
+            mut features,
+            .ThoughtCure,
+            "THOUGHT-CURE /oː/",
+            "Steady tense /oː/ monophthong with zero trailing /r/.",
+        )
+    }
+
+    // Aspiration
+    for vi in stressed_vowels {
+        let .Some(onset) = stressed_onsets.get_view(vi) else { continue }
+        if onset.len() == 0 { continue }
+        let c0 = onset[0]
+        if c0 == "p" || c0 == "t" || c0 == "k" {
+            let ok = onset.len() == 1
+                || (onset.len() == 2 && (onset[1] == "r" || onset[1] == "l" || onset[1] == "w" || onset[1] == "j"))
+            if ok {
+                push_unique_feat(
+                    mut features,
+                    .Aspiration,
+                    "Aspiration",
+                    "Crisp breath puff on stressed /$c0/ before the vowel.",
+                )
+                break
+            }
+        }
+    }
+
+    // Pre-fortis Clipping
+    for vi in stressed_vowels {
+        if !is_clipping_vowel(phonemes[vi]) { continue }
+        let coda_idx = vi + 1
+        if coda_idx >= phonemes.len() || !is_voiceless_coda(phonemes[coda_idx]) { continue }
+        let k = coda_idx
+        let cons: Vec<str> = []
+        loop {
+            if k >= phonemes.len() || !is_ipa_consonant(phonemes[k]) { break }
+            cons.push(phonemes[k].clone())
+            k += 1
+        }
+        if k >= phonemes.len() || (cons.len() >= 2 && !is_legal_onset(cons)) {
+            push_unique_feat(
+                mut features,
+                .Clipping,
+                "Pre-fortis Clipping",
+                "Cut the stressed vowel short before the voiceless coda consonant.",
+            )
+            break
+        }
+    }
+
+    // Clusters
+    let max_run: u64 = 0
+    let run: u64 = 0
+    for p in phonemes {
+        if is_ipa_consonant(p) && !is_syllabic(p) {
+            run += 1
+            if run > max_run { max_run = run }
+        } else {
+            run = 0
+        }
+    }
+    let has_s_cluster = phonemes.len() >= 2
+        && phonemes[0] == "s"
+        && (phonemes[1] == "p" || phonemes[1] == "t" || phonemes[1] == "k")
+    if max_run >= 3 || has_s_cluster {
+        push_unique_feat(
+            mut features,
+            .Clusters,
+            "Consonant Cluster",
+            "Zero epenthetic /e/ — connect every consonant cleanly without inserting a vowel.",
+        )
+    }
+
+    // Final T / Glottal Candidate
+    for k in 1..phonemes.len() {
+        if phonemes[k] != "t" { continue }
+        let prev = phonemes[k - 1]
+        if !is_ipa_vowel(prev) && prev != "n" && prev != "l" { continue }
+        if k + 1 == phonemes.len() {
+            push_unique_feat(
+                mut features,
+                .GlottalT,
+                "Final T / Glottal Candidate",
+                "Glottalise [ʔ] before consonants or pauses; release softly before a vowel.",
+            )
+            break
+        }
+        let next = phonemes[k + 1]
+        if is_ipa_consonant(next)
+            && next != "r" && next != "w" && next != "j"
+            && !(k + 2 == phonemes.len() && (next == "s" || next == "z"))
+        {
+            push_unique_feat(
+                mut features,
+                .GlottalT,
+                "Final T / Glottal Candidate",
+                "Word-internal coda /t/ before a consonant can be cleanly glottalised [ʔ].",
+            )
+            break
+        }
+    }
+
+    WordSsbBreakdown { symbol_notes, features, weak_form_note }
+}

@@ -1,0 +1,428 @@
+namespace domain
+
+@derive(Copy, Eq)
+pub enum MasteryStatus {
+    Untested
+    Red
+    Amber
+    Green
+}
+
+@derive(Copy, Eq)
+pub enum DeltaDirection {
+    Up
+    Down
+    Flat
+}
+
+pub struct FeatureProgressRow {
+    pub feature: FeatureTag
+    pub drill_total: u64
+    pub drill_clean_rate: i64
+    pub drill_status: MasteryStatus
+    pub live_total: u64
+    pub live_clean_rate: i64
+    pub live_status: MasteryStatus
+}
+
+pub struct PeriodDelta {
+    pub direction: DeltaDirection
+    pub percent: i64
+    pub label: str
+}
+
+pub struct DurationBarPoint {
+    pub id: str
+    pub label: str
+    pub seconds: i64
+    pub tooltip: str
+}
+
+pub struct DurationPeriodSummary {
+    pub today_sec: i64
+    pub yesterday_sec: i64
+    pub today_delta: PeriodDelta
+    pub week_avg_sec: i64
+    pub prev_week_avg_sec: i64
+    pub week_delta: PeriodDelta
+    pub month_avg_sec: i64
+    pub prev_month_avg_sec: i64
+    pub month_delta: PeriodDelta
+    pub series: Vec<DurationBarPoint>
+}
+
+pub struct DurationAnalyticsResult {
+    pub daily: DurationPeriodSummary
+    pub card: DurationPeriodSummary
+}
+
+pub const PROFICIENCY_WINDOW_DAYS: i64 = 30
+
+pub struct ProficiencyDayPoint {
+    pub id: str
+    pub date_key: str
+    pub label: str
+    pub score: Option<i64>
+    pub card_count: u64
+    pub analysis_count: u64
+    pub tooltip: str
+}
+
+pub struct ProficiencyPeriodSummary {
+    pub today_score: Option<i64>
+    pub yesterday_score: Option<i64>
+    pub today_delta: PeriodDelta
+    pub week_avg_score: Option<i64>
+    pub prev_week_avg_score: Option<i64>
+    pub week_delta: PeriodDelta
+    pub month_avg_score: Option<i64>
+    pub prev_month_avg_score: Option<i64>
+    pub month_delta: PeriodDelta
+    pub series: Vec<ProficiencyDayPoint>
+}
+
+pub fn format_duration(seconds: i64) -> str {
+    let s = if seconds < 0 { 0 } else { seconds }
+    if s < 60 { return "${s}s" }
+    let m = s / 60
+    let rem = s % 60
+    if m < 60 {
+        return if rem > 0 { "${m}m ${rem}s" } else { "${m}m" }
+    }
+    let h = m / 60
+    let rem_m = m % 60
+    if rem_m > 0 { "${h}h ${rem_m}m" } else { "${h}h" }
+}
+
+pub fn format_score(score: Option<i64>) -> str {
+    match score {
+        .Some(s) => "${s}/100"
+        .None => "—"
+    }
+}
+
+pub fn compute_delta(current: i64, previous: i64) -> PeriodDelta {
+    if previous <= 0 && current <= 0 {
+        return PeriodDelta { direction: .Flat, percent: 0, label: "— 0%" }
+    }
+    if previous <= 0 && current > 0 {
+        return PeriodDelta { direction: .Up, percent: 100, label: "▲ +100%" }
+    }
+    let pct = round_f64_to_i64(((current - previous).to_f64() / previous.to_f64()) * 100.0)
+    if pct > 0 {
+        PeriodDelta { direction: .Up, percent: pct, label: "▲ +${pct}%" }
+    } else if pct < 0 {
+        let abs_pct = 0 - pct
+        PeriodDelta { direction: .Down, percent: pct, label: "▼ -${abs_pct}%" }
+    } else {
+        PeriodDelta { direction: .Flat, percent: 0, label: "— 0%" }
+    }
+}
+
+priv fn summarize_bucket(clean_count: u64, total: u64) -> (i64, MasteryStatus) {
+    if total == 0 {
+        return (0, .Untested)
+    }
+    let rate = round_f64_to_i64((clean_count.to_f64() / total.to_f64()) * 100.0)
+    let status = if rate >= 80 { MasteryStatus.Green }
+        else if rate >= 60 { MasteryStatus.Amber }
+        else { MasteryStatus.Red }
+    (rate, status)
+}
+
+pub fn compute_feature_progress(events: [RatingEvent], window_size: u64) -> Vec<FeatureProgressRow> {
+    // Copy indices sorted by created_at desc
+    let order: Vec<u64> = []
+    for i in 0..events.len() { order.push(i) }
+    for i in 1..order.len() {
+        let j = i
+        loop {
+            if j == 0 { break }
+            if events[order[j]].created_at <= events[order[j - 1]].created_at { break }
+            let tmp = order[j - 1]
+            order[j - 1] = order[j]
+            order[j] = tmp
+            j -= 1
+        }
+    }
+
+    let rows: Vec<FeatureProgressRow> = []
+    for feat in CORE_FEATURES {
+        let d_total: u64 = 0
+        let d_clean: u64 = 0
+        let l_total: u64 = 0
+        let l_clean: u64 = 0
+
+        for idx in order {
+            let ev = events[idx]
+            if ev.feature != feat { continue }
+            match ev.mode {
+                .Drill => {
+                    if d_total < window_size {
+                        d_total += 1
+                        if ev.rating is .Clean { d_clean += 1 }
+                    }
+                }
+                .Live => {
+                    if l_total < window_size {
+                        l_total += 1
+                        if ev.rating is .Clean { l_clean += 1 }
+                    }
+                }
+            }
+        }
+
+        let (dr, ds) = summarize_bucket(d_clean, d_total)
+        let (lr, ls) = summarize_bucket(l_clean, l_total)
+        rows.push(FeatureProgressRow {
+            feature: feat
+            drill_total: d_total
+            drill_clean_rate: dr
+            drill_status: ds
+            live_total: l_total
+            live_clean_rate: lr
+            live_status: ls
+        })
+    }
+    rows
+}
+
+priv fn sum_daily_range(act_map: Map<str, i64>, today_key: str, start_off: i64, end_off: i64) -> i64 {
+    let total: i64 = 0
+    let off = start_off
+    loop {
+        if off > end_off { break total }
+        let k = add_days_to_key(today_key, off)
+        if act_map.get_view(k) is .Some(v) {
+            total += v
+        }
+        off += 1
+    }
+}
+
+priv fn avg_card_range(
+    timed_dates: [str],
+    timed_secs: [i64],
+    today_key: str,
+    start_off: i64,
+    end_off: i64,
+) -> i64 {
+    let sk = add_days_to_key(today_key, start_off)
+    let ek = add_days_to_key(today_key, end_off)
+    let sum: i64 = 0
+    let count: i64 = 0
+    for i in 0..timed_dates.len() {
+        if timed_dates[i] >= sk && timed_dates[i] <= ek {
+            sum += timed_secs[i]
+            count += 1
+        }
+    }
+    if count == 0 { 0 } else { round_f64_to_i64(sum.to_f64() / count.to_f64()) }
+}
+
+pub fn compute_duration_analytics(
+    activities: [DailyActivity],
+    rating_events: [RatingEvent],
+    today_key: str,
+) -> DurationAnalyticsResult {
+    let act_map: Map<str, i64> = Map.new()
+    for act in activities {
+        let sec = if act.active_seconds < 0 { 0 } else { act.active_seconds }
+        act_map.insert(act.date.clone(), sec)
+    }
+
+    let daily_series: Vec<DurationBarPoint> = []
+    for idx in 0..14i64 {
+        let date = add_days_to_key(today_key, idx - 13)
+        let sec: i64 = if act_map.get_view(date) is .Some(v) { v.to_owned() } else { 0 }
+        let label = if date.len() >= 5 { date[5..].clone() } else { date.clone() }
+        daily_series.push(DurationBarPoint {
+            id: date.clone()
+            label
+            seconds: sec
+            tooltip: "$date: ${format_duration(sec)}"
+        })
+    }
+
+    let today_sec: i64 = if act_map.get_view(today_key) is .Some(v) { v.to_owned() } else { 0 }
+    let y_key = add_days_to_key(today_key, -1)
+    let yesterday_sec: i64 = if act_map.get_view(y_key) is .Some(v) { v.to_owned() } else { 0 }
+    let week_avg = round_f64_to_i64(sum_daily_range(act_map, today_key, -6, 0).to_f64() / 7.0)
+    let prev_week_avg = round_f64_to_i64(sum_daily_range(act_map, today_key, -13, -7).to_f64() / 7.0)
+    let month_avg = round_f64_to_i64(sum_daily_range(act_map, today_key, -29, 0).to_f64() / 30.0)
+    let prev_month_avg = round_f64_to_i64(sum_daily_range(act_map, today_key, -59, -30).to_f64() / 30.0)
+
+    // Filter and sort timed drill events asc
+    let timed_idx: Vec<u64> = []
+    for i in 0..rating_events.len() {
+        let ev = rating_events[i]
+        if ev.mode is .Drill && ev.duration_sec > 0 {
+            timed_idx.push(i)
+        }
+    }
+    for i in 1..timed_idx.len() {
+        let j = i
+        loop {
+            if j == 0 { break }
+            if rating_events[timed_idx[j]].created_at >= rating_events[timed_idx[j - 1]].created_at { break }
+            let tmp = timed_idx[j - 1]
+            timed_idx[j - 1] = timed_idx[j]
+            timed_idx[j] = tmp
+            j -= 1
+        }
+    }
+
+    let timed_dates: Vec<str> = []
+    let timed_secs: Vec<i64> = []
+    let all_card_pts: Vec<DurationBarPoint> = []
+    for k in 0..timed_idx.len() {
+        let ev = rating_events[timed_idx[k]]
+        let dk = date_key_from_epoch_ms(ev.created_at)
+        let sec = if ev.duration_sec < 1 { 1 } else { ev.duration_sec }
+        timed_dates.push(dk.clone())
+        timed_secs.push(sec)
+        let num = k + 1
+        all_card_pts.push(DurationBarPoint {
+            id: "${ev.id}-${k}"
+            label: "#$num"
+            seconds: sec
+            tooltip: "Card #$num ($dk): ${format_duration(sec)}"
+        })
+    }
+
+    let card_series: Vec<DurationBarPoint> = []
+    let c_start = if all_card_pts.len() > 20 { all_card_pts.len() - 20 } else { 0 }
+    for i in c_start..all_card_pts.len() {
+        card_series.push(all_card_pts[i].clone())
+    }
+
+    let tc = avg_card_range(timed_dates, timed_secs, today_key, 0, 0)
+    let yc = avg_card_range(timed_dates, timed_secs, today_key, -1, -1)
+    let wc = avg_card_range(timed_dates, timed_secs, today_key, -6, 0)
+    let pwc = avg_card_range(timed_dates, timed_secs, today_key, -13, -7)
+    let mc = avg_card_range(timed_dates, timed_secs, today_key, -29, 0)
+    let pmc = avg_card_range(timed_dates, timed_secs, today_key, -59, -30)
+
+    DurationAnalyticsResult {
+        daily: DurationPeriodSummary {
+            today_sec
+            yesterday_sec
+            today_delta: compute_delta(today_sec, yesterday_sec)
+            week_avg_sec: week_avg
+            prev_week_avg_sec: prev_week_avg
+            week_delta: compute_delta(week_avg, prev_week_avg)
+            month_avg_sec: month_avg
+            prev_month_avg_sec: prev_month_avg
+            month_delta: compute_delta(month_avg, prev_month_avg)
+            series: daily_series
+        }
+        card: DurationPeriodSummary {
+            today_sec: tc
+            yesterday_sec: yc
+            today_delta: compute_delta(tc, yc)
+            week_avg_sec: wc
+            prev_week_avg_sec: pwc
+            week_delta: compute_delta(wc, pwc)
+            month_avg_sec: mc
+            prev_month_avg_sec: pmc
+            month_delta: compute_delta(mc, pmc)
+            series: card_series
+        }
+    }
+}
+
+priv fn day_point_for(
+    analyses: [ClipAnalysisRecord],
+    date_key: str,
+) -> ProficiencyDayPoint {
+    let totals: Map<str, i64> = Map.new()
+    let counts: Map<str, u64> = Map.new()
+    let analysis_count: u64 = 0
+
+    for a in analyses {
+        let dk = date_key_from_epoch_ms(a.created_at)
+        if dk != date_key { continue }
+        let clamped = if a.overall_score < 0 { 0 } else if a.overall_score > 100 { 100 } else { a.overall_score }
+        let key = if a.clip_id.is_empty() { a.id.clone() } else { a.clip_id.clone() }
+        let prev_t: i64 = if totals.get_view(key) is .Some(v) { v.to_owned() } else { 0 }
+        let prev_c: u64 = if counts.get_view(key) is .Some(v) { v.to_owned() } else { 0 }
+        totals.insert(key.clone(), prev_t + clamped)
+        counts.insert(key, prev_c + 1)
+        analysis_count += 1
+    }
+
+    let card_count = totals.len()
+    let score: Option<i64> = if card_count == 0 {
+        .None
+    } else {
+        let sum_avg: f64 = 0.0
+        for k in totals.keys_view() {
+            let t: i64 = match totals.get_view(k) { .Some(v) => v.to_owned(), .None => 0 }
+            let c: u64 = match counts.get_view(k) { .Some(v) => v.to_owned(), .None => 1 }
+            sum_avg += t.to_f64() / c.to_f64()
+        }
+        .Some(round_f64_to_i64(sum_avg / card_count.to_f64()))
+    }
+
+    let tooltip = match score {
+        .None => "$date_key: no AI-scored cards"
+        .Some(s) => "$date_key: avg $s/100 across $card_count card(s) ($analysis_count analysis(es))"
+    }
+    let label = if date_key.len() >= 5 { date_key[5..].clone() } else { date_key.clone() }
+    ProficiencyDayPoint {
+        id: date_key.clone()
+        date_key: date_key.clone()
+        label
+        score
+        card_count
+        analysis_count
+        tooltip
+    }
+}
+
+priv fn avg_score_range(analyses: [ClipAnalysisRecord], today_key: str, start_off: i64, end_off: i64) -> Option<i64> {
+    let sum: f64 = 0.0
+    let count: u64 = 0
+    let off = start_off
+    loop {
+        if off > end_off { break }
+        let pt = day_point_for(analyses, add_days_to_key(today_key, off))
+        if pt.score is .Some(s) {
+            sum += s.to_f64()
+            count += 1
+        }
+        off += 1
+    }
+    if count == 0 { .None } else { .Some(round_f64_to_i64(sum / count.to_f64())) }
+}
+
+pub fn compute_proficiency_analytics(
+    analyses: [ClipAnalysisRecord],
+    today_key: str,
+) -> ProficiencyPeriodSummary {
+    let series: Vec<ProficiencyDayPoint> = []
+    for idx in 0..PROFICIENCY_WINDOW_DAYS {
+        let dk = add_days_to_key(today_key, idx - (PROFICIENCY_WINDOW_DAYS - 1))
+        series.push(day_point_for(analyses, dk))
+    }
+
+    let today_score = day_point_for(analyses, today_key).score
+    let yesterday_score = day_point_for(analyses, add_days_to_key(today_key, -1)).score
+    let week_avg = avg_score_range(analyses, today_key, -6, 0)
+    let prev_week_avg = avg_score_range(analyses, today_key, -13, -7)
+    let month_avg = avg_score_range(analyses, today_key, -(PROFICIENCY_WINDOW_DAYS - 1), 0)
+    let prev_month_avg = avg_score_range(analyses, today_key, -(PROFICIENCY_WINDOW_DAYS * 2 - 1), -PROFICIENCY_WINDOW_DAYS)
+
+    ProficiencyPeriodSummary {
+        today_score
+        yesterday_score
+        today_delta: compute_delta(today_score ?? 0, yesterday_score ?? 0)
+        week_avg_score: week_avg
+        prev_week_avg_score: prev_week_avg
+        week_delta: compute_delta(week_avg ?? 0, prev_week_avg ?? 0)
+        month_avg_score: month_avg
+        prev_month_avg_score: prev_month_avg
+        month_delta: compute_delta(month_avg ?? 0, prev_month_avg ?? 0)
+        series
+    }
+}

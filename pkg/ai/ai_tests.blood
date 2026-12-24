@@ -1,0 +1,39 @@
+namespace ai
+
+test "base64 encodes bytes accurately" {
+    let raw: Vec<u8> = ['H', 'e', 'l', 'l', 'o']
+    assert encode_base64(raw) == "SGVsbG8="
+    let empty: Vec<u8> = []
+    assert encode_base64(empty) == ""
+}
+
+test "mime normalization handles codecs" {
+    assert normalize_audio_mime("audio/webm;codecs=opus") == "audio/webm"
+    assert normalize_audio_mime("audio/x-wav") == "audio/wav"
+    assert normalize_audio_mime("audio/x-m4a") == "audio/m4a"
+}
+
+test "free speech analysis works offline via stub" {
+    provide { GeminiHttpStubOk } {
+        let wav: Vec<u8> = [0x52, 0x49, 0x46, 0x46]
+        let rec = analyze_free_speech("hello world", wav, "audio/wav", "test-key", "", 1234)?
+        assert rec.overall_score == 80
+        assert rec.verdict == "Natural Modern RP delivery."
+        assert rec.tips.len() == 0
+    }
+}
+
+test "clip analysis json parses weighted score and tips" {
+    let raw = r#"{"scores":{"vowels":4,"consonantsAndNonRhoticity":3,"rhythmStressLinking":4,"intonation":5},"verdict":"Rhotic ending on better.","nailed":"Clear dark L","tips":[{"word":"better","speakerDid":"bet-uh","youDid":"bet-er","fix":"Drop trailing r","severity":"major","confidence":"high"}]}"#
+    let (score, rubric, verdict, nailed, tips) = parse_clip_analysis_json(raw)?
+    assert score == 77
+    assert rubric.vowels == 4
+    assert verdict == "Rhotic ending on better."
+    assert nailed == .Some("Clear dark L")
+    assert tips.len() == 1
+    assert tips[0].severity == .Some(.Major)
+}
+
+test "clean transcription strips fences and quotes" {
+    assert clean_transcription_text("```text\n\"Hello   world\"\n```") == "Hello world"
+}

@@ -1,0 +1,15 @@
+/// Firebase Auth (Google Sign-In) and Firestore REST Cloud Sync for accent-11ce1.
+Package {
+    name: "sync"
+    src: "."
+    caps: [.Process, .Fs, .Clock, .Env, .Stdio]
+    test_caps: [.Fs, .Clock, .Env, .Stdio]
+    deps: [
+        Dep { name: "domain" },
+        Dep { name: "storage", caps: [.Fs, .Clock, .Env, .Stdio] },
+    ]
+    batches: [
+        Batch { name: "sync", include: ["pkg/sync/*.blood"], exclude: ["pkg/sync/*_tests.blood"] }
+        Batch { name: "tests", marks: [.Test, .Leaf], include: ["pkg/sync/*_tests.blood"] }
+    ]
+}

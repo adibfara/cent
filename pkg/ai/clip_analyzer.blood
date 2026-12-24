@@ -1,0 +1,173 @@
+namespace ai
+
+pub const REFERENCE_MAP_PROMPT_VERSION: str = "v2"
+
+pub fn build_reference_map_prompt(transcript: str) -> str {
+    let clean = transcript.trim()
+    "Analyze Attachment 1 (native British speaker audio clip) against transcript: \"$clean\". Return JSON with annotatedTranscript, functionWords ([{word,context,form,heardAs}]), linkingBoundaries ([{pair,status,heardAs}]), and notableFeatures ([{word,feature,heardAs}])."
+}
+
+pub fn build_clip_comparison_prompt(clip: domain.VideoClip, ref_map: domain.ReferenceDeliveryMap) -> str {
+    let tx = (clip.transcript ?? "").trim()
+    "Compare Attachment 2 (user take) against Attachment 1 (reference clip) for Modern RP accuracy.\nTranscript: \"$tx\"\nReference map: \"${ref_map.annotated_transcript}\"\nScore each criterion 0-5: vowels (30%), consonantsAndNonRhoticity (30%), rhythmStressLinking (25%), intonation (15%).\nReturn JSON with audit, scores, verdict, nailed, and tips (0-4 items with word, speakerDid, youDid, fix, severity, confidence)."
+}
+
+priv fn c_json_i64(obj: std.json.Value, key: str) -> i64 {
+    match obj.get_view(key) {
+        .Some(.Number(n)) => domain.round_f64_to_i64(std.num.parse_f64(n.text) ?? 0.0)
+        _ => 0
+    }
+}
+
+priv fn c_json_text(obj: std.json.Value, key: str) -> str {
+    match obj.get_view(key) {
+        .Some(.Str(s)) => domain.clean_speech_text(s)
+        _ => ""
+    }
+}
+
+pub fn parse_reference_map_json(raw_json: str) -> domain.ReferenceDeliveryMap fails { AiError } {
+    let root = std.json.decode_value_bytes(raw_json, 32) catch {
+        _ => fail AiError {
+            code: .InvalidResponse
+            message: "Gemini returned unreadable reference map JSON."
+        }
+    }
+    let annotated = c_json_text(root, "annotatedTranscript")
+    let fws: Vec<domain.ReferenceFunctionWord> = []
+    if root.get_view("functionWords") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            fws.push(domain.ReferenceFunctionWord {
+                word: c_json_text(it, "word")
+                context: c_json_text(it, "context")
+                form: c_json_text(it, "form")
+                heard_as: c_json_text(it, "heardAs")
+            })
+        }
+    }
+    let lbs: Vec<domain.ReferenceLinkingBoundary> = []
+    if root.get_view("linkingBoundaries") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            lbs.push(domain.ReferenceLinkingBoundary {
+                pair: c_json_text(it, "pair")
+                status: c_json_text(it, "status")
+                heard_as: c_json_text(it, "heardAs")
+            })
+        }
+    }
+    let nfs: Vec<domain.ReferenceNotableFeature> = []
+    if root.get_view("notableFeatures") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            nfs.push(domain.ReferenceNotableFeature {
+                word: c_json_text(it, "word")
+                feature: c_json_text(it, "feature")
+                heard_as: c_json_text(it, "heardAs")
+            })
+        }
+    }
+    domain.ReferenceDeliveryMap {
+        annotated_transcript: annotated
+        function_words: fws
+        linking_boundaries: lbs
+        notable_features: nfs
+    }
+}
+
+pub fn parse_clip_analysis_json(raw_json: str) -> (i64, domain.ClipRubricScores, str, Option<str>, Vec<domain.SpeechAnalysisTip>) fails { AiError } {
+    let root = std.json.decode_value_bytes(raw_json, 32) catch {
+        _ => fail AiError {
+            code: .InvalidResponse
+            message: "Gemini returned unreadable clip analysis JSON."
+        }
+    }
+    let scores_node = match root.get_view("scores") {
+        .Some(v) => v.to_owned()
+        .None => match root.get_view("rubric") {
+            .Some(v) => v.to_owned()
+            .None => std.json.Value.Null
+        }
+    }
+    let rubric = domain.ClipRubricScores {
+        vowels: domain.clamp_clip_rubric_axis(c_json_i64(scores_node, "vowels"))
+        consonants_and_non_rhoticity: domain.clamp_clip_rubric_axis(c_json_i64(scores_node, "consonantsAndNonRhoticity"))
+        rhythm_stress_linking: domain.clamp_clip_rubric_axis(c_json_i64(scores_node, "rhythmStressLinking"))
+        intonation: domain.clamp_clip_rubric_axis(c_json_i64(scores_node, "intonation"))
+    }
+    let overall = domain.compute_weighted_clip_score(rubric)
+    let verdict = c_json_text(root, "verdict")
+    if verdict.is_empty() { verdict = "Clip comparison complete." }
+    let nailed_txt = c_json_text(root, "nailed")
+    let nailed: Option<str> = if nailed_txt.is_empty() { .None } else { .Some(nailed_txt) }
+
+    let tips: Vec<domain.SpeechAnalysisTip> = []
+    if root.get_view("tips") is .Some(.List { items }) {
+        let limit = if items.len() < 4 { items.len() } else { 4 }
+        for i in 0..limit {
+            let t = items.get(i)
+            let word = c_json_text(t, "word")
+            let speaker_did = c_json_text(t, "speakerDid")
+            let you_did = c_json_text(t, "youDid")
+            let fix = c_json_text(t, "fix")
+            if word.is_empty() && fix.is_empty() { continue }
+            let sev: Option<domain.TipSeverity> = match c_json_text(t, "severity") {
+                "major" => .Some(.Major)
+                "minor" => .Some(.Minor)
+                _ => .None
+            }
+            let conf: Option<domain.TipConfidence> = match c_json_text(t, "confidence") {
+                "high" => .Some(.High)
+                "medium" => .Some(.Medium)
+                "low" => .Some(.Low)
+                _ => .None
+            }
+            tips.push(domain.SpeechAnalysisTip {
+                word: if word.is_empty() { "General" } else { word }
+                speaker_did
+                you_did
+                fix
+                severity: sev
+                confidence: conf
+            })
+        }
+    }
+    (overall, rubric, verdict, nailed, tips)
+}
+
+pub fn analyze_clip_comparison(
+    clip: domain.VideoClip,
+    ref_map: domain.ReferenceDeliveryMap,
+    audio_bytes: [u8],
+    audio_mime: str,
+    api_key: str,
+    model_id: str,
+    now_ms: i64,
+) -> domain.ClipAnalysisRecord needs { GeminiHttp } fails { AiError } {
+    if audio_bytes.len() == 0 {
+        fail AiError { code: .InvalidAudio, message: "Your recording is empty." }
+    }
+    let mime = normalize_audio_mime(audio_mime)
+    let b64 = encode_base64(audio_bytes)
+    let url = json_escape(clip.video_url)
+    let start_s = clip.start_sec.to_i64()
+    let end_s = if clip.end_sec > clip.start_sec { clip.end_sec.to_i64() } else { start_s + 10 }
+    let prompt = json_escape(build_clip_comparison_prompt(clip, ref_map))
+    let body = "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"fileData\":{\"fileUri\":\"$url\"},\"videoMetadata\":{\"startOffset\":\"${start_s}s\",\"endOffset\":\"${end_s}s\"}},{\"inlineData\":{\"mimeType\":\"$mime\",\"data\":\"$b64\"}},{\"text\":\"$prompt\"}]}],\"generationConfig\":{\"temperature\":0.2,\"responseMimeType\":\"application/json\"}}"
+    let model = if model_id.trim().is_empty() { DEFAULT_GEMINI_EVALUATION_MODEL } else { model_id.trim() }
+    let raw = generate_content(api_key, model, body, true)?
+    let (overall, rubric, verdict, nailed, tips) = parse_clip_analysis_json(raw)?
+    domain.ClipAnalysisRecord {
+        id: "ca-$now_ms"
+        clip_id: clip.id.clone()
+        transcript: match clip.transcript { .Some(tx) => tx.clone(), .None => "" }
+        model_id: model
+        overall_score: overall
+        rubric
+        verdict
+        nailed
+        tips
+        created_at: now_ms
+    }
+}

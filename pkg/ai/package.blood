@@ -1,0 +1,12 @@
+/// Gemini AI HTTP client and pronunciation analyzers.
+Package {
+    name: "ai"
+    src: "."
+    caps: [.Process, .Fs, .Clock, .Env]
+    test_caps: [.Fs, .Clock, .Env]
+    deps: [Dep { name: "domain" }]
+    batches: [
+        Batch { name: "ai", include: ["pkg/ai/*.blood"], exclude: ["pkg/ai/*_tests.blood"] }
+        Batch { name: "tests", marks: [.Test, .Leaf], include: ["pkg/ai/*_tests.blood"] }
+    ]
+}

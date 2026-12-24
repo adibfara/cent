@@ -1,0 +1,186 @@
+namespace ai
+
+pub const MAX_INLINE_AUDIO_BYTES: u64 = 15 * 1024 * 1024
+pub const GEMINI_TIMEOUT_SEC: u64 = 60
+
+pub const BASE64_ALPHA: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+pub fn encode_base64(bytes: [u8]) -> str {
+    let n = bytes.len()
+    if n == 0 { return "" }
+    let out = std.bytes.Bytes.with_capacity(((n + 2) / 3) * 4)
+    let i: u64 = 0
+    loop {
+        if i >= n { break }
+        let b0 = bytes[i].to_u64()
+        let has1 = i + 1 < n
+        let has2 = i + 2 < n
+        let b1: u64 = if has1 { bytes[i + 1].to_u64() } else { 0 }
+        let b2: u64 = if has2 { bytes[i + 2].to_u64() } else { 0 }
+        let triple = (b0 << 16) | (b1 << 8) | b2
+        out.push_byte(BASE64_ALPHA.byte((triple >> 18) & 0x3F))
+        out.push_byte(BASE64_ALPHA.byte((triple >> 12) & 0x3F))
+        out.push_byte(if has1 { BASE64_ALPHA.byte((triple >> 6) & 0x3F) } else { '=' })
+        out.push_byte(if has2 { BASE64_ALPHA.byte(triple & 0x3F) } else { '=' })
+        i += 3
+    }
+    out.to_str() ?? ""
+}
+
+pub fn require_api_key(api_key: str) -> str fails { AiError } {
+    let trimmed = api_key.trim()
+    if trimmed.is_empty() {
+        fail AiError {
+            code: .MissingApiKey
+            message: "Add your Gemini API key to use AI features."
+            prompt_api_key: true
+        }
+    }
+    trimmed
+}
+
+pub fn normalize_audio_mime(raw_mime: str) -> str {
+    let base = raw_mime.split(";")[0].trim()
+    let lower = domain.ascii_lower(base)
+    if lower == "audio/x-m4a" { return "audio/m4a" }
+    if lower == "audio/x-wav" { return "audio/wav" }
+    match lower {
+        "audio/webm" | "audio/mp4" | "audio/ogg" | "audio/wav" | "audio/mpeg"
+        | "audio/mp3" | "audio/aac" | "audio/flac" | "audio/m4a" | "audio/opus" => lower
+        _ => "audio/wav"
+    }
+}
+
+pub fn json_escape(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 8)
+    for i in 0..s.len() {
+        let ch = s.byte(i)
+        if ch == '"' { out.push_str("\\\"") }
+        else if ch == '\\' { out.push_str("\\\\") }
+        else if ch == '\n' { out.push_str("\\n") }
+        else if ch == '\r' { out.push_str("\\r") }
+        else if ch == '\t' { out.push_str("\\t") }
+        else { out.push_byte(ch) }
+    }
+    out.to_str() ?? ""
+}
+
+pub fn gemini_endpoint(model_id: str) -> str {
+    let m = model_id.trim()
+    let chosen = if m.is_empty() { DEFAULT_GEMINI_MODEL } else { m }
+    "https://generativelanguage.googleapis.com/v1beta/models/$chosen:generateContent"
+}
+
+priv fn map_http_error(status: i64, body_text: str, model_id: str, youtube_video: bool) -> AiError {
+    let api_msg = ""
+    let parsed = std.json.decode_value_bytes(body_text, 16) catch { _ => std.json.Value.Null }
+    if parsed.get_view("error") is .Some(err_obj) {
+        if err_obj.get_view("message") is .Some(.Str(m)) {
+            api_msg = m.trim()
+        }
+    }
+    if api_msg.is_empty() {
+        api_msg = body_text.trim()
+        if api_msg.len() > 200 { api_msg = api_msg[..200].clone() }
+    }
+    let lower = domain.ascii_lower(api_msg)
+
+    if status == 401
+        || lower.contains("api key not valid")
+        || lower.contains("api_key_invalid")
+        || lower.contains("invalid api key")
+    {
+        return AiError {
+            code: .InvalidApiKey
+            message: "Your Gemini API key was rejected. Check or replace your key."
+            status
+            prompt_api_key: true
+        }
+    }
+    if youtube_video && (lower.contains("youtube") || lower.contains("video unavailable") || lower.contains("unable to access")) {
+        return AiError {
+            code: .VideoUnavailable
+            message: "Gemini could not access this YouTube video (private, restricted, or unavailable)."
+            status
+        }
+    }
+    if status == 403 {
+        return AiError {
+            code: .InvalidApiKey
+            message: if api_msg.is_empty() { "Access denied by Gemini API." } else { api_msg }
+            status
+            prompt_api_key: true
+        }
+    }
+    if status == 404 {
+        return AiError {
+            code: .ModelNotFound
+            message: "Model \"$model_id\" was not found or is unavailable for your key."
+            status
+        }
+    }
+    if status == 429 {
+        return AiError {
+            code: .RateLimited
+            message: "Gemini rate limit or quota hit. Wait a moment and try again."
+            status
+        }
+    }
+    AiError {
+        code: .ApiError
+        message: if api_msg.is_empty() { "Gemini API error (HTTP $status)." } else { api_msg }
+        status
+    }
+}
+
+pub fn generate_content(
+    api_key: str,
+    model_id: str,
+    body_json: str,
+    youtube_video: bool,
+) -> str needs { GeminiHttp } fails { AiError } {
+    let key = require_api_key(api_key)?
+    let model = if model_id.trim().is_empty() { DEFAULT_GEMINI_MODEL } else { model_id.trim() }
+    let reply = GeminiHttp.post_json(gemini_endpoint(model), key, body_json, GEMINI_TIMEOUT_SEC)?
+
+    if reply.status < 200 || reply.status >= 300 {
+        fail map_http_error(reply.status, reply.body, model, youtube_video)
+    }
+
+    let root = std.json.decode_value_bytes(reply.body, 32) catch {
+        _ => fail AiError {
+            code: .InvalidResponse
+            message: "Gemini returned unreadable JSON."
+        }
+    }
+    if root.get_view("promptFeedback") is .Some(pf) {
+        if pf.get_view("blockReason") is .Some(.Str(reason)) {
+            fail AiError {
+                code: .InvalidResponse
+                message: "Request blocked by Gemini ($reason)."
+            }
+        }
+    }
+    if root.get_view("candidates") is .Some(.List { items: cands }) && cands.len() > 0 {
+        if cands.get(0).get_view("content") is .Some(content) {
+            if content.get_view("parts") is .Some(.List { items: parts }) {
+                for i in 0..parts.len() {
+                    let p = parts.get(i)
+                    let is_thought = match p.get_view("thought") {
+                        .Some(.Bool(b)) => b
+                        _ => false
+                    }
+                    if !is_thought {
+                        if p.get_view("text") is .Some(.Str(t)) {
+                            return t.clone()
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fail AiError {
+        code: .InvalidResponse
+        message: "Gemini returned an empty response. Please try again."
+    }
+}

@@ -1,0 +1,38 @@
+namespace ai
+
+pub const DEFAULT_GEMINI_MODEL: str = "gemini-flash-latest"
+pub const DEFAULT_GEMINI_EVALUATION_MODEL: str = "gemini-helium"
+pub const DEFAULT_GEMINI_TRANSCRIPTION_MODEL: str = "gemini-flash-lite-latest"
+
+pub struct AiConfig {
+    pub api_key: str
+    pub model_id: str
+    pub evaluation_model_id: str
+    pub transcription_model_id: str
+    pub key_from_env: bool
+}
+
+pub fn resolve_ai_config(prefs: domain.UserPreferences) -> AiConfig needs { std.sys.Env } {
+    let pref_key = prefs.gemini_api_key.trim()
+    let env_key = (std.sys.Env.var("GEMINI_API_KEY") ?? std.sys.Env.var("VITE_GEMINI_API_KEY") ?? "").trim()
+    let api_key = if !pref_key.is_empty() { pref_key.clone() } else { env_key.clone() }
+    let key_from_env = pref_key.is_empty() && !env_key.is_empty()
+
+    let pm = prefs.gemini_model_id.trim()
+    let em = (std.sys.Env.var("GEMINI_MODEL") ?? std.sys.Env.var("VITE_GEMINI_MODEL") ?? "").trim()
+    let model_id = if !pm.is_empty() { pm.clone() } else if !em.is_empty() { em.clone() } else { DEFAULT_GEMINI_MODEL }
+
+    let pev = prefs.gemini_eval_model_id.trim()
+    let eev = (std.sys.Env.var("GEMINI_EVALUATION_MODEL") ?? std.sys.Env.var("VITE_GEMINI_EVALUATION_MODEL") ?? "").trim()
+    let evaluation_model_id = if !pev.is_empty() { pev.clone() } else if !eev.is_empty() { eev.clone() } else { DEFAULT_GEMINI_EVALUATION_MODEL }
+
+    let ptr = prefs.gemini_transcription_model_id.trim()
+    let etr = (std.sys.Env.var("GEMINI_TRANSCRIPTION_MODEL") ?? std.sys.Env.var("VITE_GEMINI_TRANSCRIPTION_MODEL") ?? "").trim()
+    let transcription_model_id = if !ptr.is_empty() { ptr.clone() } else if !etr.is_empty() { etr.clone() } else { DEFAULT_GEMINI_TRANSCRIPTION_MODEL }
+
+    AiConfig { api_key, model_id, evaluation_model_id, transcription_model_id, key_from_env }
+}
+
+pub fn has_api_key(prefs: domain.UserPreferences) -> bool needs { std.sys.Env } {
+    !resolve_ai_config(prefs).api_key.is_empty()
+}

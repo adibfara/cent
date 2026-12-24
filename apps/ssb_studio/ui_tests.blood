@@ -1,0 +1,201 @@
+namespace ssb_studio
+
+test "app state navigates across all 6 screens and completes Standard vs Express/Sprint" {
+    let clips: Vec<domain.VideoClip> = [
+        domain.VideoClip {
+            id: "c1"
+            video_url: "https://www.youtube.com/watch?v=0m60QbT85Tc"
+            speaker: .Some("Mark")
+            transcript: .Some("Call me for water")
+            primary_feat: .DarkL
+            srs: domain.create_initial_srs(0)
+        },
+        domain.VideoClip {
+            id: "c2"
+            video_url: "https://www.youtube.com/watch?v=rlmVxrq-3Go"
+            speaker: .Some("Tom")
+            transcript: .Some("Better world today")
+            primary_feat: .GlottalT
+            srs: domain.create_initial_srs(0)
+        },
+    ]
+    let dict = phonetics.build_dictionary_index("water\t/wˈɔːtə/\ncall\t/kˈɔːl/\nworld\t/wˈɜːld/\n", "{}")
+    let s = make_initial_state(move clips, move dict, phonetics.build_corpus_index([]), "data")
+    assert s.speakers.len() == 2
+
+    // Standard mode: goes through Cards -> Live -> Audit -> Summary
+    apply_msg(mut s, .SetHomeMode(.Standard))
+    apply_msg(mut s, .StartDailySession)
+    assert s.route == .Session
+    assert s.queue.len() == 2
+    assert !s.is_single_card_sprint
+
+    apply_msg(mut s, .RateCurrent(.Clean))
+    assert s.session_step == .Cards
+    apply_msg(mut s, .RateCurrent(.Clean))
+    assert s.session_step == .Live
+    assert s.snap.rating_events.len() == 2
+
+    apply_msg(mut s, .AdvanceSessionStep)
+    assert s.session_step == .Audit
+    apply_msg(mut s, .AdvanceSessionStep)
+    assert s.session_step == .Summary
+    assert s.snap.progress.streak_count == 1
+
+    // Express mode: skips Live/Audit straight to Summary
+    apply_msg(mut s, .SetHomeMode(.Express))
+    apply_msg(mut s, .StartDailySession)
+    assert s.session_step == .Cards
+    apply_msg(mut s, .RateCurrent(.Shaky))
+    apply_msg(mut s, .RateCurrent(.Clean))
+    assert s.session_step == .Summary
+
+    // 1-Card Sprint: sets is_single_card_sprint and NextRandomCard swaps clip
+    apply_msg(mut s, .StartTargetedSprint(1))
+    assert s.is_single_card_sprint
+    assert s.queue.len() == 1
+    let first_id = s.queue[0].clip.id.clone()
+    apply_msg(mut s, .NextRandomCard)
+    assert s.queue.len() == 1
+    assert s.queue[0].clip.id != first_id
+    apply_msg(mut s, .RateCurrent(.Clean))
+    assert s.session_step == .Summary
+
+    // Dictionary lookup & suggestions
+    apply_msg(mut s, .Nav(.Dictionary))
+    assert s.route == .Dictionary
+    apply_msg(mut s, .SetDictQuery("call"))
+    assert s.dict_show_suggest
+    apply_msg(mut s, .SubmitDictLookup)
+    assert s.dict_selected == "call"
+    assert !s.dict_show_suggest
+    apply_msg(mut s, .SelectSprintFeat(0))
+    assert s.sprint_feat_idx == 0
+    apply_msg(mut s, .CopyClipLink)
+    assert s.copied_active
+    apply_msg(mut s, .ToggleGuidePin)
+    assert s.guide_pinned
+
+    // Library 4 tabs & hide/unhide
+    apply_msg(mut s, .Nav(.Library))
+    assert s.route == .Library
+    assert s.library_tab == .Clips
+    apply_msg(mut s, .SetLibraryTab(.Accents))
+    assert s.library_tab == .Accents
+    apply_msg(mut s, .SetLibraryTab(.Progress))
+    assert s.library_tab == .Progress
+    apply_msg(mut s, .ToggleLibPairs)
+    assert s.lib_show_pairs
+    apply_msg(mut s, .HideClipById("c1"))
+    assert visible_clip_count(s) == 1
+    apply_msg(mut s, .UnhideClip("c1"))
+    assert visible_clip_count(s) == 2
+
+    apply_msg(mut s, .Nav(.Clipper))
+    assert s.route == .Clipper
+    apply_msg(mut s, .Nav(.FreeSpeech))
+    assert s.route == .FreeSpeech
+}
+
+test "slip logging, +1, delete, and theme toggle update state cleanly" {
+    let s = AppState {}
+    assert s.dark_mode
+    apply_msg(mut s, .ToggleTheme)
+    assert !s.dark_mode
+
+    apply_msg(mut s, .SetSlipWord("schedule"))
+    apply_msg(mut s, .SubmitSlip)
+    assert queued_slip_count(s) == 1
+    assert s.modal == .None
+
+    apply_msg(mut s, .IncrementSlip(0))
+    assert s.snap.slips[0].count == 2
+
+    apply_msg(mut s, .ToggleSlipStatus(0))
+    assert queued_slip_count(s) == 0
+
+    apply_msg(mut s, .DeleteSlip(0))
+    assert s.snap.slips.len() == 0
+}
+
+test "backup round-trip preserves Gemini API key, nailed, and MAJOR/MINOR tips" {
+    let snap = storage.AppSnapshot {}
+    snap.preferences.gemini_api_key = "AIza-test-key"
+    snap.preferences.gemini_eval_model_id = "gemini-helium"
+    snap.clip_text_overrides.push(domain.ClipTextOverrideRecord {
+        clip_id: "c1"
+        transcript: "Edited line"
+        updated_at: 100
+    })
+    let rec = domain.ClipAnalysisRecord {
+        id: "ca-1"
+        clip_id: "c1"
+        transcript: "Edited line"
+        model_id: "gemini-helium"
+        overall_score: 78
+        verdict: "Good progress"
+        nailed: .Some("Non-rhotic endings")
+        tips: [
+            domain.SpeechAnalysisTip {
+                word: "world"
+                speaker_did: "dark /ɫ/"
+                you_did: "bright /l/"
+                fix: "Pull tongue back"
+                severity: .Some(.Major)
+            },
+            domain.SpeechAnalysisTip {
+                word: "like"
+                speaker_did: "short /aɪ/"
+                you_did: "long vowel"
+                fix: "Clip slightly"
+                severity: .Some(.Minor)
+            },
+        ]
+        created_at: 200
+    }
+    storage.record_clip_analysis(mut snap, rec, 200)
+    let json = storage.export_snapshot_json(snap)
+    let loaded = storage.import_snapshot_json(json) catch {
+        _ => { assert false; return }
+    }
+    assert loaded.preferences.gemini_api_key == "AIza-test-key"
+    assert loaded.preferences.gemini_eval_model_id == "gemini-helium"
+    assert loaded.clip_text_overrides.len() == 1
+    assert loaded.clip_text_overrides[0].transcript == "Edited line"
+    assert loaded.clip_best_scores.len() == 1
+    assert loaded.clip_best_scores[0].best_score == 78
+    assert loaded.clip_analyses.len() == 1
+    assert loaded.clip_analyses[0].nailed == .Some("Non-rhotic endings")
+    assert loaded.clip_analyses[0].tips.len() == 2
+    assert loaded.clip_analyses[0].tips[0].severity == .Some(.Major)
+    assert loaded.clip_analyses[0].tips[1].severity == .Some(.Minor)
+}
+
+test "vid_slot rect_of and scroll_sess scroll_of resolve exact coordinates" {
+    let clips: Vec<domain.VideoClip> = [
+        domain.VideoClip {
+            id: "c1"
+            video_url: "https://www.youtube.com/watch?v=0m60QbT85Tc"
+            speaker: .Some("Mark")
+            transcript: .Some("We could move a game into a different medium.")
+            primary_feat: .DarkL
+            srs: domain.create_initial_srs(0)
+        }
+    ]
+    let dict = phonetics.build_dictionary_index("could\t/kˈʊd/\n", "{}")
+    let s = make_initial_state(move clips, move dict, phonetics.build_corpus_index([]), "data")
+    apply_msg(mut s, .StartClipById("c1"))
+    let w = ui.Scene.open<Msg>(64, 1160.0, 500.0)
+    let sh = ui.FakeShell {}
+    w.prefer(.Instant)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let scroll_id = ui.Id.root().child("root_stack").child("shell").child("scroll_sess")
+    let vid_id = scroll_id.child("sess_outer").child("sess_wrap").child("clip_card").child("left_col").child("vid_slot")
+    let .Some(r0) = w.rect_of(vid_id) else { assert false; return }
+    assert r0.h == 230.0
+    assert w.eph.scroll_by(scroll_id, 100.0, 400.0, 0u64)
+    assert w.scroll_of(scroll_id) == 100.0
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let .Some(r1) = w.rect_of(vid_id) else { assert false; return }
+    assert r1.y == r0.y - 100.0
+}

@@ -1,0 +1,140 @@
+namespace phonetics
+
+pub struct HighlightSpan {
+    pub text: str
+    pub highlighted: bool
+}
+
+priv fn is_word_char(ch: u32) -> bool {
+    (ch >= 'a' && ch <= 'z')
+        || (ch >= 'A' && ch <= 'Z')
+        || (ch >= '0' && ch <= '9')
+        || ch == '\''
+        || ch == '-'
+        || ch == 0x2019 // ’
+        || ch == 0x2018 // ‘
+        || ch == 0x02BC // ʼ
+}
+
+priv fn normalize_apostrophes(s: str) -> str {
+    let out = ""
+    for ch in s.chars() {
+        if ch == 0x2019 || ch == 0x2018 || ch == 0x02BC || ch == '`' {
+            out.push("'")
+        } else {
+            out.push(domain.encode_cp(ch))
+        }
+    }
+    out
+}
+
+pub fn build_highlight_spans(text: str, targets: [str]) -> Vec<HighlightSpan> {
+    if text.is_empty() { return [] }
+
+    let unique: Vec<str> = []
+    for raw in targets {
+        let t = raw.trim()
+        if t.is_empty() { continue }
+        let seen = false
+        for u in unique {
+            if u == t { seen = true; break }
+        }
+        if !seen { unique.push(t) }
+    }
+    if unique.len() == 0 {
+        return [HighlightSpan { text: text.clone(), highlighted: false }]
+    }
+
+    // Sort longest first
+    for i in 1..unique.len() {
+        let j = i
+        loop {
+            if j == 0 { break }
+            if unique[j].len() <= unique[j - 1].len() { break }
+            let a = unique[j - 1].clone()
+            let b = unique[j].clone()
+            unique[j - 1] = b
+            unique[j] = a
+            j -= 1
+        }
+    }
+
+    let text_lower = domain.ascii_lower(normalize_apostrophes(text))
+    let n = text_lower.len()
+    let occupied: Vec<u8> = []
+    for _ in 0..n { occupied.push(0) }
+
+    let starts: Vec<u64> = []
+    let ends: Vec<u64> = []
+
+    for target in unique {
+        let needle = domain.ascii_lower(normalize_apostrophes(target))
+        if needle.is_empty() { continue }
+        let pos: u64 = 0
+        loop {
+            if pos >= n { break }
+            let found = text_lower.find_from(needle, pos) catch {
+                std.NotFound => break
+            }
+            let end_pos = found + needle.len()
+            let prev_ok = if found == 0 {
+                true
+            } else {
+                let pb = text_lower.byte(found - 1).to_u32()
+                !is_word_char(pb)
+            }
+            let next_ok = if end_pos >= n {
+                true
+            } else {
+                let nb = text_lower.byte(end_pos).to_u32()
+                !is_word_char(nb)
+            }
+            if prev_ok && next_ok && end_pos > found {
+                let overlaps = false
+                for i in found..end_pos {
+                    if occupied[i] == 1 { overlaps = true; break }
+                }
+                if !overlaps {
+                    for i in found..end_pos { occupied[i] = 1 }
+                    starts.push(found)
+                    ends.push(end_pos)
+                }
+            }
+            pos = found + 1
+        }
+    }
+
+    if starts.len() == 0 {
+        return [HighlightSpan { text: text.clone(), highlighted: false }]
+    }
+
+    // Sort ranges by start asc
+    for i in 1..starts.len() {
+        let j = i
+        loop {
+            if j == 0 { break }
+            if starts[j] >= starts[j - 1] { break }
+            let ts = starts[j - 1]; starts[j - 1] = starts[j]; starts[j] = ts
+            let te = ends[j - 1]; ends[j - 1] = ends[j]; ends[j] = te
+            j -= 1
+        }
+    }
+
+    let spans: Vec<HighlightSpan> = []
+    let cursor: u64 = 0
+    for i in 0..starts.len() {
+        let st = starts[i]
+        let en = ends[i]
+        if st > cursor && text.is_char_boundary(cursor) && text.is_char_boundary(st) {
+            spans.push(HighlightSpan { text: text[cursor..st].clone(), highlighted: false })
+        }
+        if text.is_char_boundary(st) && text.is_char_boundary(en) {
+            spans.push(HighlightSpan { text: text[st..en].clone(), highlighted: true })
+        }
+        cursor = en
+    }
+    if cursor < text.len() && text.is_char_boundary(cursor) {
+        spans.push(HighlightSpan { text: text[cursor..].clone(), highlighted: false })
+    }
+    spans
+}

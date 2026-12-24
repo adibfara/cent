@@ -1,0 +1,88 @@
+namespace storage
+
+test "schema defines all 13 tables" {
+    assert TABLE_NAMES.len() == 13
+    assert SCHEMA_V1.contains("CREATE TABLE IF NOT EXISTS user_progress")
+    assert SCHEMA_V1.contains("CREATE TABLE IF NOT EXISTS clip_reference_maps")
+}
+
+test "snapshot json backup round-trips cleanly" {
+    let snap = AppSnapshot {
+        schema_version: 1
+        updated_at: 1000
+        progress: domain.UserProgress {
+            session_counter: 5
+            streak_count: 3
+            last_active_date: .Some("2026-12-23")
+        }
+        slips: [
+            domain.LoggedSlip {
+                id: "s1"
+                word_or_phrase: "water"
+                features: [.GlottalT]
+                status: .Queued
+                count: 2
+                created_at: 500
+            }
+        ]
+        daily_activity: [
+            domain.DailyActivity { date: "2026-12-23", sessions_completed: 1, active_seconds: 300 }
+        ]
+    }
+    let json = export_snapshot_json(snap)
+    let loaded = import_snapshot_json(json)?
+    assert loaded.progress.session_counter == 5
+    assert loaded.progress.streak_count == 3
+    assert loaded.slips.len() == 1
+    assert loaded.slips[0].word_or_phrase == "water"
+    assert loaded.daily_activity.len() == 1
+    assert loaded.daily_activity[0].active_seconds == 300
+}
+
+test "rating and best score aggregation update snapshot" {
+    let snap = AppSnapshot {
+        clips: [
+            domain.VideoClip {
+                id: "c1"
+                video_url: "https://youtube.com/watch?v=x"
+                primary_feat: .DarkL
+                srs: domain.create_initial_srs(100)
+            }
+        ]
+    }
+    apply_clip_rating_to_snapshot(mut snap, "c1", .Clean, 18, "2026-12-23", 2000)
+    assert snap.clips[0].srs.repetitions == 1
+    assert snap.rating_events.len() == 1
+    assert snap.daily_activity[0].active_seconds == 18
+
+    record_clip_analysis(mut snap, domain.ClipAnalysisRecord {
+        id: "a1", clip_id: "c1", transcript: "call", model_id: "m", overall_score: 72
+    }, 3000)
+    record_clip_analysis(mut snap, domain.ClipAnalysisRecord {
+        id: "a2", clip_id: "c1", transcript: "call", model_id: "m", overall_score: 88
+    }, 4000)
+    assert snap.clip_best_scores.len() == 1
+    assert snap.clip_best_scores[0].best_score == 88
+    assert snap.clip_best_scores[0].attempts_count == 2
+}
+
+test "backfill streak activity fills missing rows" {
+    let snap = AppSnapshot {
+        progress: domain.UserProgress {
+            session_counter: 3, streak_count: 3, last_active_date: .Some("2026-12-23")
+        }
+    }
+    backfill_streak_activity(mut snap, "2026-12-23")
+    assert snap.daily_activity.len() == 3
+}
+
+test "save and load backup file with MemFs" {
+    provide { std.sys.MemFs } {
+        let snap = AppSnapshot {
+            progress: domain.UserProgress { session_counter: 2, streak_count: 1, last_active_date: .Some("2026-12-23") }
+        }
+        save_backup_file("backup.json", snap)?
+        let out = load_backup_file("backup.json")?
+        assert out.progress.session_counter == 2
+    }
+}

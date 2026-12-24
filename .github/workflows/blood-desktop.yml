@@ -1,0 +1,24 @@
+name: Blood Desktop CI
+
+on:
+  push:
+    branches: [main, migrate/blood-desktop]
+  pull_request:
+
+jobs:
+  check-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood v0.0.19
+        run: |
+          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          sh install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Check, test, lint, and build
+        run: |
+          blood check
+          blood test
+          blood lint
+          blood build ssb_studio.main --release -o target/ssb-studio
+          blood build transcript_cli.main --release -o target/transcript-cli

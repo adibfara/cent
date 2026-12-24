@@ -1,0 +1,21 @@
+/// SSB Studio native desktop application.
+Package {
+    name: "ssb_studio"
+    src: "."
+    entry: "ssb_studio.main"
+    ffi: .Some { value: Ffi {} }
+    deps: [
+        Dep { name: "domain" },
+        Dep { name: "phonetics", caps: [.Fs] },
+        Dep { name: "storage", caps: [.Fs, .Clock, .Env, .Stdio] },
+        Dep { name: "ai", caps: [.Process, .Fs, .Clock, .Env] },
+        Dep { name: "media", caps: [.Process, .Fs, .Clock], allow_ffi: true },
+        Dep { name: "sync", caps: [.Process, .Fs, .Clock, .Env, .Stdio] },
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "ui.desktop", source: .Blood, allow_ffi: true },
+    ]
+    batches: [
+        Batch { name: "ssb_studio", include: ["apps/ssb_studio/*.blood"], exclude: ["apps/ssb_studio/*_tests.blood"] }
+        Batch { name: "tests", marks: [.Test, .Leaf], include: ["apps/ssb_studio/*_tests.blood"] }
+    ]
+}

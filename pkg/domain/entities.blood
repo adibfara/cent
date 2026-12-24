@@ -1,0 +1,285 @@
+namespace domain
+
+@derive(Copy, Eq, Hash)
+pub enum Rating {
+    Clean
+    Shaky
+    Slipped
+}
+
+@derive(Copy, Eq)
+pub enum ClipSource {
+    Transcript
+    Custom
+}
+
+@derive(Copy, Eq)
+pub enum SlipStatus {
+    Queued
+    Mastered
+}
+
+@derive(Copy, Eq)
+pub enum TipSeverity {
+    Major
+    Minor
+}
+
+@derive(Copy, Eq)
+pub enum TipConfidence {
+    High
+    Medium
+    Low
+}
+
+@derive(Copy, Eq)
+pub enum SessionMode {
+    Express
+    Standard
+    Sprint
+}
+
+@derive(Copy, Eq)
+pub enum PracticeKind {
+    Session
+    Sprint
+}
+
+pub fn Rating.as_str(r: Rating) -> str {
+    match r {
+        .Clean => "clean"
+        .Shaky => "shaky"
+        .Slipped => "slipped"
+    }
+}
+
+pub fn rating_from_str(s: str) -> Rating {
+    match s {
+        "clean" => .Clean
+        "shaky" => .Shaky
+        _ => .Slipped
+    }
+}
+
+pub fn ClipSource.as_str(c: ClipSource) -> str {
+    match c {
+        .Transcript => "transcript"
+        .Custom => "custom"
+    }
+}
+
+pub fn clip_source_from_str(s: str) -> ClipSource {
+    if s == "custom" { .Custom } else { .Transcript }
+}
+
+pub fn SlipStatus.as_str(st: SlipStatus) -> str {
+    match st {
+        .Queued => "queued"
+        .Mastered => "mastered"
+    }
+}
+
+pub fn slip_status_from_str(s: str) -> SlipStatus {
+    if s == "mastered" { .Mastered } else { .Queued }
+}
+
+@derive(Copy, Eq)
+pub struct SrsHistoryEntry {
+    pub at: i64
+    pub rating: Rating
+}
+
+pub struct SrsState {
+    pub interval: i64 = 0
+    pub ease: f64 = 2.5
+    pub repetitions: i64 = 0
+    pub due_at: i64 = 0
+    pub history: Vec<SrsHistoryEntry> = []
+}
+
+pub struct FeatureMatchGroup {
+    pub feature: FeatureTag
+    pub words: Vec<str>
+}
+
+pub struct VideoClip {
+    pub id: str
+    pub source: ClipSource = .Custom
+    pub video_url: str
+    pub video_id: Option<str> = .None
+    pub start_sec: f64 = 0.0
+    pub end_sec: f64 = 0.0
+    pub speaker: Option<str> = .None
+    pub chapter: Option<str> = .None
+    pub transcript: Option<str> = .None
+    pub primary_feat: FeatureTag = .WeakForms
+    pub secondary_feats: Vec<FeatureTag> = []
+    pub matches: Vec<FeatureMatchGroup> = []
+    pub listen_for: Option<str> = .None
+    pub trigger_words: Vec<str> = []
+    pub hidden: bool = false
+    pub srs: SrsState = SrsState {}
+    pub created_at: i64 = 0
+    pub updated_at: i64 = 0
+}
+
+pub struct LoggedSlip {
+    pub id: str
+    pub word_or_phrase: str
+    pub context_note: Option<str> = .None
+    pub features: Vec<FeatureTag> = []
+    pub created_at: i64 = 0
+    pub updated_at: i64 = 0
+    pub status: SlipStatus = .Queued
+    pub count: i64 = 1
+}
+
+pub struct RatingEvent {
+    pub id: i64 = 0
+    pub clip_id: Option<str> = .None
+    pub feature: FeatureTag = .WeakForms
+    pub mode: PracticeMode = .Drill
+    pub rating: Rating = .Clean
+    pub duration_sec: i64 = 0
+    pub created_at: i64 = 0
+}
+
+pub struct DailyActivity {
+    pub date: str
+    pub sessions_completed: i64 = 0
+    pub sprints_completed: i64 = 0
+    pub active_seconds: i64 = 0
+}
+
+pub struct UserProgress {
+    pub session_counter: i64 = 0
+    pub streak_count: i64 = 0
+    pub last_active_date: Option<str> = .None
+}
+
+pub struct UserPreferences {
+    pub theme: str = "dark"
+    pub loop_enabled: bool = true
+    pub playback_rate: f64 = 1.0
+    pub default_speech_tab_mode: str = "rhythm"
+    pub gemini_api_key: str = ""
+    pub gemini_model_id: str = "gemini-flash-latest"
+    pub gemini_eval_model_id: str = "gemini-helium"
+    pub gemini_transcription_model_id: str = "gemini-flash-lite-latest"
+}
+
+pub struct SpeechAnalysisTip {
+    pub word: str
+    pub speaker_did: str
+    pub you_did: str
+    pub fix: str
+    pub severity: Option<TipSeverity> = .None
+    pub confidence: Option<TipConfidence> = .None
+}
+
+pub struct FreeSpeechAnalysisTip {
+    pub word: str
+    pub you_did: str
+    pub fix: str
+}
+
+@derive(Copy, Eq)
+pub struct SpeechRubricScores {
+    pub vowels: i64 = 0
+    pub consonants_and_non_rhoticity: i64 = 0
+    pub stress_and_weak_forms: i64 = 0
+    pub linking_and_rhythm: i64 = 0
+    pub intonation: i64 = 0
+}
+
+@derive(Copy, Eq)
+pub struct ClipRubricScores {
+    pub vowels: i64 = 0
+    pub consonants_and_non_rhoticity: i64 = 0
+    pub rhythm_stress_linking: i64 = 0
+    pub intonation: i64 = 0
+}
+
+pub struct ReferenceFunctionWord {
+    pub word: str
+    pub context: str
+    pub form: str
+    pub heard_as: str
+}
+
+pub struct ReferenceLinkingBoundary {
+    pub pair: str
+    pub status: str
+    pub heard_as: str
+}
+
+pub struct ReferenceNotableFeature {
+    pub word: str
+    pub feature: str
+    pub heard_as: str
+}
+
+pub struct ReferenceDeliveryMap {
+    pub annotated_transcript: str
+    pub function_words: Vec<ReferenceFunctionWord> = []
+    pub linking_boundaries: Vec<ReferenceLinkingBoundary> = []
+    pub notable_features: Vec<ReferenceNotableFeature> = []
+}
+
+pub struct ClipReferenceMapRecord {
+    pub clip_id: str
+    pub prompt_version: str
+    pub transcript: str
+    pub model_id: str
+    pub reference_map: ReferenceDeliveryMap
+    pub created_at: i64 = 0
+    pub updated_at: i64 = 0
+}
+
+pub struct ClipAnalysisRecord {
+    pub id: str
+    pub clip_id: str
+    pub transcript: str
+    pub model_id: str
+    pub overall_score: i64 = 0
+    pub rubric: ClipRubricScores = ClipRubricScores {}
+    pub verdict: str = ""
+    pub nailed: Option<str> = .None
+    pub tips: Vec<SpeechAnalysisTip> = []
+    pub created_at: i64 = 0
+}
+
+pub struct ClipBestScoreRecord {
+    pub clip_id: str
+    pub best_score: i64 = 0
+    pub best_analysis_id: str = ""
+    pub attempts_count: i64 = 0
+    pub updated_at: i64 = 0
+}
+
+pub struct FreeSpeechAnalysisRecord {
+    pub id: str
+    pub transcript: str
+    pub model_id: str
+    pub overall_score: i64 = 0
+    pub rubric: SpeechRubricScores = SpeechRubricScores {}
+    pub verdict: str = ""
+    pub tips: Vec<FreeSpeechAnalysisTip> = []
+    pub created_at: i64 = 0
+}
+
+pub struct ClipTextOverrideRecord {
+    pub clip_id: str
+    pub transcript: str
+    pub updated_at: i64 = 0
+}
+
+pub struct HiddenClipRecord {
+    pub clip_id: str
+    pub hidden_at: i64 = 0
+}
+
+pub struct ClipQueueItem {
+    pub clip: VideoClip
+    pub from_slip: Option<LoggedSlip> = .None
+}

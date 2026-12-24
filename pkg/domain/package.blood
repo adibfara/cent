@@ -1,0 +1,12 @@
+/// Pure domain types, SRS scheduler, streak engine, analytics, and speech rubric.
+Package {
+    name: "domain"
+    src: "."
+    caps: []
+    test_caps: []
+    deps: []
+    batches: [
+        Batch { name: "domain", include: ["pkg/domain/*.blood"], exclude: ["pkg/domain/*_tests.blood"] }
+        Batch { name: "tests", marks: [.Test, .Leaf], include: ["pkg/domain/*_tests.blood"] }
+    ]
+}

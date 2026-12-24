@@ -1,0 +1,237 @@
+namespace domain
+
+@derive(Copy, Eq, Hash)
+pub enum FeatureTag {
+    DarkL
+    GlottalT
+    WeakForms
+    Clusters
+    LinkingR
+    Clipping
+    Aspiration
+    TrapA
+    GooseFront
+    ThoughtCure
+    Schwa
+    Elision
+    FallRise
+    StressShift
+}
+
+@derive(Copy, Eq, Hash)
+pub enum PracticeMode {
+    Drill
+    Live
+}
+
+pub struct FeatureMeta {
+    pub id: FeatureTag
+    pub slug: str
+    pub label: str
+    pub short_hint: str
+    pub tip: str
+}
+
+pub const CORE_FEATURES: [FeatureTag; 10] = [
+    .DarkL,
+    .GlottalT,
+    .WeakForms,
+    .Clusters,
+    .LinkingR,
+    .Clipping,
+    .Aspiration,
+    .TrapA,
+    .GooseFront,
+    .ThoughtCure,
+]
+
+pub const ALL_FEATURES: [FeatureTag; 14] = [
+    .DarkL,
+    .GlottalT,
+    .WeakForms,
+    .Clusters,
+    .LinkingR,
+    .Clipping,
+    .Aspiration,
+    .TrapA,
+    .GooseFront,
+    .ThoughtCure,
+    .Schwa,
+    .Elision,
+    .FallRise,
+    .StressShift,
+]
+
+pub fn FeatureTag.slug(f: FeatureTag) -> str {
+    match f {
+        .DarkL => "dark-l"
+        .GlottalT => "glottal-t"
+        .WeakForms => "weak-forms"
+        .Clusters => "clusters"
+        .LinkingR => "linking-r"
+        .Clipping => "clipping"
+        .Aspiration => "aspiration"
+        .TrapA => "trap-a"
+        .GooseFront => "goose-front"
+        .ThoughtCure => "thought-cure"
+        .Schwa => "schwa"
+        .Elision => "elision"
+        .FallRise => "fall-rise"
+        .StressShift => "stress-shift"
+    }
+}
+
+pub fn feature_from_slug(s: str) -> Option<FeatureTag> {
+    match s {
+        "dark-l" => .Some(.DarkL)
+        "glottal-t" => .Some(.GlottalT)
+        "weak-forms" => .Some(.WeakForms)
+        "clusters" => .Some(.Clusters)
+        "linking-r" => .Some(.LinkingR)
+        "clipping" => .Some(.Clipping)
+        "aspiration" => .Some(.Aspiration)
+        "trap-a" => .Some(.TrapA)
+        "goose-front" => .Some(.GooseFront)
+        "thought-cure" => .Some(.ThoughtCure)
+        "schwa" => .Some(.Schwa)
+        "elision" => .Some(.Elision)
+        "fall-rise" => .Some(.FallRise)
+        "stress-shift" => .Some(.StressShift)
+        _ => .None
+    }
+}
+
+pub fn feature_meta(f: FeatureTag) -> FeatureMeta {
+    match f {
+        .DarkL => FeatureMeta {
+            id: .DarkL
+            slug: "dark-l"
+            label: "Dark L (ɫ)"
+            short_hint: "Retracted tongue dorsum on coda /l/"
+            tip: "Pull the back of your tongue up like /ʊ/ on coda /l/ — avoid the bright Persian front /l/."
+        }
+        .GlottalT => FeatureMeta {
+            id: .GlottalT
+            slug: "glottal-t"
+            label: "Glottal T (ʔ)"
+            short_hint: "Pre-consonantal / final glottalised /t/"
+            tip: "Close your glottis cleanly instead of releasing a crisp dental /t/ before consonants or pauses."
+        }
+        .WeakForms => FeatureMeta {
+            id: .WeakForms
+            slug: "weak-forms"
+            label: "Weak Forms"
+            short_hint: "Reduced function words: can, to, for, of"
+            tip: "Compress unstressed function words to /ə/ or /ɪ/ — Persian tends to give every word full vowel weight."
+        }
+        .Clusters => FeatureMeta {
+            id: .Clusters
+            slug: "clusters"
+            label: "Clusters"
+            short_hint: "Zero epenthetic vowel in /sp, st, sk, -ts/"
+            tip: "Glue consonants directly together with zero extra vowel — don't insert /e/ before s-clusters or inside codas."
+        }
+        .LinkingR => FeatureMeta {
+            id: .LinkingR
+            slug: "linking-r"
+            label: "Linking R"
+            short_hint: "Smooth /r/ bridge across word boundaries"
+            tip: "Keep final /r/ silent at rest, then glide a soft British /ɹ/ only when the next word starts with a vowel."
+        }
+        .Clipping => FeatureMeta {
+            id: .Clipping
+            slug: "clipping"
+            label: "Pre-fortis Clipping"
+            short_hint: "Shortened vowel before voiceless codas"
+            tip: "Cut the vowel short before voiceless /p, t, k, f, θ, s, ʃ, tʃ/ — holding it long makes it sound voiced."
+        }
+        .Aspiration => FeatureMeta {
+            id: .Aspiration
+            slug: "aspiration"
+            label: "Aspiration"
+            short_hint: "Strong puff on stressed /p, t, k/"
+            tip: "Release a crisp burst of air on stressed /p, t, k/ — softer than Persian /tʃ/-like affrication, firmer than unaspirated stops."
+        }
+        .TrapA => FeatureMeta {
+            id: .TrapA
+            slug: "trap-a"
+            label: "TRAP /a/"
+            short_hint: "Open front-low /a/, distinct from /ɛ/"
+            tip: "Drop your jaw wider for open target /a/ — Persian speakers often raise it into DRESS /ɛ/."
+        }
+        .GooseFront => FeatureMeta {
+            id: .GooseFront
+            slug: "goose-front"
+            label: "GOOSE /ʉw/"
+            short_hint: "Fronted, lightly rounded /ʉw/ (less lip protrusion)"
+            tip: "Push the tongue forward to /ʉw/ with relaxed lips — avoid the heavy back-rounded Persian /uː/."
+        }
+        .ThoughtCure => FeatureMeta {
+            id: .ThoughtCure
+            slug: "thought-cure"
+            label: "THOUGHT-CURE /oː/"
+            short_hint: "Single modern monophthong /oː/ for sure/poor/thought"
+            tip: "Hold a steady, tense /oː/ with no trailing /r/ — don't diphthongize or add rhotic colouring."
+        }
+        .Schwa => FeatureMeta {
+            id: .Schwa
+            slug: "schwa"
+            label: "Schwa /ə/"
+            short_hint: "True central neutral reduction in unstressed syllables"
+            tip: "Relax your tongue completely to neutral /ə/ in unstressed syllables instead of spelling-based full vowels."
+        }
+        .Elision => FeatureMeta {
+            id: .Elision
+            slug: "elision"
+            label: "Elision"
+            short_hint: "Natural /t, d/ drop inside consonant runs"
+            tip: "Drop sandwiched /t, d/ between consonants so phrases flow without choppy stops."
+        }
+        .FallRise => FeatureMeta {
+            id: .FallRise
+            slug: "fall-rise"
+            label: "Fall-Rise"
+            short_hint: "Hedged British pragmatic contour"
+            tip: "Glide down then slightly up on the nuclear syllable to signal polite contrast or reservation."
+        }
+        .StressShift => FeatureMeta {
+            id: .StressShift
+            slug: "stress-shift"
+            label: "Stress Shift"
+            short_hint: "Rhythmic leftward stress shift before stressed nouns"
+            tip: "Shift primary stress leftward before another stressed noun so two heavy beats don't collide."
+        }
+    }
+}
+
+pub fn feat_tag(f: FeatureTag) -> str {
+    "#feat:${f.slug()}"
+}
+
+pub fn get_features(tags: [str]) -> Vec<FeatureTag> {
+    let out: Vec<FeatureTag> = []
+    for t in tags {
+        if t.starts_with("#feat:") {
+            let slug = t[6..]
+            if feature_from_slug(slug.clone()) is .Some(f) {
+                let seen = false
+                for existing in out {
+                    if existing == f { seen = true }
+                }
+                if !seen { out.push(f) }
+            }
+        }
+    }
+    out
+}
+
+pub fn PracticeMode.as_str(m: PracticeMode) -> str {
+    match m {
+        .Drill => "drill"
+        .Live => "live"
+    }
+}
+
+pub fn practice_mode_from_str(s: str) -> PracticeMode {
+    if s == "live" { .Live } else { .Drill }
+}

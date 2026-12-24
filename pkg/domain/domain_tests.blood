@@ -1,0 +1,157 @@
+namespace domain
+
+test "taxonomy slugs round-trip" {
+    for f in ALL_FEATURES {
+        let slug = f.slug()
+        assert feature_from_slug(slug) == .Some(f)
+        let meta = feature_meta(f)
+        assert meta.id == f
+        assert meta.slug == slug
+        assert !meta.label.is_empty()
+    }
+    assert CORE_FEATURES.len() == 10
+    assert ALL_FEATURES.len() == 14
+}
+
+test "srs progression for clean shaky slipped" {
+    let base = create_initial_srs(1_000_000)
+    let s1 = apply_rating(base, .Clean, 1_000_000)
+    assert s1.repetitions == 1
+    assert s1.interval == 1
+    assert s1.due_at == 1_000_000 + DAY_MS
+
+    let s2 = apply_rating(s1, .Clean, 2_000_000)
+    assert s2.repetitions == 2
+    assert s2.interval == 3
+
+    let s3 = apply_rating(s2, .Clean, 3_000_000)
+    assert s3.repetitions == 3
+    assert s3.interval >= 4
+
+    let sh = apply_rating(s3, .Shaky, 4_000_000)
+    assert sh.repetitions >= 1
+    assert sh.interval >= 1
+
+    let sl = apply_rating(sh, .Slipped, 5_000_000)
+    assert sl.repetitions == 0
+    assert sl.interval == 0
+    assert sl.due_at == 5_000_000 + HALF_HOUR_MS
+}
+
+test "date keys and streak math" {
+    assert add_days_to_key("2026-12-31", 1) == "2027-01-01"
+    assert add_days_to_key("2024-02-28", 1) == "2024-02-29"
+    assert diff_days("2026-12-20", "2026-12-23") == 3
+
+    let acts: Vec<DailyActivity> = [
+        DailyActivity { date: "2026-12-21", sessions_completed: 1 },
+        DailyActivity { date: "2026-12-22", active_seconds: 120 },
+        DailyActivity { date: "2026-12-23", sprints_completed: 2 },
+    ]
+    assert compute_streak_from_activities(acts, "2026-12-23") == 3
+    assert compute_streak_from_activities(acts, "2026-12-25") == 0
+
+    let p = UserProgress { session_counter: 4, streak_count: 3, last_active_date: .Some("2026-12-22") }
+    assert get_effective_streak(p, "2026-12-23") == 3
+    assert get_effective_streak(p, "2026-12-24") == 0
+    let p2 = apply_practice_completion(p, .Session, "2026-12-23")
+    assert p2.streak_count == 4
+    assert p2.session_counter == 5
+}
+
+test "rubric weighted score bounds" (seed: u64, mut random: std.Tape) {
+    let r = ClipRubricScores {
+        vowels: random.pick(10).to_i64() - 2
+        consonants_and_non_rhoticity: random.pick(10).to_i64() - 2
+        rhythm_stress_linking: random.pick(10).to_i64() - 2
+        intonation: random.pick(10).to_i64() - 2
+    }
+    let score = compute_weighted_clip_score(r)
+    assert score >= 0
+    assert score <= 100
+}
+
+test "weighted clip rubric exact values" {
+    assert compute_weighted_clip_score(ClipRubricScores {
+        vowels: 5
+        consonants_and_non_rhoticity: 5
+        rhythm_stress_linking: 5
+        intonation: 5
+    }) == 100
+    assert compute_weighted_clip_score(ClipRubricScores {
+        vowels: 0
+        consonants_and_non_rhoticity: 0
+        rhythm_stress_linking: 0
+        intonation: 0
+    }) == 0
+    assert compute_weighted_clip_score(ClipRubricScores {
+        vowels: 4
+        consonants_and_non_rhoticity: 3
+        rhythm_stress_linking: 4
+        intonation: 2
+    }) == 68
+}
+
+test "feature progress computes drill and live status" {
+    let events: Vec<RatingEvent> = [
+        RatingEvent { feature: .DarkL, mode: .Drill, rating: .Clean, created_at: 1 },
+        RatingEvent { feature: .DarkL, mode: .Drill, rating: .Clean, created_at: 2 },
+        RatingEvent { feature: .DarkL, mode: .Drill, rating: .Clean, created_at: 3 },
+        RatingEvent { feature: .DarkL, mode: .Drill, rating: .Clean, created_at: 4 },
+        RatingEvent { feature: .DarkL, mode: .Drill, rating: .Shaky, created_at: 5 },
+        RatingEvent { feature: .DarkL, mode: .Live, rating: .Slipped, created_at: 6 },
+    ]
+    let rows = compute_feature_progress(events, 12)
+    assert rows.len() == 10
+    assert rows[0].feature == .DarkL
+    assert rows[0].drill_total == 5
+    assert rows[0].drill_clean_rate == 80
+    assert rows[0].drill_status == .Green
+    assert rows[0].live_total == 1
+    assert rows[0].live_clean_rate == 0
+    assert rows[0].live_status == .Red
+    assert rows[1].drill_status == .Untested
+}
+
+test "queue prioritizes slip matches and respects hidden" {
+    let clips: Vec<VideoClip> = [
+        VideoClip {
+            id: "c1"
+            video_url: "https://youtube.com/watch?v=aaa"
+            transcript: .Some("Drink a glass of water please")
+            primary_feat: .GlottalT
+            hidden: false
+            srs: create_initial_srs(100)
+        },
+        VideoClip {
+            id: "c2"
+            video_url: "https://youtube.com/watch?v=bbb"
+            transcript: .Some("Better later water")
+            primary_feat: .GlottalT
+            hidden: true
+            srs: create_initial_srs(100)
+        },
+        VideoClip {
+            id: "c3"
+            video_url: "https://youtube.com/watch?v=ccc"
+            transcript: .Some("Hello world")
+            primary_feat: .DarkL
+            hidden: false
+            srs: create_initial_srs(50)
+        },
+    ]
+    let slips: Vec<LoggedSlip> = [
+        LoggedSlip {
+            id: "s1"
+            word_or_phrase: "water"
+            features: [.GlottalT]
+            status: .Queued
+            count: 2
+        }
+    ]
+    let q = build_clip_queue(clips, slips, BuildQueueParams { limit: 2, now: 200 })
+    assert q.len() == 2
+    assert q[0].clip.id == "c1"
+    assert q[0].from_slip is .Some(_)
+    assert q[1].clip.id == "c3"
+}

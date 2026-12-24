@@ -1,0 +1,80 @@
+namespace phonetics
+
+test "dictionary normalizes parses and looks up inflections" {
+    let sample = "water\t/wˈɔːtə/\nschedule\t/ʃˈɛdjuːl/, /skˈɛdʒuːl/\nschool\t/skˈuːl/\n"
+    let idx = build_dictionary_index(sample, r#"{"water": "/wˈɔːʔə/"}"#)
+    assert normalize_word_key("  “Schedule!” ") == "schedule"
+
+    let .Some(water) = lookup_word(idx, "water") else { assert false; return }
+    assert water.source == .Custom
+    assert water.variants[0] == "/wˈɔːʔə/"
+
+    let .Some(sched) = lookup_word(idx, "schedules") else { assert false; return }
+    assert sched.word == "schedule"
+    assert sched.variants.len() == 2
+
+    assert lookup_word(idx, "can't") is .Some(_)
+}
+
+test "ssb analyzer detects core features" {
+    let dark_l = analyze_word_for_modern_ssb("call", ["/kˈɔːl/"])
+    let has_l = false
+    let has_asp = false
+    let has_th = false
+    for f in dark_l.features {
+        if f.feature == .DarkL { has_l = true }
+        if f.feature == .Aspiration { has_asp = true }
+        if f.feature == .ThoughtCure { has_th = true }
+    }
+    assert has_l
+    assert has_asp
+    assert has_th
+
+    let weak = analyze_word_for_modern_ssb("to", ["/tə/"])
+    assert weak.weak_form_note is .Some(_)
+}
+
+test "highlight spans wrap whole words case insensitively" {
+    let spans = build_highlight_spans("Call me later, call again!", ["call"])
+    let hits: u64 = 0
+    for sp in spans {
+        if sp.highlighted { hits += 1 }
+    }
+    assert hits == 2
+}
+
+test "speech tab produces weak forms and cues" {
+    let dict = build_dictionary_index("call\t/kˈɔːl/\nwater\t/wˈɔːtə/\n", "{}")
+    let segs = build_speech_tab_segments("for call water", ["water"], .Cues, dict)
+    let saw_weak = false
+    let saw_match = false
+    let saw_cue = false
+    for s in segs {
+        if s.is_word && s.normalized == "for" && s.is_weak_form { saw_weak = true }
+        if s.is_word && s.normalized == "water" && s.is_active_match { saw_match = true }
+        if s.cues.len() > 0 { saw_cue = true }
+    }
+    assert saw_weak
+    assert saw_match
+    assert saw_cue
+}
+
+test "corpus index counts exact and inflected forms" {
+    let segs: Vec<ResolvedSegment> = [
+        ResolvedSegment {
+            id: "s1", video_id: "v1", youtube_url: "https://youtube.com/watch?v=v1",
+            speaker: "Mark", chapter: "Intro", start_sec: 1.0, end_sec: 5.0,
+            text: "We design great games"
+        },
+        ResolvedSegment {
+            id: "s2", video_id: "v1", youtube_url: "https://youtube.com/watch?v=v1",
+            speaker: "Mark", chapter: "Intro", start_sec: 6.0, end_sec: 10.0,
+            text: "Designing a game takes time"
+        },
+    ]
+    let ci = build_corpus_index(segs)
+    assert corpus_word_count(ci, "design") == 1
+    let ex = find_spoken_examples(ci, "design")
+    assert ex.exact_indices.len() == 1
+    assert ex.inflection_indices.len() == 1
+}

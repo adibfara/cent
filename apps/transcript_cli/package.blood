@@ -1,0 +1,14 @@
+/// Transcript corpus processor CLI.
+Package {
+    name: "transcript_cli"
+    src: "."
+    entry: "transcript_cli.main"
+    deps: [
+        Dep { name: "domain" },
+        Dep { name: "phonetics", caps: [.Fs] },
+    ]
+    batches: [
+        Batch { name: "transcript_cli", include: ["apps/transcript_cli/*.blood"], exclude: ["apps/transcript_cli/*_tests.blood"] }
+        Batch { name: "tests", marks: [.Test, .Leaf], include: ["apps/transcript_cli/*_tests.blood"] }
+    ]
+}

@@ -1,0 +1,2011 @@
+namespace ssb_studio
+
+/// Static 24-bar waveform template matching main:src/shared/audio/RecordingPlayback.tsx.
+const WAVE_BARS: [u64; 24] = [
+    35, 62, 88, 50, 75, 95, 45, 30, 70, 85, 55, 40,
+    68, 92, 78, 42, 60, 84, 52, 38, 72, 46, 28, 22,
+]
+
+priv fn fmt_mm_ss(sec: i64) -> str {
+    let s = if sec < 0 { 0 } else { sec }
+    let m = s / 60
+    let r = s % 60
+    if r < 10 { "$m:0$r" } else { "$m:$r" }
+}
+
+/// Centered pill/button helper so the entire button box is clickable and label is centered.
+priv fn ui_btn(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    w: ui.Sizing,
+    h: ui.Sizing,
+    box_style: ui.StyleId,
+    txt_style: ui.StyleId,
+    move msg: Msg,
+) {
+    v.row(key, ui.Box { w, h, align: .Center, justify: .Center, style: box_style }) { mut v =>
+        v.on_click(move msg)
+        v.text("lbl", label, txt_style)
+    }
+}
+
+/// Rounded pill badge container wrapping text.
+priv fn ui_pill(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    bg: ui.Color,
+    fg: ui.Color,
+) {
+    let box_st = v.style(ui.Style {
+        bg: .Some(bg)
+        radius: 999.0
+        pad: ui.Insets.xy(10.0, 4.0)
+    })
+    let txt_st = v.style(ui.Style {
+        color: .Some(fg)
+        font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD)
+    })
+    v.row(key, ui.Box { w: .Hug, align: .Center, justify: .Center, style: box_st }) { mut v =>
+        v.text("t", label, txt_st)
+    }
+}
+
+/// Exact 24-bar rounded waveform matching main:RecordingPlayback.tsx.
+priv fn draw_waveform_24(
+    key: str,
+    progress: f32,
+    is_recording: bool,
+    p: Palette,
+    mut v: ui.View<Msg>,
+) {
+    let clamped = if progress < 0.0 { 0.0 } else if progress > 1.0 { 1.0 } else { progress }
+    let played_c = if is_recording { p.accent_warm } else { p.wave_played }
+    let unplayed_st = v.style(ui.Style { bg: .Some(p.wave_unplayed), radius: 999.0 })
+    let played_st = v.style(ui.Style { bg: .Some(played_c), radius: 999.0 })
+    v.row(key, ui.Box { w: .Fill, h: .Fixed(26.0), gap: 2.5, align: .Center }) { mut v =>
+        for i in 0..24u64 {
+            let pct = WAVE_BARS[i].to_f32() / 100.0
+            let bh = if pct * 22.0 < 4.0 { 4.0 } else { pct * 22.0 }
+            let threshold = (i.to_f32() + 0.5) / 24.0
+            let is_active = clamped >= threshold
+            v.rect("wb_$i", ui.Box { w: .Fill, h: .Fixed(bh), style: if is_active { played_st } else { unplayed_st } })
+        }
+    }
+}
+
+priv fn is_punct_token(s: str) -> bool {
+    if s.is_empty() { return false }
+    let b = s.byte(0)
+    b == ',' || b == '.' || b == ':' || b == ';' || b == '!' || b == '?' || b == ')'
+}
+
+/// Rich multi-span Speech Tab text renderer matching main:SpeechTabText.tsx:
+/// - Stressed syllables highlighted in warm terracotta pill (accent_warm_soft / accent_warm)
+/// - Weak forms dimmed in ink_weak
+/// - Active feature matches underlined in accent_primary
+/// - Inline cue markers (ɫ, ʔ, ʰ, ¦) rendered in teal mono right beside target word
+/// - Every word clickable -> opens WordQuickPopover!
+priv fn draw_speech_tab_rich(
+    key: str,
+    text: str,
+    active_words: [str],
+    mode: phonetics.SpeechTabMode,
+    dict: phonetics.DictionaryIndex,
+    font_size: f32,
+    max_line_chars: u64,
+    p: Palette,
+    mut v: ui.View<Msg>,
+) {
+    let segs = phonetics.build_speech_tab_segments(text, active_words, mode, dict)
+    let normal_txt = v.style(ui.Style {
+        color: .Some(p.ink_primary)
+        font: ui.Font.sized(font_size, ui.FACE_REGULAR)
+    })
+    let weak_txt = v.style(ui.Style {
+        color: .Some(p.ink_weak)
+        hover_color: .Some(p.ink_primary)
+        font: ui.Font.sized(font_size, ui.FACE_REGULAR)
+    })
+    let stress_box = v.style(ui.Style {
+        bg: .Some(p.accent_warm_soft)
+        radius: 4.0
+        pad: ui.Insets.xy(2.0, 0.0)
+    })
+    let stress_txt = v.style(ui.Style {
+        color: .Some(p.accent_warm)
+        font: ui.Font.sized(font_size, ui.FACE_MEDIUM)
+    })
+    let cue_txt = v.style(ui.Style {
+        color: .Some(p.accent_primary)
+        font: ui.Font.sized(if font_size > 18.0 { 11.5 } else { 9.5 }, ui.FACE_BOLD)
+    })
+    let word_btn_st = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.0))
+        hover_bg: .Some(p.bg_hover)
+        radius: 4.0
+        pad: ui.Insets.xy(1.0, 0.0)
+    })
+    let feat_line_st = v.style(ui.Style { bg: .Some(p.accent_primary), radius: 1.0 })
+    let no_line_st = v.style(ui.Style { bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.0)) })
+
+    // Group word tokens into wrapped lines (preserving punctuation attached to words)
+    let lines: Vec<Vec<u64>> = []
+    let cur: Vec<u64> = []
+    let cur_len: u64 = 0
+    for i in 0..segs.len() {
+        let seg = segs[i]
+        let t = seg.text.trim()
+        if t.is_empty() { continue }
+        let wlen = t.len() + 1
+        if cur.len() > 0 && cur_len + wlen > max_line_chars {
+            lines.push(cur)
+            cur = []
+            cur_len = 0
+        }
+        cur.push(i)
+        cur_len += wlen
+    }
+    if cur.len() > 0 { lines.push(cur) }
+
+    v.col(key, ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+        for li in 0..lines.len() {
+            let line = lines[li]
+            v.row_ix(li, ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                for wi in 0..line.len() {
+                    let si = line[wi]
+                    let seg = segs[si]
+                    if !seg.is_word { continue }
+                    let trail_punct = if wi + 1 < line.len() {
+                        let nseg = segs[line[wi + 1]]
+                        if !nseg.is_word && is_punct_token(nseg.text.trim()) {
+                            nseg.text.trim()
+                        } else {
+                            ""
+                        }
+                    } else {
+                        ""
+                    }
+                    let cue_str = ""
+                    if (mode is .Cues || mode is .Video) && seg.cues.len() > 0 {
+                        for c in seg.cues { cue_str.push(c.symbol) }
+                    }
+                    let wkey = "w_${li}_${wi}"
+                    let norm_click = seg.normalized.clone()
+                    v.row(wkey, ui.Box { w: .Hug, align: .Center, gap: 0.0 }) { mut v =>
+                      v.col("wb", ui.Box { w: .Hug, gap: 1.0, style: word_btn_st }) { mut v =>
+                          v.on_click(.InspectWord(norm_click))
+                          v.row("wr", ui.Box { w: .Hug, align: .Center }) { mut v =>
+                              if seg.is_weak_form && !(mode is .Plain) {
+                                  v.text("wt", seg.text, weak_txt)
+                              } else if seg.stress_span is .Some(sp) && !(mode is .Plain) && sp.end <= seg.text.len() && sp.start < sp.end {
+                                  if sp.start > 0 {
+                                      v.text("wp", seg.text[..sp.start].clone(), normal_txt)
+                                  }
+                                  v.row("ws", ui.Box { w: .Hug, style: stress_box }) { mut v =>
+                                      v.text("wst", seg.text[sp.start..sp.end].clone(), stress_txt)
+                                  }
+                                  if sp.end < seg.text.len() {
+                                      v.text("wpo", seg.text[sp.end..].clone(), normal_txt)
+                                  }
+                              } else {
+                                  v.text("wt", seg.text, normal_txt)
+                              }
+                              if !cue_str.is_empty() {
+                                  v.text("wc", cue_str, cue_txt)
+                              }
+                          }
+                          if seg.is_active_match {
+                              v.rect("ul", ui.Box { w: .Fill, h: .Fixed(2.0), style: feat_line_st })
+                          } else {
+                              v.rect("ul", ui.Box { w: .Fill, h: .Fixed(2.0), style: no_line_st })
+                          }
+                      }
+                      if !trail_punct.is_empty() {
+                          v.text("wpn", trail_punct, normal_txt)
+                      }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Hover-activated (and click-pinnable) Reading Guide `?` button matching main:SpeechTabGuideButton.tsx.
+priv fn draw_guide_button(
+    s: AppState,
+    p: Palette,
+    key: str,
+    mut v: ui.View<Msg>,
+) {
+    let btn_st = v.style(ui.Style {
+        bg: .Some(if s.guide_pinned { p.accent_soft } else { p.bg_surface })
+        hover_bg: .Some(p.accent_soft)
+        border: .Some(if s.guide_pinned { p.accent_primary } else { p.border_strong })
+        border_w: 1.0
+        color: .Some(if s.guide_pinned { p.accent_primary } else { p.ink_muted })
+        hover_color: .Some(p.accent_primary)
+        radius: 8.0
+        pad: ui.Insets.xy(0.0, 0.0)
+        font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD)
+    })
+    let txt_st = v.style(ui.Style {
+        color: .Some(if s.guide_pinned { p.accent_primary } else { p.ink_secondary })
+        font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD)
+    })
+    let pop_st = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_strong)
+        border_w: 1.0
+        radius: 12.0
+        pad: ui.Insets.all(14.0)
+        shadow_blur: 16.0
+        shadow_dy: 6.0
+        shadow_alpha: if p.dark { 0.45 } else { 0.12 }
+        overlay: true
+        blocks_input: false
+    })
+    let hd_st = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(11.0, ui.FACE_BOLD) })
+    let body_st = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(11.5, ui.FACE_REGULAR) })
+    let muted_xs = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.0, ui.FACE_REGULAR) })
+    let stress_sw = v.style(ui.Style { bg: .Some(p.accent_warm_soft), radius: 3.0, pad: ui.Insets.xy(4.0, 1.0) })
+    let stress_t = v.style(ui.Style { color: .Some(p.accent_warm), font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD) })
+    let weak_t = v.style(ui.Style { color: .Some(p.ink_weak), font: ui.Font.sized(11.5, ui.FACE_MEDIUM) })
+    let cue_t = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(11.5, ui.FACE_BOLD) })
+
+    let gid = v.scope_id().child(key)
+    let is_hov = v.is_hovered(gid) || v.hover_within(gid)
+    let show = s.guide_pinned || is_hov
+
+    v.col(key, ui.Box { w: .Fixed(30.0), h: .Fixed(30.0), align: .Center, justify: .Center, style: btn_st }) { mut v =>
+        v.on_click(.ToggleGuidePin)
+        v.text("q", "?", txt_st)
+        if show {
+            v.col("g_pop", ui.Box { w: .Fixed(310.0), gap: 8.0, style: pop_st }) { mut v =>
+                v.row("gp_h", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                    v.text("gp_t", "READING GUIDE", hd_st)
+                    v.space()
+                    v.text("gp_p", if s.guide_pinned { "Pinned" } else { "Hover · click to pin" }, muted_xs)
+                }
+                v.row("gp_r1", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+                    v.row("sw1", ui.Box { w: .Fixed(64.0), style: stress_sw }) { mut v =>
+                        v.text("st", "me", stress_t)
+                    }
+                    v.text("d1", "Stress — main rhythm beat", body_st)
+                }
+                v.row("gp_r2", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+                    v.row("sw2", ui.Box { w: .Fixed(64.0) }) { mut v =>
+                        v.text("wt", "could", weak_t)
+                    }
+                    v.text("d2", "Weak form — quick /ə/", body_st)
+                }
+                v.row("gp_r3", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+                    v.row("sw3", ui.Box { w: .Fixed(64.0) }) { mut v =>
+                        v.text("ct", "socialɫ", cue_t)
+                    }
+                    v.text("d3", "Active lens & sound cue", body_st)
+                }
+                v.text("gp_m", "ɫ Dark L · ʔ Glottal T · ʰ Aspiration · ¦ Pre-fortis clip", muted_xs)
+            }
+        }
+    }
+}
+
+pub fn draw_header(s: AppState, p: Palette, mut v: ui.View<Msg>) {
+    let bar_st = v.style(ui.Style {
+        bg: .Some(p.bg_canvas)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        pad: ui.Insets.xy(20.0, 0.0)
+        clip_children: true
+    })
+    let brand_st = v.style(ui.Style {
+        color: .Some(p.ink_primary)
+        font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD)
+    })
+    let slip_n = queued_slip_count(s)
+    let slip_label = if slip_n > 0 { "+ Log Slip ($slip_n)" } else { "+ Log Slip" }
+    let theme_lbl = if s.dark_mode { "Light" } else { "Dark" }
+    let sync_lbl = if s.sync_busy { "Sync..." } else if s.sync_uid.is_empty() { "Sync" } else { "Synced" }
+    let ghost_box = v.style(btn_ghost_style(p))
+    let sec_box = v.style(btn_secondary_style(p))
+    let sec_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.5, ui.FACE_MEDIUM) })
+    let ghost_txt = v.style(ui.Style { color: .Some(p.ink_secondary), hover_color: .Some(p.ink_primary), font: ui.Font.sized(12.5, ui.FACE_MEDIUM) })
+    let nav_active_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
+    let nav_idle_txt = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(13.0, ui.FACE_MEDIUM) })
+    let slip_box = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.0))
+        hover_bg: .Some(p.bg_hover)
+        border: .Some(p.border_strong)
+        border_w: 1.0
+        radius: 8.0
+        pad: ui.Insets.xy(6.0, 0.0)
+    })
+
+    v.row("header", ui.Box { w: .Fill, h: .Fixed(58.0), align: .Center, justify: .Center, style: bar_st }) { mut v =>
+        v.row("header_in", ui.Box { w: .Fill, max_w: 1180.0, h: .Fixed(58.0), align: .Center, gap: 12.0 }) { mut v =>
+            v.row("brand_b", ui.Box { w: .Hug, h: .Fixed(34.0), align: .Center }) { mut v =>
+                v.on_click(.Nav(.Home))
+                v.text("brand", "Cent - Accent Trainer", brand_st)
+            }
+            v.space()
+            v.row("nav_grp", ui.Box { w: .Hug, align: .Center, gap: 4.0 }) { mut v =>
+                ui_btn(mut v, "n_home", "Home", .Fixed(82.0), .Fixed(34.0), v.style(btn_nav_style(p, s.route is .Home)), if s.route is .Home { nav_active_txt } else { nav_idle_txt }, .Nav(.Home))
+                ui_btn(mut v, "n_dict", "Dictionary", .Fixed(104.0), .Fixed(34.0), v.style(btn_nav_style(p, s.route is .Dictionary)), if s.route is .Dictionary { nav_active_txt } else { nav_idle_txt }, .Nav(.Dictionary))
+                ui_btn(mut v, "n_free", "Speak", .Fixed(78.0), .Fixed(34.0), v.style(btn_nav_style(p, s.route is .FreeSpeech)), if s.route is .FreeSpeech { nav_active_txt } else { nav_idle_txt }, .Nav(.FreeSpeech))
+                ui_btn(mut v, "n_lib", "Library", .Fixed(82.0), .Fixed(34.0), v.style(btn_nav_style(p, s.route is .Library)), if s.route is .Library { nav_active_txt } else { nav_idle_txt }, .Nav(.Library))
+            }
+            v.space()
+            v.row("tb_grp", ui.Box { w: .Hug, align: .Center, gap: 6.0 }) { mut v =>
+                ui_btn(mut v, "n_clip", "Clipper", .Fixed(68.0), .Fixed(34.0), ghost_box, ghost_txt, .Nav(.Clipper))
+                ui_btn(mut v, "b_sync", sync_lbl, .Fixed(68.0), .Fixed(34.0), ghost_box, ghost_txt, .OpenModal(.AccountSync))
+                ui_btn(mut v, "b_ai", "AI", .Fixed(40.0), .Fixed(34.0), ghost_box, ghost_txt, .OpenModal(.AiSettings))
+                ui_btn(mut v, "b_th", theme_lbl, .Fixed(60.0), .Fixed(34.0), sec_box, sec_txt, .ToggleTheme)
+                ui_btn(mut v, "b_slip", slip_label, .Fixed(108.0), .Fixed(34.0), slip_box, ghost_txt, .OpenModal(.LogSlip))
+            }
+        }
+    }
+}
+
+priv fn draw_bar_strip(
+    key: str,
+    values: [i64],
+    color: ui.Color,
+    p: Palette,
+    mut v: ui.View<Msg>,
+) {
+    let max_v: i64 = 1
+    for x in values { if x > max_v { max_v = x } }
+    let empty_st = v.style(ui.Style { bg: .Some(p.heat_empty), radius: 3.0 })
+    let fill_st = v.style(ui.Style { bg: .Some(color), radius: 3.0 })
+    v.row(key, ui.Box { w: .Fill, h: .Fixed(68.0), gap: 4.0, align: .End }) { mut v =>
+        for i in 0..values.len() {
+            let ratio = values[i].to_f32() / max_v.to_f32()
+            let h = if ratio * 60.0 < 5.0 { 5.0 } else { ratio * 60.0 }
+            v.col_ix(i, ui.Box { w: .Fill, h: .Fixed(h), style: if values[i] > 0 { fill_st } else { empty_st } }) { mut _v => {} }
+        }
+    }
+}
+
+priv fn draw_heatmap_28(s: AppState, p: Palette, mut v: ui.View<Msg>) {
+    let empty_st = v.style(ui.Style { bg: .Some(p.heat_empty), radius: 3.0 })
+    let floor_st = v.style(ui.Style { bg: .Some(p.heat_floor), radius: 3.0 })
+    let target_st = v.style(ui.Style { bg: .Some(p.heat_target), radius: 3.0 })
+    let muted_xs = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.0, ui.FACE_MEDIUM) })
+
+    let counts: Vec<i64> = []
+    for idx in 0..28i64 {
+        let dk = domain.add_days_to_key(s.today_key, idx - 27)
+        let cnt: i64 = 0
+        for act in s.snap.daily_activity {
+            if act.date == dk {
+                let sess = act.sessions_completed + act.sprints_completed
+                cnt = if sess > 0 { sess } else if act.active_seconds > 0 { 1 } else { 0 }
+                break
+            }
+        }
+        counts.push(cnt)
+    }
+
+    v.row("hm_wrap", ui.Box { w: .Hug, align: .Center, gap: 8.0 }) { mut v =>
+        v.text("hm_lbl", "28d", muted_xs)
+        v.col("hm_grid", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+            v.row("hm_r1", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+                for i in 0..14u64 {
+                    let st = if counts[i] >= 2 { target_st } else if counts[i] == 1 { floor_st } else { empty_st }
+                    v.rect("h1_$i", ui.Box { w: .Fixed(12.0), h: .Fixed(12.0), style: st })
+                }
+            }
+            v.row("hm_r2", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+                for i in 14..28u64 {
+                    let st = if counts[i] >= 2 { target_st } else if counts[i] == 1 { floor_st } else { empty_st }
+                    v.rect("h2_$i", ui.Box { w: .Fixed(12.0), h: .Fixed(12.0), style: st })
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_kpi_box(key: str, label: str, value: str, delta: str, p: Palette, mut v: ui.View<Msg>) {
+    let box_st = v.style(subcard_style(p))
+    let lbl_st = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.0, ui.FACE_MEDIUM) })
+    let val_st = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(18.0, ui.FACE_BOLD) })
+    let dlt_st = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(11.0, ui.FACE_MEDIUM) })
+    v.col(key, ui.Box { w: .Fill, gap: 4.0, style: box_st }) { mut v =>
+        v.text("k_l", label, lbl_st)
+        v.text("k_v", value, val_st)
+        v.text("k_d", delta, dlt_st)
+    }
+}
+
+pub fn draw_home(s: AppState, p: Palette, mut v: ui.View<Msg>) {
+    let card = v.style(card_style(p))
+    let card_el = v.style(card_elevated_style(p))
+    let h2 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(18.0, ui.FACE_BOLD) })
+    let h3 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(14.0, ui.FACE_BOLD) })
+    let sub = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
+    let muted = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.5, ui.FACE_REGULAR) })
+    let seg_tray = v.style(ui.Style { bg: .Some(p.bg_subtle), radius: 12.0, pad: ui.Insets.all(4.0) })
+    let pri_box = v.style(btn_primary_style(p))
+    let pri_txt = v.style(ui.Style { color: .Some(p.accent_ink), font: ui.Font.sized(15.5, ui.FACE_SEMIBOLD) })
+    let sec_box = v.style(btn_secondary_style(p))
+    let sec_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(13.0, ui.FACE_MEDIUM) })
+    let warm_box = v.style(btn_warm_style(p))
+    let warm_txt = v.style(ui.Style { color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+    let seg_act_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
+    let seg_idl_txt = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(13.0, ui.FACE_MEDIUM) })
+    let div_st = v.style(ui.Style { bg: .Some(p.border_subtle) })
+
+    let streak = domain.compute_streak_from_activities(s.snap.daily_activity, s.today_key)
+    let vis_clips = visible_clip_count(s)
+    let q_slips = queued_slip_count(s)
+    let avg_ai = average_best_score(s)
+    let dur = domain.compute_duration_analytics(s.snap.daily_activity, s.snap.rating_events, s.today_key)
+    let prof = domain.compute_proficiency_analytics(s.snap.clip_analyses, s.today_key)
+
+    let dur_vals: Vec<i64> = []
+    if s.duration_by_card {
+        for pt in dur.card.series { dur_vals.push(pt.seconds) }
+    } else {
+        for pt in dur.daily.series { dur_vals.push(pt.seconds) }
+    }
+    let prof_vals: Vec<i64> = []
+    for pt in prof.series { prof_vals.push(pt.score ?? 0) }
+
+    let feat_label = if s.sprint_feat_idx >= 0 && s.sprint_feat_idx < domain.CORE_FEATURES.len().to_i64() {
+        "${domain.feature_meta(domain.CORE_FEATURES[s.sprint_feat_idx.to_u64()]).label}  ▾"
+    } else {
+        "Any feature  ▾"
+    }
+    let speaker_label = if s.sprint_speaker_idx >= 0 && s.sprint_speaker_idx < s.speakers.len().to_i64() {
+        "${s.speakers[s.sprint_speaker_idx.to_u64()]}  ▾"
+    } else {
+        "Any speaker  ▾"
+    }
+    let mode_desc = if s.home_mode is .Express {
+        "5 clip cards: up to 2 randomized queued-slip cards + 3 from your least-practiced areas."
+    } else {
+        "5 clip cards (2 slip + 3 least-practiced areas) + 60s Live Transfer + Delayed Audit."
+    }
+
+    v.col("home_wrap", ui.Box { w: .Fill, align: .Center, pad: ui.Insets.xy(20.0, 22.0) }) { mut v =>
+        v.col("home_col", ui.Box { w: .Fill, max_w: 768.0, gap: 20.0 }) { mut v =>
+            // 1. Streak + Avg AI + 28d Heatmap
+            v.row("h_top_card", ui.Box { w: .Fill, align: .Center, gap: 10.0, style: card }) { mut v =>
+                ui_pill(mut v, "st_pill", "${streak}d streak", p.accent_warm_soft, p.accent_warm)
+                ui_pill(mut v, "ai_pill", "Avg AI: ${domain.format_score(avg_ai)}", p.accent_soft, p.accent_primary)
+                v.text("cnt_meta", "$vis_clips clips · $q_slips queued slips", muted)
+                v.space()
+                draw_heatmap_28(s, p, mut v)
+            }
+
+            // 2. Daily Practice Card (elevated)
+            v.col("daily_card", ui.Box { w: .Fill, gap: 16.0, style: card_el }) { mut v =>
+                v.col("d_head", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+                    v.text("d_title", "Daily Practice · Session #${s.snap.progress.session_counter + 1}", h2)
+                    v.text("d_sub", mode_desc, sub)
+                }
+                v.row("mode_tray", ui.Box { w: .Fill, gap: 6.0, style: seg_tray }) { mut v =>
+                    ui_btn(mut v, "m_exp", "5m Express", .Fill, .Fixed(38.0), v.style(btn_seg_style(p, s.home_mode is .Express)), if s.home_mode is .Express { seg_act_txt } else { seg_idl_txt }, .SetHomeMode(.Express))
+                    ui_btn(mut v, "m_std", "10m Standard", .Fill, .Fixed(38.0), v.style(btn_seg_style(p, s.home_mode is .Standard)), if s.home_mode is .Standard { seg_act_txt } else { seg_idl_txt }, .SetHomeMode(.Standard))
+                }
+                ui_btn(mut v, "start_daily", "▶  Start Practice", .Fill, .Fixed(52.0), pri_box, pri_txt, .StartDailySession)
+            }
+
+            // 3. Quick Focused Practice Card (REAL dropdown choosers!)
+            v.col("quick_card", ui.Box { w: .Fill, gap: 12.0, style: card }) { mut v =>
+                v.row("q_head", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                    v.text("q_t", "Quick Focused Practice", h3)
+                    v.space()
+                    v.text("q_s", "1 or 5 random targeted cards", muted)
+                }
+                v.row("q_filters", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
+                    ui_btn(mut v, "f_feat", feat_label, .Fill, .Fixed(38.0), sec_box, sec_txt, .ToggleDropdown(.SprintFeature))
+                    ui_btn(mut v, "f_spk", speaker_label, .Fill, .Fixed(38.0), sec_box, sec_txt, .ToggleDropdown(.SprintSpeaker))
+                }
+                v.row("q_sprints", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
+                    ui_btn(mut v, "sp_1", "Start 1-Card Sprint", .Fill, .Fixed(42.0), sec_box, sec_txt, .StartTargetedSprint(1))
+                    ui_btn(mut v, "sp_5", "Start 5-Card Sprint", .Fill, .Fixed(42.0), sec_box, sec_txt, .StartTargetedSprint(5))
+                }
+                v.rect("q_div1", ui.Box { w: .Fill, h: .Fixed(1.0), style: div_st })
+                v.row("q_slip_row", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                    v.text("q_sl_txt", "Drill your logged weak words directly", sub)
+                    v.space()
+                    ui_btn(mut v, "q_sl_btn", "Slip Buster ($q_slips)", .Fixed(132.0), .Fixed(36.0), warm_box, warm_txt, .StartSlipBuster)
+                }
+                v.rect("q_div2", ui.Box { w: .Fill, h: .Fixed(1.0), style: div_st })
+                v.row("q_fs_row", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                    v.text("q_fs_txt", "Speak freely and get AI feedback on your Modern RP", sub)
+                    v.space()
+                    ui_btn(mut v, "q_fs_btn", "Free Speech", .Fixed(116.0), .Fixed(36.0), sec_box, sec_txt, .Nav(.FreeSpeech))
+                }
+            }
+
+            // 4. British Proficiency Panel
+            v.col("prof_card", ui.Box { w: .Fill, gap: 12.0, style: card }) { mut v =>
+                v.row("p_head", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                    v.text("p_t", "British Proficiency", h3)
+                    v.space()
+                    v.text("p_s", "${s.snap.clip_analyses.len()} AI analysis recorded", muted)
+                }
+                v.row("p_kpis", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
+                    draw_kpi_box("pk1", "Today Score", domain.format_score(prof.today_score), prof.today_delta.label, p, mut v)
+                    draw_kpi_box("pk2", "7d Avg Score", domain.format_score(prof.week_avg_score), prof.week_delta.label, p, mut v)
+                    draw_kpi_box("pk3", "30d Avg Score", domain.format_score(prof.month_avg_score), prof.month_delta.label, p, mut v)
+                }
+                draw_bar_strip("prof_bars", prof_vals, p.accent_primary, p, mut v)
+            }
+
+            // 5. Practice Duration Panel (with By Day / By Card toggle!)
+            v.col("dur_card", ui.Box { w: .Fill, gap: 12.0, style: card }) { mut v =>
+                v.row("du_head", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+                    v.text("du_t", "Practice Duration", h3)
+                    v.space()
+                    v.row("du_tog", ui.Box { w: .Hug, h: .Fixed(30.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
+                        let by_d_t = v.style(ui.Style { color: .Some(if !s.duration_by_card { p.ink_primary } else { p.ink_secondary }), font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD) })
+                        let by_c_t = v.style(ui.Style { color: .Some(if s.duration_by_card { p.ink_primary } else { p.ink_secondary }), font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD) })
+                        ui_btn(mut v, "du_d", "By Day", .Fixed(64.0), .Fixed(24.0), v.style(btn_seg_style(p, !s.duration_by_card)), by_d_t, .SetDurationByCard(false))
+                        ui_btn(mut v, "du_c", "By Card", .Fixed(66.0), .Fixed(24.0), v.style(btn_seg_style(p, s.duration_by_card)), by_c_t, .SetDurationByCard(true))
+                    }
+                }
+                v.row("du_kpis", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
+                    if s.duration_by_card {
+                        draw_kpi_box("dk1", "Today Avg / Card", domain.format_duration(dur.card.today_sec), dur.card.today_delta.label, p, mut v)
+                        draw_kpi_box("dk2", "7d Avg / Card", domain.format_duration(dur.card.week_avg_sec), dur.card.week_delta.label, p, mut v)
+                        draw_kpi_box("dk3", "30d Avg / Card", domain.format_duration(dur.card.month_avg_sec), dur.card.month_delta.label, p, mut v)
+                    } else {
+                        draw_kpi_box("dk1", "Today", domain.format_duration(dur.daily.today_sec), dur.daily.today_delta.label, p, mut v)
+                        draw_kpi_box("dk2", "7d Avg / Day", domain.format_duration(dur.daily.week_avg_sec), dur.daily.week_delta.label, p, mut v)
+                        draw_kpi_box("dk3", "30d Avg / Day", domain.format_duration(dur.daily.month_avg_sec), dur.daily.month_delta.label, p, mut v)
+                    }
+                }
+                draw_bar_strip("dur_bars", dur_vals, p.accent_warm, p, mut v)
+            }
+        }
+    }
+}
+
+priv fn draw_rubric_bar(
+    key: str,
+    label: str,
+    val: i64,
+    weight: str,
+    p: Palette,
+    mut v: ui.View<Msg>,
+) {
+    let lbl_st = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.0, ui.FACE_MEDIUM) })
+    let val_st = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+    let w_st = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(10.0, ui.FACE_REGULAR) })
+    let trk_st = v.style(ui.Style { bg: .Some(p.border_subtle), radius: 999.0 })
+    let fill_c = if val < 5 { p.accent_warm } else { p.accent_primary }
+    let fill_st = v.style(ui.Style { bg: .Some(fill_c), radius: 999.0 })
+    let ratio = if val < 0 { 0.0 } else if val > 5 { 1.0 } else { val.to_f32() / 5.0 }
+    let fw = ratio * 84.0
+    v.col(key, ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+        v.text("rl", label, lbl_st)
+        v.row("rv", ui.Box { w: .Fill, align: .Center, gap: 4.0 }) { mut v =>
+            v.text("rn", "$val/5", val_st)
+            v.text("rw", weight, w_st)
+        }
+        v.col("rt", ui.Box { w: .Fixed(84.0), h: .Fixed(3.0), style: trk_st }) { mut v =>
+            v.rect("rf", ui.Box { w: .Fixed(fw), h: .Fill, style: fill_st })
+        }
+    }
+}
+
+pub fn draw_session(s: AppState, p: Palette, mut v: ui.View<Msg>) {
+    let card = v.style(card_style(p))
+    let split_card = v.style(card_elevated_style(p))
+    let split_card_nopad = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 16.0
+        pad: ui.Insets.all(0.0)
+        shadow_blur: 18.0
+        shadow_dy: 6.0
+        shadow_alpha: if p.dark { 0.34 } else { 0.06 }
+    })
+    let left_col_st = v.style(ui.Style { bg: .Some(p.bg_surface), pad: ui.Insets.all(20.0) })
+    let vdiv_st = v.style(ui.Style { bg: .Some(p.border_subtle) })
+    let hdiv_st = v.style(ui.Style { bg: .Some(p.border_subtle) })
+    let right_col_st = v.style(ui.Style { bg: .Some(p.bg_surface), pad: ui.Insets.xy(28.0, 22.0) })
+    let video_bg_st = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(0x0Fu8, 0x11u8, 0x14u8, 1.0))
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 12.0
+        pad: ui.Insets.all(14.0)
+        clip_children: true
+    })
+    let rec_strip_st = v.style(subcard_style(p))
+    let tip_st = v.style(ui.Style { bg: .Some(p.accent_soft), radius: 10.0, pad: ui.Insets.xy(15.0, 12.0) })
+    let grade_grp_st = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 999.0
+        clip_children: true
+    })
+    let h1 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(22.0, ui.FACE_BOLD) })
+    let h3 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
+    let tx_st = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(15.0, ui.FACE_MEDIUM) })
+    let tip_lbl = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
+    let tip_txt = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(13.0, ui.FACE_REGULAR) })
+    let sub = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(12.5, ui.FACE_REGULAR) })
+    let muted = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
+    let muted_xs = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.5, ui.FACE_MEDIUM) })
+    let pri_box = v.style(btn_primary_style(p))
+    let pri_txt = v.style(ui.Style { color: .Some(p.accent_ink), font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD) })
+    let warm_box = v.style(btn_warm_style(p))
+    let warm_txt = v.style(ui.Style { color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)), font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD) })
+    let sec_box = v.style(btn_secondary_style(p))
+    let sec_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.5, ui.FACE_MEDIUM) })
+    let ghost_box = v.style(btn_ghost_style(p))
+    let ghost_txt = v.style(ui.Style { color: .Some(p.ink_muted), hover_color: .Some(p.ink_primary), font: ui.Font.sized(14.0, ui.FACE_BOLD) })
+    let seg_tray = v.style(ui.Style {
+        bg: .Some(p.bg_subtle)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 8.0
+        pad: ui.Insets.all(2.0)
+    })
+    let seg_act_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
+    let seg_idl_txt = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) })
+    let active_t_box = v.style(ui.Style {
+        bg: .Some(p.accent_soft)
+        border: .Some(p.accent_primary)
+        border_w: 1.0
+        radius: 8.0
+        pad: ui.Insets.xy(4.0, 0.0)
+    })
+    let active_t_txt = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
+    let inp_st = v.style(input_style(p))
+    let dot_feat = v.style(ui.Style { bg: .Some(p.accent_primary), radius: 999.0 })
+    let dot_weak = v.style(ui.Style { bg: .Some(p.ink_weak), radius: 999.0 })
+    let dot_strong = v.style(ui.Style { bg: .Some(p.accent_warm), radius: 999.0 })
+    let rec_label = if s.is_recording { "Stop (${s.recording_sec}s)" } else if s.has_last_take { "Re-record" } else { "Record" }
+    let rec_box = if s.is_recording { warm_box } else { pri_box }
+    let rec_txt = if s.is_recording { warm_txt } else { pri_txt }
+
+    // Exact shared segmented grade pill: Slipped | Shaky | Clean (main:SessionRunnerScreen.tsx)
+    let g_slipped = v.style(btn_grade_pill_style(p.grade_slipped_bg, p.grade_slipped_ink, 999.0, 0.0))
+    let g_slipped_t = v.style(ui.Style { color: .Some(p.grade_slipped_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+    let g_shaky = v.style(btn_grade_pill_style(p.grade_shaky_bg, p.grade_shaky_ink, 0.0, 0.0))
+    let g_shaky_t = v.style(ui.Style { color: .Some(p.grade_shaky_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+    let g_clean = v.style(btn_grade_pill_style(p.grade_clean_bg, p.grade_clean_ink, 0.0, 999.0))
+    let g_clean_t = v.style(ui.Style { color: .Some(p.grade_clean_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+
+    v.col("sess_outer", ui.Box { w: .Fill, align: .Center, pad: ui.Insets.xy(20.0, 20.0) }) { mut v =>
+      v.col("sess_wrap", ui.Box { w: .Fill, max_w: 1120.0, gap: 14.0 }) { mut v =>
+        match s.session_step {
+            .Cards => {
+                // Header Row matching SessionRunnerScreen.tsx
+                v.row("s_head", ui.Box { w: .Fill, h: .Fixed(44.0), align: .Center, gap: 10.0 }) { mut v =>
+                    v.text("s_title", "Practice Card", h1)
+                    v.text("s_cnt", "${s.card_index + 1} / ${s.queue.len()}", muted)
+                    ui_btn(mut v, "b_menu", "⋮", .Fixed(30.0), .Fixed(30.0), ghost_box, ghost_txt, .ToggleDropdown(.CardMenu))
+                    v.space()
+                    // Segmented outer pill: Slipped | Shaky | Clean
+                    v.row("grade_grp", ui.Box { w: .Hug, h: .Fixed(32.0), align: .Center, style: grade_grp_st }) { mut v =>
+                        ui_btn(mut v, "r_slip", "Slipped", .Fixed(76.0), .Fixed(30.0), g_slipped, g_slipped_t, .RateCurrent(.Slipped))
+                        v.rect("gd1", ui.Box { w: .Fixed(1.0), h: .Fill, style: vdiv_st })
+                        ui_btn(mut v, "r_shaky", "Shaky", .Fixed(70.0), .Fixed(30.0), g_shaky, g_shaky_t, .RateCurrent(.Shaky))
+                        v.rect("gd2", ui.Box { w: .Fixed(1.0), h: .Fill, style: vdiv_st })
+                        ui_btn(mut v, "r_clean", "Clean", .Fixed(70.0), .Fixed(30.0), g_clean, g_clean_t, .RateCurrent(.Clean))
+                    }
+                }
+
+                if current_clip_item(s) is .Some(item) {
+                    let clip = item.clip
+                    let meta = domain.feature_meta(clip.primary_feat)
+                    let is_r075 = s.playback_rate < 0.8
+                    let is_r085 = s.playback_rate >= 0.8 && s.playback_rate < 0.95
+                    let is_r100 = s.playback_rate >= 0.95
+                    let has_slip = item.from_slip is .Some(_)
+
+                    // 2-Column Split Card matching ClipPracticeCard.tsx (448px left / Fill right)
+                    v.row("clip_card", ui.Box { w: .Fill, min_h: 600.0, align: .Start, style: split_card_nopad }) { mut v =>
+                        // LEFT COLUMN
+                        v.col("left_col", ui.Box { w: .Fixed(448.0), min_h: 580.0, gap: 14.0, style: left_col_st }) { mut v =>
+                            if has_slip {
+                                if item.from_slip is .Some(sl) {
+                                    v.row("slip_row", ui.Box { w: .Fill, h: .Fixed(26.0), align: .Center }) { mut v =>
+                                        ui_pill(mut v, "sl_pill", "Slip: ${sl.word_or_phrase}", p.accent_warm_soft, p.accent_warm)
+                                    }
+                                }
+                            }
+
+                            // 16:9 Embedded YouTube Video Slot (SsbWebViewHost overlays this rect live!)
+                            let vid_sp_st = v.style(ui.Style { color: .Some(ui.Color.srgb(0xF2u8, 0xF0u8, 0xEBu8, 1.0)), font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD) })
+                            v.col("vid_slot", ui.Box { w: .Fill, h: .Fixed(230.0), align: .Center, justify: .Center, gap: 6.0, style: video_bg_st }) { mut v =>
+                                v.text("vs_sp", "${clip.speaker ?? "YouTube Clip"}", vid_sp_st)
+                                v.text("vs_tm", "${clip.start_sec.to_i64()}s – ${clip.end_sec.to_i64()}s · Loading YouTube...", muted_xs)
+                            }
+
+                            // Transport Bar: Play/Pause | Loop | COPY CLIP button | Speed (0.75x 0.85x 1.0x)
+                            v.row("tr_bar", ui.Box { w: .Fill, h: .Fixed(34.0), align: .Center, gap: 6.0 }) { mut v =>
+                                ui_btn(mut v, "v_play", if s.video_playing { "❚❚" } else { "▶" }, .Fixed(36.0), .Fixed(32.0), if s.video_playing { active_t_box } else { sec_box }, if s.video_playing { active_t_txt } else { sec_txt }, .ToggleVideoPlay)
+                                ui_btn(mut v, "b_loop", "↻", .Fixed(36.0), .Fixed(32.0), if s.loop_enabled { active_t_box } else { sec_box }, if s.loop_enabled { active_t_txt } else { sec_txt }, .ToggleLoop)
+                                ui_btn(mut v, "b_copy", if s.copied_active { "✓ Copied" } else { "Copy" }, .Fixed(72.0), .Fixed(32.0), if s.copied_active { active_t_box } else { sec_box }, if s.copied_active { active_t_txt } else { sec_txt }, .CopyClipLink)
+                                v.space()
+                                v.row("spd_tray", ui.Box { w: .Hug, h: .Fixed(32.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
+                                    ui_btn(mut v, "sp_75", "0.75x", .Fixed(52.0), .Fixed(26.0), v.style(btn_seg_style(p, is_r075)), if is_r075 { seg_act_txt } else { seg_idl_txt }, .SetPlaybackRate(0.75))
+                                    ui_btn(mut v, "sp_85", "0.85x", .Fixed(52.0), .Fixed(26.0), v.style(btn_seg_style(p, is_r085)), if is_r085 { seg_act_txt } else { seg_idl_txt }, .SetPlaybackRate(0.85))
+                                    ui_btn(mut v, "sp_10", "1.0x", .Fixed(46.0), .Fixed(26.0), v.style(btn_seg_style(p, is_r100)), if is_r100 { seg_act_txt } else { seg_idl_txt }, .SetPlaybackRate(1.0))
+                                }
+                            }
+
+                            // Unified Recorder Strip with 24-bar Waveform (main:RecordingPlayback.tsx)
+                            v.col("rec_strip", ui.Box { w: .Fill, gap: 10.0, style: rec_strip_st }) { mut v =>
+                                let ratio: f32 = if s.is_recording {
+                                    s.mic_level
+                                } else if s.is_playing_take {
+                                    s.play_progress
+                                } else if s.has_last_take {
+                                    0.0
+                                } else {
+                                    0.0
+                                }
+                                let dur_txt = if s.is_recording {
+                                    "${fmt_mm_ss(s.recording_sec)}"
+                                } else {
+                                    "${fmt_mm_ss(s.last_take_sec)}"
+                                }
+                                v.row("pb_row", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, gap: 8.0 }) { mut v =>
+                                    ui_btn(mut v, "b_play", if s.is_playing_take { "■" } else { "▶" }, .Fixed(32.0), .Fixed(30.0), sec_box, sec_txt, .PlayLastTake)
+                                    draw_waveform_24("cl_wv", ratio, s.is_recording, p, mut v)
+                                    v.text("pb_dur", dur_txt, muted_xs)
+                                    ui_btn(mut v, "b_clr", "✕", .Fixed(26.0), .Fixed(26.0), ghost_box, sec_txt, .ClearLastTake)
+                                }
+                                ui_btn(mut v, "b_rec", rec_label, .Fill, .Fixed(38.0), rec_box, rec_txt, .ToggleRecord)
+                            }
+
+                            // Embedded AI Evaluation Panel (4-axis rubric bars + score pill + tips!)
+                            v.col("ai_panel", ui.Box { w: .Fill, gap: 8.0, style: rec_strip_st }) { mut v =>
+                                v.row("ai_hd", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, gap: 8.0 }) { mut v =>
+                                    v.text("ai_ttl", "AI Speech Analysis", h3)
+                                    if s.last_clip_score is .Some(sc) {
+                                        let (bgc, fgc) = score_colors(p, sc)
+                                        ui_pill(mut v, "ai_bdg", "$sc/100", bgc, fgc)
+                                    }
+                                    v.space()
+                                    ui_btn(mut v, "b_anlz", if s.clip_busy_analyze { "..." } else { "Analyze" }, .Fixed(78.0), .Fixed(28.0), pri_box, pri_txt, .RunClipAnalysis)
+                                }
+                                if s.last_clip_analysis is .Some(ca) {
+                                    v.text("ai_vd", ca.verdict, sub)
+                                    v.row("ai_rub", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+                                        draw_rubric_bar("rb1", "Vowels", ca.rubric.vowels, "30%", p, mut v)
+                                        draw_rubric_bar("rb2", "Cons.", ca.rubric.consonants_and_non_rhoticity, "30%", p, mut v)
+                                        draw_rubric_bar("rb3", "Rhythm", ca.rubric.rhythm_stress_linking, "25%", p, mut v)
+                                        draw_rubric_bar("rb4", "Tone", ca.rubric.intonation, "15%", p, mut v)
+                                    }
+                                    if ca.nailed is .Some(nailed_txt) && !nailed_txt.trim().is_empty() {
+                                        let nl_box = v.style(ui.Style { bg: .Some(p.nailed_bg), radius: 8.0, pad: ui.Insets.xy(10.0, 7.0) })
+                                        let nl_t = v.style(ui.Style { color: .Some(p.nailed_ink), font: ui.Font.sized(11.5, ui.FACE_MEDIUM) })
+                                        v.col("ai_nailed", ui.Box { w: .Fill, style: nl_box }) { mut v =>
+                                            v.text("nl_t", "✓ Nailed: $nailed_txt", nl_t)
+                                        }
+                                    }
+                                    if ca.tips.len() > 0 {
+                                        let tip_card_st = v.style(ui.Style {
+                                            bg: .Some(p.bg_surface)
+                                            border: .Some(p.border_subtle)
+                                            border_w: 1.0
+                                            radius: 8.0
+                                            pad: ui.Insets.xy(10.0, 8.0)
+                                        })
+                                        let tip_word_st = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.0, ui.FACE_BOLD) })
+                                        let tip_cmp_st = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.0, ui.FACE_REGULAR) })
+                                        let tip_fix_st = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(11.5, ui.FACE_REGULAR) })
+                                        let maj_box = v.style(ui.Style { bg: .Some(p.sev_major_bg), radius: 4.0, pad: ui.Insets.xy(5.0, 2.0) })
+                                        let maj_t = v.style(ui.Style { color: .Some(p.sev_major_ink), font: ui.Font.sized(9.5, ui.FACE_BOLD) })
+                                        let min_box = v.style(ui.Style { bg: .Some(p.sev_minor_bg), radius: 4.0, pad: ui.Insets.xy(5.0, 2.0) })
+                                        let min_t = v.style(ui.Style { color: .Some(p.sev_minor_ink), font: ui.Font.sized(9.5, ui.FACE_BOLD) })
+                                        v.col("ai_tips", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                                            for ti in 0..ca.tips.len() {
+                                                let tp = ca.tips[ti]
+                                                v.col_ix(ti, ui.Box { w: .Fill, gap: 3.0, style: tip_card_st }) { mut v =>
+                                                    v.row("tp_hd", ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                                                        if tp.severity is .Some(.Major) {
+                                                            v.row("tp_sv", ui.Box { w: .Hug, style: maj_box }) { mut v =>
+                                                                v.text("sv_t", "MAJOR", maj_t)
+                                                            }
+                                                        } else if tp.severity is .Some(.Minor) {
+                                                            v.row("tp_sv", ui.Box { w: .Hug, style: min_box }) { mut v =>
+                                                                v.text("sv_t", "MINOR", min_t)
+                                                            }
+                                                        }
+                                                        v.text("tp_w", tp.word, tip_word_st)
+                                                    }
+                                                    if !tp.speaker_did.is_empty() || !tp.you_did.is_empty() {
+                                                        v.text("tp_cm", "Video: ${tp.speaker_did} · You: ${tp.you_did}", tip_cmp_st)
+                                                    }
+                                                    if !tp.fix.is_empty() {
+                                                        v.text("tp_fx", "Fix: ${tp.fix}", tip_fix_st)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    v.text("ai_em", "Record a take above, then click Analyze for 4-axis Modern RP feedback.", muted_xs)
+                                }
+                            }
+                        }
+
+                        // Vertical Column Divider
+                        v.rect("split_div", ui.Box { w: .Fixed(1.0), h: .Fill, style: vdiv_st })
+
+                        // RIGHT COLUMN: Lens Pill + Modes + Hover Guide + Rich Speech Tab + Legend + Tip
+                        v.col("right_col", ui.Box { w: .Fill, min_h: 580.0, gap: 16.0, style: right_col_st }) { mut v =>
+                            v.row("lens_bar", ui.Box { w: .Fill, h: .Fixed(34.0), align: .Center, gap: 8.0 }) { mut v =>
+                                v.row("l_pill", ui.Box { w: .Hug, align: .Center, gap: 6.0, style: v.style(ui.Style { bg: .Some(p.accent_soft), radius: 999.0, pad: ui.Insets.xy(10.0, 4.0) }) }) { mut v =>
+                                    v.rect("l_dot", ui.Box { w: .Fixed(6.0), h: .Fixed(6.0), style: dot_feat })
+                                    v.text("l_lbl", "Single-Feature Lens · ${meta.label}", v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) }))
+                                }
+                                v.space()
+                                v.row("st_tray", ui.Box { w: .Hug, h: .Fixed(30.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
+                                    ui_btn(mut v, "m_vd", "Video", .Fixed(54.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Video)), if s.speech_tab_mode is .Video { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Video))
+                                    ui_btn(mut v, "m_pl", "Plain", .Fixed(52.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Plain)), if s.speech_tab_mode is .Plain { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Plain))
+                                    ui_btn(mut v, "m_cu", "Cues", .Fixed(52.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Cues)), if s.speech_tab_mode is .Cues { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Cues))
+                                    ui_btn(mut v, "m_rh", "Rhythm", .Fixed(64.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Rhythm)), if s.speech_tab_mode is .Rhythm { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Rhythm))
+                                }
+                                draw_guide_button(s, p, "cl_guide", mut v)
+                                ui_btn(mut v, "b_ed", if s.is_editing_transcript { "Save" } else { "Edit" }, .Fixed(52.0), .Fixed(30.0), sec_box, sec_txt, .ToggleEditTranscript)
+                            }
+
+                            if s.is_editing_transcript {
+                                v.col("ed_wrap", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
+                                    v.field("tx_edit", "Transcript", s.transcript_draft, ui.FieldSpec { w: .Fill, h: .Fixed(88.0), style: inp_st }, { move next => Msg.SetTranscriptDraft(move next) })
+                                    v.row("ed_acts", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+                                        v.space()
+                                        ui_btn(mut v, "ed_can", "Cancel", .Fixed(78.0), .Fixed(34.0), ghost_box, sec_txt, .CancelEditTranscript)
+                                        ui_btn(mut v, "ed_sav", "Save text", .Fixed(96.0), .Fixed(34.0), pri_box, pri_txt, .ToggleEditTranscript)
+                                    }
+                                }
+                            } else {
+                                let raw_tx = clip.transcript ?? "(No transcript)"
+                                v.col("tx_hero_box", ui.Box { w: .Fill, gap: 16.0 }) { mut v =>
+                                    draw_speech_tab_rich("st_hero", raw_tx, [], s.speech_tab_mode, s.dict, 22.0, 38, p, mut v)
+                                    v.rect("tx_div", ui.Box { w: .Fill, h: .Fixed(1.0), style: hdiv_st })
+                                    v.row("lg_bar", ui.Box { w: .Fill, align: .Center, gap: 14.0 }) { mut v =>
+                                        v.text("lg_hint", "Click any word for IPA & examples", muted_xs)
+                                        v.space()
+                                        v.row("lg_1", ui.Box { w: .Hug, align: .Center, gap: 5.0 }) { mut v =>
+                                            v.rect("d1", ui.Box { w: .Fixed(10.0), h: .Fixed(2.0), style: dot_feat })
+                                            v.text("t1", "Speaker feature", muted_xs)
+                                        }
+                                        v.row("lg_2", ui.Box { w: .Hug, align: .Center, gap: 5.0 }) { mut v =>
+                                            v.rect("d2", ui.Box { w: .Fixed(10.0), h: .Fixed(2.0), style: dot_strong })
+                                            v.text("t2", "Strong form", muted_xs)
+                                        }
+                                        v.row("lg_3", ui.Box { w: .Hug, align: .Center, gap: 5.0 }) { mut v =>
+                                            v.rect("d3", ui.Box { w: .Fixed(7.0), h: .Fixed(7.0), style: dot_weak })
+                                            v.text("t3", "Weak form", muted_xs)
+                                        }
+                                    }
+                                }
+                            }
+
+                            v.space()
+
+                            v.text("src_meta", "${clip.speaker ?? "Speaker"}${if (clip.chapter ?? "").is_empty() { "" } else { " · ${clip.chapter ?? ""}" }} · ${clip.start_sec.to_i64()}s–${clip.end_sec.to_i64()}s", muted_xs)
+                            v.col("tip_box", ui.Box { w: .Fill, gap: 4.0, style: tip_st }) { mut v =>
+                                v.text("tip_h", "Tip · ${meta.label}", tip_lbl)
+                                v.text("tip_b", meta.tip, tip_txt)
+                            }
+                        }
+                    }
+                } else {
+                    v.col("empty_q", ui.Box { w: .Fill, gap: 12.0, style: card }) { mut v =>
+                        v.text("eq_t", "No matching clips in this queue.", tx_st)
+                        ui_btn(mut v, "eq_adv", "Continue to Live Transfer", .Fixed(220.0), .Fixed(38.0), pri_box, pri_txt, .AdvanceSessionStep)
+                    }
+                }
+            }
+            .Live => {
+                v.col("live_card", ui.Box { w: .Fill, gap: 14.0, style: split_card }) { mut v =>
+                    v.text("l_t", "60-Second Live Transfer", h1)
+                    v.text("l_p", "Describe what you worked on today using natural Modern RP rhythm, dark L, and weak forms.", tx_st)
+                    v.row("l_a", ui.Box { w: .Fill, h: .Fixed(42.0), align: .Center, gap: 10.0 }) { mut v =>
+                        ui_btn(mut v, "l_rec", rec_label, .Fixed(132.0), .Fixed(38.0), rec_box, rec_txt, .ToggleRecord)
+                        ui_btn(mut v, "l_play", if s.is_playing_take { "■ Stop" } else { "▶ Play" }, .Fixed(88.0), .Fixed(38.0), sec_box, sec_txt, .PlayLastTake)
+                        ui_btn(mut v, "l_next", "Proceed to Audit →", .Fixed(172.0), .Fixed(38.0), sec_box, sec_txt, .AdvanceSessionStep)
+                    }
+                }
+            }
+            .Audit => {
+                v.col("audit_card", ui.Box { w: .Fill, gap: 14.0, style: card }) { mut v =>
+                    v.text("a_t", "Delayed Audit (Fresh Ears)", h1)
+                    v.text("a_s", "Play back your live recording and spot dark L, glottal T, and weak-form reductions.", sub)
+                    v.row("a_a", ui.Box { w: .Fill, h: .Fixed(42.0), align: .Center, gap: 10.0 }) { mut v =>
+                        ui_btn(mut v, "a_play", "Play Take", .Fixed(108.0), .Fixed(38.0), sec_box, sec_txt, .PlayLastTake)
+                        ui_btn(mut v, "a_done", "Complete Session", .Fixed(156.0), .Fixed(38.0), pri_box, pri_txt, .AdvanceSessionStep)
+                    }
+                }
+            }
+            .Summary => {
+                v.col("sum_card", ui.Box { w: .Fill, gap: 14.0, style: card }) { mut v =>
+                    v.text("sum_t", "Practice Complete", h1)
+                    v.text("sum_s", "Streak: ${s.snap.progress.streak_count} day(s) · Total sessions: ${s.snap.progress.session_counter}", tx_st)
+                    v.row("sum_btns", ui.Box { w: .Hug, gap: 10.0 }) { mut v =>
+                        if s.is_single_card_sprint {
+                            ui_btn(mut v, "sum_next", "Next Card →", .Fixed(132.0), .Fixed(38.0), pri_box, pri_txt, .NextRandomCard)
+                            ui_btn(mut v, "sum_home", "Back to Home", .Fixed(132.0), .Fixed(38.0), sec_box, sec_txt, .Nav(.Home))
+                        } else {
+                            ui_btn(mut v, "sum_home", "Back to Home", .Fixed(132.0), .Fixed(38.0), pri_box, pri_txt, .Nav(.Home))
+                        }
+                    }
+                }
+            }
+        }
+      }
+    }
+}
+
+pub fn draw_dictionary(s: AppState, p: Palette, mut v: ui.View<Msg>) {
+    let card = v.style(card_style(p))
+    let card_el = v.style(card_elevated_style(p))
+    let h1 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(21.0, ui.FACE_BOLD) })
+    let h3 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(13.5, ui.FACE_BOLD) })
+    let word_h = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(26.0, ui.FACE_BOLD) })
+    let ipa_st = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(16.0, ui.FACE_MONO) })
+    let sec_h = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.0, ui.FACE_BOLD) })
+    let body = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(13.5, ui.FACE_REGULAR) })
+    let sub = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(12.5, ui.FACE_REGULAR) })
+    let muted = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
+    let pri_box = v.style(btn_primary_style(p))
+    let pri_txt = v.style(ui.Style { color: .Some(p.accent_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+    let sec_box = v.style(btn_secondary_style(p))
+    let sec_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.5, ui.FACE_MEDIUM) })
+    let warm_box = v.style(btn_warm_style(p))
+    let warm_txt = v.style(ui.Style { color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+    let inp_st = v.style(input_style(p))
+    let wf_st = v.style(ui.Style { bg: .Some(p.accent_soft), radius: 10.0, pad: ui.Insets.xy(14.0, 10.0) })
+    let wf_txt = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(12.5, ui.FACE_MEDIUM) })
+
+    let sel = if s.dict_selected.is_empty() { "world" } else { s.dict_selected }
+    let examples = phonetics.find_spoken_examples(s.corpus, sel)
+    let sp_lbl = if s.dict_speaker_filter.is_empty() { "All speakers  ▾" } else { "${s.dict_speaker_filter}  ▾" }
+
+    // Count queued slips for this word
+    let word_slips: u64 = 0
+    for sl in s.snap.slips {
+        if sl.status is .Queued && phonetics.normalize_word_key(sl.word_or_phrase) == sel {
+            word_slips += 1
+        }
+    }
+
+    // Filter examples by speaker
+    let filtered_idx: Vec<u64> = []
+    for ei in examples.exact_indices {
+        let seg = s.corpus.all_segments[ei]
+        if s.dict_speaker_filter.is_empty() || seg.speaker == s.dict_speaker_filter {
+            filtered_idx.push(ei)
+        }
+    }
+
+    v.col("dict_outer", ui.Box { w: .Fill, align: .Center, pad: ui.Insets.xy(20.0, 20.0) }) { mut v =>
+      v.col("dict_col", ui.Box { w: .Fill, max_w: 768.0, gap: 16.0 }) { mut v =>
+        v.col("d_top", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+            v.text("d_t", "Word Dictionary", h1)
+            v.text("d_s", "UK IPA, pronunciation cues, and spoken examples from your video transcripts (${s.dict.words.len()} words).", muted)
+        }
+
+        // Search bar + Look up button + live autocomplete trigger
+        v.row("d_search", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            v.field("d_inp", "Look up any word (e.g. world, actually, fast, the, sure)...", s.dict_query, ui.FieldSpec { w: .Fill, h: .Fixed(42.0), style: inp_st }, { move q => Msg.SetDictQuery(move q) })
+            ui_btn(mut v, "d_go", "Look up", .Fixed(88.0), .Fixed(42.0), pri_box, pri_txt, .SubmitDictLookup)
+        }
+
+        // 1. Word Header Card (elevated)
+        v.row("d_word_card", ui.Box { w: .Fill, align: .Center, style: card_el }) { mut v =>
+            v.col("d_w_left", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+                v.row("d_w_top", ui.Box { w: .Hug, align: .Center, gap: 8.0 }) { mut v =>
+                    v.text("d_word", sel, word_h)
+                    if word_slips > 0 {
+                        ui_pill(mut v, "d_sl_p", "$word_slips slip", p.accent_warm_soft, p.accent_warm)
+                    }
+                }
+                if phonetics.lookup_word(s.dict, sel) is .Some(entry) {
+                    v.text("d_ipa", std.text.join(entry.variants, "  ·  "), ipa_st)
+                } else {
+                    v.text("d_miss", "Not found in UK dictionary — showing corpus matches if available.", muted)
+                }
+            }
+            ui_btn(mut v, "d_flag", "+ Log Slip", .Fixed(104.0), .Fixed(36.0), warm_box, warm_txt, .OpenSlipForWord(sel.clone()))
+        }
+
+        // 2. Pronunciation Breakdown Card (SSB analyzer + weak-form callout + symbol notes)
+        if phonetics.lookup_word(s.dict, sel) is .Some(entry) {
+            let bd = phonetics.analyze_word_for_modern_ssb(sel, entry.variants)
+            v.col("d_ssb_card", ui.Box { w: .Fill, gap: 10.0, style: card }) { mut v =>
+                v.text("d_ssb_h", "PRONUNCIATION BREAKDOWN", sec_h)
+                if bd.weak_form_note is .Some(wfn) {
+                    v.col("d_wf", ui.Box { w: .Fill, style: wf_st }) { mut v =>
+                        v.text("d_wft", "Weak vs. Strong Usage: $wfn", wf_txt)
+                    }
+                }
+                if bd.symbol_notes.len() > 0 {
+                    for si in 0..bd.symbol_notes.len() {
+                        let sn = bd.symbol_notes[si]
+                        v.row_ix(si, ui.Box { w: .Fill, gap: 10.0, align: .Center, style: v.style(subcard_style(p)) }) { mut v =>
+                            v.text("sns", sn.symbol, ipa_st)
+                            v.text("snn", sn.note, sub)
+                        }
+                    }
+                }
+                if bd.features.len() == 0 && bd.weak_form_note is .None {
+                    v.text("d_none", "Standard articulation — no special trap flags triggered in isolation.", muted)
+                } else {
+                    for i in 0..bd.features.len() {
+                        v.row_ix(i, ui.Box { w: .Fill, align: .Center, gap: 10.0 }) { mut v =>
+                            ui_pill(mut v, "df_b", bd.features[i].label, p.accent_soft, p.accent_primary)
+                            v.text("df_c", bd.features[i].cue, body)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. YouGlish · UK Accent Card
+        v.row("d_yg_card", ui.Box { w: .Fill, align: .Center, gap: 10.0, style: card }) { mut v =>
+            v.col("yg_l", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                v.text("yg_t", "YouGlish · UK Accent", h3)
+                v.text("yg_s", "Hear native British speakers pronounce \"$sel\" in real YouTube videos.", muted)
+            }
+            ui_btn(mut v, "d_yg", "Open on YouGlish", .Fixed(144.0), .Fixed(36.0), sec_box, sec_txt, .OpenYouGlish)
+        }
+
+        // 4. Spoken Examples from Your Videos (with speaker filter + Show all + clickable rich text!)
+        v.col("d_ex_card", ui.Box { w: .Fill, gap: 10.0, style: card }) { mut v =>
+            v.row("ex_top", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+                v.text("d_ex_h", "SPOKEN EXAMPLES FROM YOUR VIDEOS (${filtered_idx.len()})", sec_h)
+                v.space()
+                ui_btn(mut v, "d_spk", sp_lbl, .Fixed(132.0), .Fixed(30.0), sec_box, sec_txt, .ToggleDropdown(.DictSpeaker))
+            }
+            let cap_n: u64 = if s.dict_show_all { 25 } else { 5 }
+            let show_n = if filtered_idx.len() < cap_n { filtered_idx.len() } else { cap_n }
+            if show_n == 0 {
+                v.text("d_ex_0", "No transcript clips contain \"$sel\" yet.", muted)
+            } else {
+                for i in 0..show_n {
+                    let seg = s.corpus.all_segments[filtered_idx[i]]
+                    v.col_ix(i, ui.Box { w: .Fill, gap: 8.0, style: v.style(subcard_style(p)) }) { mut v =>
+                        v.row("ex_hd", ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                            v.text("ex_m", "${seg.speaker} · ${seg.chapter} · ${fmt_mm_ss(seg.start_sec.to_i64())}–${fmt_mm_ss(seg.end_sec.to_i64())}", muted)
+                            v.space()
+                            ui_btn(mut v, "ex_pl", "▶ Play", .Fixed(70.0), .Fixed(28.0), sec_box, sec_txt, .OpenUrlExternal(media.youtube_url_at(seg.youtube_url, seg.start_sec)))
+                            ui_btn(mut v, "ex_cl", "Clip", .Fixed(56.0), .Fixed(28.0), v.style(btn_ghost_style(p)), sub, .OpenClipInClipper(seg.youtube_url.clone(), seg.start_sec, seg.end_sec, seg.speaker.clone(), seg.text.clone()))
+                        }
+                        draw_speech_tab_rich("ex_tx", seg.text, [sel.clone()], .Plain, s.dict, 14.5, 62, p, mut v)
+                    }
+                }
+                if filtered_idx.len() > 5 {
+                    let tog_lbl = if s.dict_show_all { "Show fewer (top 5)" } else { "Show all ${filtered_idx.len()} examples" }
+                    ui_btn(mut v, "d_more", tog_lbl, .Fill, .Fixed(36.0), sec_box, sec_txt, .ToggleDictShowAll)
+                }
+            }
+        }
+      }
+    }
+}
+
+priv fn draw_minimal_pairs(p: Palette, mut v: ui.View<Msg>) {
+    let sub_st = v.style(subcard_style(p))
+    let pair_st = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.5, ui.FACE_BOLD) })
+    let focus_st = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
+    let pairs: [str; 6] = [
+        "feel / fill",
+        "man / men",
+        "sure / shore",
+        "pull / pool",
+        "better / bedder",
+        "last week / last eek",
+    ]
+    let focuses: [str; 6] = [
+        "Tense /iː/ vs lax /ɪ/ before dark /ɫ/",
+        "Open front /a/ (TRAP) vs mid /ɛ/ (DRESS)",
+        "Merged modern /oː/ (THOUGHT-CURE)",
+        "Lax /ʊ/ vs fronted /ʉw/ (GOOSE)",
+        "Glottal/unvoiced /t/ vs voiced /d/",
+        "Natural alveolar /t/ elision in clusters",
+    ]
+    v.col("mp_list", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+        for i in 0..6u64 {
+            v.row_ix(i, ui.Box { w: .Fill, align: .Center, gap: 12.0, style: sub_st }) { mut v =>
+                v.text("mp_p", pairs[i], pair_st)
+                v.space()
+                v.text("mp_f", focuses[i], focus_st)
+            }
+        }
+    }
+}
+
+priv fn mastery_badge_colors(p: Palette, st: domain.MasteryStatus) -> (ui.Color, ui.Color) {
+    match st {
+        .Untested => (p.bg_subtle, p.ink_muted)
+        .Red => (p.rate_slipped_soft, p.rate_slipped)
+        .Amber => (p.rate_shaky_soft, p.rate_shaky)
+        .Green => (p.rate_clean_soft, p.rate_clean)
+    }
+}
+
+pub fn draw_library(s: AppState, p: Palette, mut v: ui.View<Msg>) {
+    let card = v.style(card_style(p))
+    let sub_st = v.style(subcard_style(p))
+    let h1 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(21.0, ui.FACE_BOLD) })
+    let h3 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(14.0, ui.FACE_BOLD) })
+    let body = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(13.0, ui.FACE_REGULAR) })
+    let body_b = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
+    let link_st = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+    let sub = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
+    let muted = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.5, ui.FACE_REGULAR) })
+    let pri_box = v.style(btn_primary_style(p))
+    let pri_txt = v.style(ui.Style { color: .Some(p.accent_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+    let sec_box = v.style(btn_secondary_style(p))
+    let sec_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) })
+    let ghost_box = v.style(btn_ghost_style(p))
+    let clean_box = v.style(ui.Style { bg: .Some(p.grade_clean_bg), hover_bg: .Some(p.rate_clean_soft), radius: 8.0, pad: ui.Insets.xy(10.0, 0.0) })
+    let clean_txt = v.style(ui.Style { color: .Some(p.grade_clean_ink), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
+    let seg_tray = v.style(ui.Style { bg: .Some(p.bg_subtle), radius: 12.0, pad: ui.Insets.all(4.0) })
+    let seg_act_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
+    let seg_idl_txt = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) })
+    let inp_st = v.style(input_style(p))
+
+    // Counts matching main:LibraryScreen.tsx
+    let vis_n: u64 = 0
+    let cust_n: u64 = 0
+    let hid_n: u64 = 0
+    for c in s.snap.clips {
+        if c.hidden {
+            hid_n += 1
+        } else {
+            vis_n += 1
+            if c.source is .Custom { cust_n += 1 }
+        }
+    }
+    let accent_ids: Set<str> = []
+    for ca in s.snap.clip_analyses {
+        accent_ids.insert(ca.clip_id.clone())
+    }
+    let acc_n = accent_ids.len()
+    let q_slip_n = queued_slip_count(s)
+
+    v.col("lib_outer", ui.Box { w: .Fill, align: .Center, pad: ui.Insets.xy(20.0, 20.0) }) { mut v =>
+      v.col("lib_col", ui.Box { w: .Fill, max_w: 1020.0, gap: 16.0 }) { mut v =>
+        // Header matching LibraryScreen.tsx
+        v.row("lib_head", ui.Box { w: .Fill, align: .Center, gap: 10.0 }) { mut v =>
+            v.col("lib_ht", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                v.text("lib_t", "Library & Progress", h1)
+                v.text("lib_s", "Browse clips, manage hidden or custom clips, review slips, and jump into weak features.", muted)
+            }
+            ui_btn(mut v, "lb_dict", "Word Dictionary", .Fixed(132.0), .Fixed(34.0), sec_box, sec_txt, .Nav(.Dictionary))
+            ui_btn(mut v, "lb_clip", "+ Clip Video", .Fixed(112.0), .Fixed(34.0), pri_box, pri_txt, .Nav(.Clipper))
+        }
+
+        // 4-Tab Switcher matching LibraryScreen.tsx: Accents | Clips (default) | Slip Log | Feature Progress
+        v.row("lib_tabs", ui.Box { w: .Fill, gap: 6.0, style: seg_tray }) { mut v =>
+            ui_btn(mut v, "t_acc", "Accents ($acc_n)", .Fill, .Fixed(34.0), v.style(btn_seg_style(p, s.library_tab is .Accents)), if s.library_tab is .Accents { seg_act_txt } else { seg_idl_txt }, .SetLibraryTab(.Accents))
+            ui_btn(mut v, "t_clips", "Clips ($vis_n)", .Fill, .Fixed(34.0), v.style(btn_seg_style(p, s.library_tab is .Clips)), if s.library_tab is .Clips { seg_act_txt } else { seg_idl_txt }, .SetLibraryTab(.Clips))
+            ui_btn(mut v, "t_slips", "Slip Log ($q_slip_n)", .Fill, .Fixed(34.0), v.style(btn_seg_style(p, s.library_tab is .Slips)), if s.library_tab is .Slips { seg_act_txt } else { seg_idl_txt }, .SetLibraryTab(.Slips))
+            ui_btn(mut v, "t_prog", "Feature Progress", .Fill, .Fixed(34.0), v.style(btn_seg_style(p, s.library_tab is .Progress)), if s.library_tab is .Progress { seg_act_txt } else { seg_idl_txt }, .SetLibraryTab(.Progress))
+        }
+
+        match s.library_tab {
+            .Accents => {
+                if acc_n == 0 {
+                    v.col("acc_emp", ui.Box { w: .Fill, align: .Center, gap: 6.0, pad: ui.Insets.xy(20.0, 44.0), style: card }) { mut v =>
+                        v.text("ae_t", "No AI-analyzed cards yet", h3)
+                        v.text("ae_s", "Record yourself during a practice session and tap Analyze to track your score trend here.", muted)
+                    }
+                } else {
+                    // Build grouped clip list ordered by latest analysis created_at desc
+                    let g_ids: Vec<str> = []
+                    let g_latest_ts: Vec<i64> = []
+                    for ca in s.snap.clip_analyses {
+                        let found_i: i64 = -1
+                        for gi in 0..g_ids.len() {
+                            if g_ids[gi] == ca.clip_id { found_i = gi.to_i64(); break }
+                        }
+                        if found_i < 0 {
+                            g_ids.push(ca.clip_id.clone())
+                            g_latest_ts.push(ca.created_at)
+                        } else if ca.created_at > g_latest_ts[found_i.to_u64()] {
+                            g_latest_ts[found_i.to_u64()] = ca.created_at
+                        }
+                    }
+                    v.col("acc_list", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
+                        for gi in 0..g_ids.len() {
+                            let cid = g_ids[gi]
+                            let attempts: u64 = 0
+                            let best_sc: i64 = 0
+                            let latest_idx: i64 = -1
+                            let latest_ts: i64 = -1
+                            for ai in 0..s.snap.clip_analyses.len() {
+                                let ca = s.snap.clip_analyses[ai]
+                                if ca.clip_id == cid {
+                                    attempts += 1
+                                    if ca.overall_score > best_sc { best_sc = ca.overall_score }
+                                    if ca.created_at >= latest_ts {
+                                        latest_ts = ca.created_at
+                                        latest_idx = ai.to_i64()
+                                    }
+                                }
+                            }
+                            if latest_idx < 0 { continue }
+                            let latest = s.snap.clip_analyses[latest_idx.to_u64()]
+                            let found_clip: Option<domain.VideoClip> = .None
+                            for c in s.snap.clips {
+                                if c.id == cid { found_clip = .Some(c.clone()); break }
+                            }
+                            let .Some(clip) = found_clip else { continue }
+                            let (bgc, fgc) = score_colors(p, latest.overall_score)
+                            let meta = domain.feature_meta(clip.primary_feat)
+                            v.row_ix(gi, ui.Box { w: .Fill, align: .Start, gap: 12.0, style: card }) { mut v =>
+                                v.col("ac_l", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                                    v.row("ac_top", ui.Box { w: .Hug, align: .Center, gap: 8.0 }) { mut v =>
+                                        ui_pill(mut v, "ac_sc", "${latest.overall_score}/100", bgc, fgc)
+                                        if attempts > 1 {
+                                            v.text("ac_bs", "BEST $best_sc", muted)
+                                        }
+                                        ui_pill(mut v, "ac_ft", meta.label, p.accent_soft, p.accent_primary)
+                                        v.text("ac_at", "$attempts attempt${if attempts == 1 { "" } else { "s" }}", muted)
+                                    }
+                                    v.text("ac_tx", clip.transcript ?? "(no transcript)", body_b)
+                                    v.text("ac_vd", latest.verdict, sub)
+                                    v.text("ac_m", "${clip.speaker ?? "Speaker"}${if (clip.chapter ?? "").is_empty() { "" } else { " · ${clip.chapter ?? ""}" }}", muted)
+                                }
+                                ui_btn(mut v, "ac_pr", "▶ Practice", .Fixed(98.0), .Fixed(34.0), pri_box, pri_txt, .StartClipById(clip.id.clone()))
+                            }
+                        }
+                    }
+                }
+            }
+            .Clips => {
+                // Scope chips + Dictionary link
+                v.row("scope_bar", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+                    let chip_act = v.style(ui.Style { bg: .Some(p.accent_soft), border: .Some(p.accent_primary), border_w: 1.0, radius: 999.0, pad: ui.Insets.xy(12.0, 0.0) })
+                    let chip_warm = v.style(ui.Style { bg: .Some(p.accent_warm_soft), border: .Some(p.accent_warm), border_w: 1.0, radius: 999.0, pad: ui.Insets.xy(12.0, 0.0) })
+                    let chip_idl = v.style(ui.Style { bg: .Some(p.bg_subtle), border: .Some(p.border_subtle), border_w: 1.0, radius: 999.0, pad: ui.Insets.xy(12.0, 0.0) })
+                    let t_acc = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
+                    let t_wrm = v.style(ui.Style { color: .Some(p.accent_warm), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
+                    let t_idl = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) })
+                    ui_btn(mut v, "sc_all", "All Clips ($vis_n)", .Fixed(118.0), .Fixed(30.0), if s.lib_scope is .Visible { chip_act } else { chip_idl }, if s.lib_scope is .Visible { t_acc } else { t_idl }, .SetLibScope(.Visible))
+                    ui_btn(mut v, "sc_cus", "Custom Clips ($cust_n)", .Fixed(132.0), .Fixed(30.0), if s.lib_scope is .Custom { chip_act } else { chip_idl }, if s.lib_scope is .Custom { t_acc } else { t_idl }, .SetLibScope(.Custom))
+                    ui_btn(mut v, "sc_hid", "Hidden Clips ($hid_n)", .Fixed(132.0), .Fixed(30.0), if s.lib_scope is .Hidden { chip_warm } else { chip_idl }, if s.lib_scope is .Hidden { t_wrm } else { t_idl }, .SetLibScope(.Hidden))
+                    v.space()
+                    v.row("d_lnk", ui.Box { w: .Hug, h: .Fixed(28.0), align: .Center }) { mut v =>
+                        v.on_click(.Nav(.Dictionary))
+                        v.text("d_lt", "Search words in Dictionary →", link_st)
+                    }
+                }
+
+                // Filters card: search + speaker dropdown + feature dropdown
+                let sp_lbl = if s.lib_speaker_filter.is_empty() { "All speakers  ▾" } else { "${s.lib_speaker_filter}  ▾" }
+                let ft_lbl = if s.lib_feat_filter >= 0 && s.lib_feat_filter < domain.CORE_FEATURES.len().to_i64() {
+                    "${domain.feature_meta(domain.CORE_FEATURES[s.lib_feat_filter.to_u64()]).label}  ▾"
+                } else {
+                    "All primary features  ▾"
+                }
+                v.col("flt_card", ui.Box { w: .Fill, gap: 10.0, style: card }) { mut v =>
+                    v.field("lib_q", "Filter clips by transcript, speaker, or chapter...", s.library_query, ui.FieldSpec { w: .Fill, h: .Fixed(38.0), style: inp_st }, { move q => Msg.SetLibraryQuery(move q) })
+                    v.row("flt_row", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
+                        ui_btn(mut v, "lf_sp", sp_lbl, .Fill, .Fixed(36.0), sec_box, sec_txt, .ToggleDropdown(.LibSpeaker))
+                        ui_btn(mut v, "lf_ft", ft_lbl, .Fill, .Fixed(36.0), sec_box, sec_txt, .ToggleDropdown(.LibFeature))
+                    }
+                }
+
+                // Filtered clips
+                let q_lower = domain.ascii_lower(s.library_query.trim())
+                let matches: Vec<u64> = []
+                for i in 0..s.snap.clips.len() {
+                    let c = s.snap.clips[i]
+                    if s.lib_scope is .Visible && c.hidden { continue }
+                    if s.lib_scope is .Custom && (!(c.source is .Custom) || c.hidden) { continue }
+                    if s.lib_scope is .Hidden && !c.hidden { continue }
+                    if !s.lib_speaker_filter.is_empty() && (c.speaker ?? "") != s.lib_speaker_filter { continue }
+                    if s.lib_feat_filter >= 0 && s.lib_feat_filter < domain.CORE_FEATURES.len().to_i64() {
+                        if c.primary_feat != domain.CORE_FEATURES[s.lib_feat_filter.to_u64()] { continue }
+                    }
+                    if !q_lower.is_empty() {
+                        let tx_l = domain.ascii_lower(c.transcript ?? "")
+                        let sp_l = domain.ascii_lower(c.speaker ?? "")
+                        let ch_l = domain.ascii_lower(c.chapter ?? "")
+                        let ft_l = domain.ascii_lower(domain.feature_meta(c.primary_feat).label)
+                        if !tx_l.contains(q_lower) && !sp_l.contains(q_lower) && !ch_l.contains(q_lower) && !ft_l.contains(q_lower) {
+                            continue
+                        }
+                    }
+                    matches.push(i)
+                }
+
+                if matches.len() == 0 {
+                    v.col("cl_emp", ui.Box { w: .Fill, align: .Center, gap: 6.0, pad: ui.Insets.xy(20.0, 40.0), style: card }) { mut v =>
+                        v.text("ce_t", if s.lib_scope is .Hidden { "No hidden clips" } else { "No matching clips" }, h3)
+                        v.text("ce_s", if s.lib_scope is .Hidden { "Clips you hide during practice appear here so you can unhide them anytime." } else { "Try clearing filters or add a personal clip in Quick Clipper." }, muted)
+                    }
+                } else {
+                    let show_n = if matches.len() < s.lib_page_limit { matches.len() } else { s.lib_page_limit }
+                    v.col("cl_list", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
+                        for mi in 0..show_n {
+                            let c = s.snap.clips[matches[mi]]
+                            let meta = domain.feature_meta(c.primary_feat)
+                            v.col_ix(mi, ui.Box { w: .Fill, gap: 8.0, style: card }) { mut v =>
+                                v.row("cc_top", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+                                    v.text("cc_sp", c.speaker ?? "Untitled Speaker", body_b)
+                                    if !(c.chapter ?? "").is_empty() {
+                                        v.text("cc_ch", "· ${c.chapter ?? ""}", muted)
+                                    }
+                                    v.text("cc_tm", "[${c.start_sec.to_i64()}s–${c.end_sec.to_i64()}s]", muted)
+                                    ui_pill(mut v, "cc_ft", meta.label, p.accent_soft, p.accent_primary)
+                                    if c.source is .Custom {
+                                        ui_pill(mut v, "cc_cu", "Custom", p.bg_subtle, p.ink_secondary)
+                                    }
+                                    v.space()
+                                    ui_btn(mut v, "cc_pr", "Practice", .Fixed(78.0), .Fixed(30.0), sec_box, sec_txt, .StartClipById(c.id.clone()))
+                                    if c.source is .Custom {
+                                        ui_btn(mut v, "cc_ed", "Edit", .Fixed(56.0), .Fixed(30.0), sec_box, sec_txt, .EditCustomClip(c.id.clone()))
+                                        ui_btn(mut v, "cc_dl", "Del", .Fixed(48.0), .Fixed(30.0), ghost_box, muted, .DeleteCustomClip(c.id.clone()))
+                                    }
+                                    if c.hidden {
+                                        ui_btn(mut v, "cc_uh", "Unhide", .Fixed(72.0), .Fixed(30.0), clean_box, clean_txt, .UnhideClip(c.id.clone()))
+                                    } else {
+                                        ui_btn(mut v, "cc_hd", "Hide", .Fixed(56.0), .Fixed(30.0), ghost_box, muted, .HideClipById(c.id.clone()))
+                                    }
+                                }
+                                if (c.transcript ?? "").is_empty() {
+                                    v.text("cc_nt", "No transcript — opens directly for pure ear shadowing.", muted)
+                                } else {
+                                    v.text("cc_tx", c.transcript ?? "", body)
+                                }
+                            }
+                        }
+                        if matches.len() > show_n {
+                            let rem = matches.len() - show_n
+                            ui_btn(mut v, "cc_more", "Show more ($rem remaining)", .Fill, .Fixed(38.0), sec_box, sec_txt, .LibShowMore)
+                        }
+                    }
+                }
+            }
+            .Slips => {
+                if s.snap.slips.len() == 0 {
+                    v.col("sl_emp", ui.Box { w: .Fill, align: .Center, gap: 6.0, pad: ui.Insets.xy(20.0, 44.0), style: card }) { mut v =>
+                        v.text("se_t", "No slips logged yet", h3)
+                        v.text("se_s", "Use + Log Slip anytime you catch a word drifting so matching clips surface automatically.", muted)
+                    }
+                } else {
+                    // Order queued first, then mastered
+                    let order: Vec<u64> = []
+                    for i in 0..s.snap.slips.len() {
+                        if s.snap.slips[i].status is .Queued { order.push(i) }
+                    }
+                    for i in 0..s.snap.slips.len() {
+                        if s.snap.slips[i].status is .Mastered { order.push(i) }
+                    }
+                    v.col("sl_list", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
+                        for oi in 0..order.len() {
+                            let idx = order[oi]
+                            let sl = s.snap.slips[idx]
+                            let w_norm = domain.ascii_lower(sl.word_or_phrase.trim())
+                            let m_cnt: u64 = 0
+                            for c in s.snap.clips {
+                                if !c.hidden && !w_norm.is_empty() && domain.ascii_lower(c.transcript ?? "").contains(w_norm) {
+                                    m_cnt += 1
+                                }
+                            }
+                            v.col_ix(oi, ui.Box { w: .Fill, gap: 6.0, style: card }) { mut v =>
+                                v.row("sl_top", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+                                    v.row("sl_wl", ui.Box { w: .Hug, h: .Fixed(26.0), align: .Center }) { mut v =>
+                                        v.on_click(.SelectDictWord(sl.word_or_phrase.clone()))
+                                        v.text("sw", sl.word_or_phrase, link_st)
+                                    }
+                                    ui_pill(mut v, "sl_st", sl.status.as_str(), if sl.status is .Mastered { p.accent_soft } else { p.accent_warm_soft }, if sl.status is .Mastered { p.accent_primary } else { p.accent_warm })
+                                    ui_pill(mut v, "sl_ct", "${sl.count}×", p.accent_warm_soft, p.accent_warm)
+                                    v.text("sl_mc", "$m_cnt clip${if m_cnt == 1 { "" } else { "s" }}", muted)
+                                    for fi in 0..sl.features.len() {
+                                        ui_pill(mut v, "sl_f$fi", domain.feature_meta(sl.features[fi]).label, p.accent_soft, p.accent_primary)
+                                    }
+                                    v.space()
+                                    ui_btn(mut v, "sl_p1", "+1", .Fixed(40.0), .Fixed(30.0), sec_box, sec_txt, .IncrementSlip(idx))
+                                    if sl.status is .Mastered {
+                                        ui_btn(mut v, "sl_tg", "Re-queue", .Fixed(86.0), .Fixed(30.0), sec_box, sec_txt, .ToggleSlipStatus(idx))
+                                    } else {
+                                        ui_btn(mut v, "sl_tg", "Mark Mastered", .Fixed(114.0), .Fixed(30.0), clean_box, clean_txt, .ToggleSlipStatus(idx))
+                                    }
+                                    ui_btn(mut v, "sl_dl", "Del", .Fixed(46.0), .Fixed(30.0), ghost_box, muted, .DeleteSlip(idx))
+                                }
+                                if sl.context_note is .Some(note) && !note.trim().is_empty() {
+                                    v.text("sl_nt", note, sub)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .Progress => {
+                let progress_rows = domain.compute_feature_progress(s.snap.rating_events, 12)
+                v.col("mat_card", ui.Box { w: .Fill, gap: 10.0, style: card }) { mut v =>
+                    v.col("mat_hd", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                        v.text("mat_h", "Per-Feature Mastery (Primary Feature Only)", h3)
+                        v.text("mat_s", "Recent Clean % across Drill vs. Live Audit. Click any feature to launch a 5-Card Sprint immediately.", muted)
+                    }
+                    v.row("mat_cols", ui.Box { w: .Fill, gap: 8.0, pad: ui.Insets.xy(10.0, 2.0) }) { mut v =>
+                        v.text("mc_f", "Feature", muted)
+                        v.space()
+                        v.row("mc_dr", ui.Box { w: .Fixed(88.0), justify: .Center }) { mut v => v.text("t", "Drill", muted) }
+                        v.row("mc_lv", ui.Box { w: .Fixed(88.0), justify: .Center }) { mut v => v.text("t", "Live", muted) }
+                    }
+                    for i in 0..progress_rows.len() {
+                        let row = progress_rows[i]
+                        let meta = domain.feature_meta(row.feature)
+                        let d_txt = if row.drill_total == 0 { "—" } else { "${row.drill_clean_rate}%" }
+                        let l_txt = if row.live_total == 0 { "—" } else { "${row.live_clean_rate}%" }
+                        let (dbg, dfg) = mastery_badge_colors(p, row.drill_status)
+                        let (lbg, lfg) = mastery_badge_colors(p, row.live_status)
+                        v.row_ix(i, ui.Box { w: .Fill, align: .Center, gap: 8.0, style: sub_st }) { mut v =>
+                            v.on_click(.StartFeatureSprint(row.feature))
+                            v.col("fp_l", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                                v.text("fl", meta.label, body_b)
+                                v.text("fh", meta.short_hint, muted)
+                            }
+                            v.row("fp_d", ui.Box { w: .Fixed(88.0), h: .Fixed(28.0), align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(dbg), radius: 8.0 }) }) { mut v =>
+                                v.text("dt", d_txt, v.style(ui.Style { color: .Some(dfg), font: ui.Font.sized(12.0, ui.FACE_BOLD) }))
+                            }
+                            v.row("fp_lv", ui.Box { w: .Fixed(88.0), h: .Fixed(28.0), align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(lbg), radius: 8.0 }) }) { mut v =>
+                                v.text("lt", l_txt, v.style(ui.Style { color: .Some(lfg), font: ui.Font.sized(12.0, ui.FACE_BOLD) }))
+                            }
+                        }
+                    }
+                }
+                // Collapsible Minimal Pairs Quick Reference matching LibraryScreen.tsx
+                v.col("mp_card", ui.Box { w: .Fill, gap: 10.0, style: card }) { mut v =>
+                    v.row("mp_hd", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                        v.on_click(.ToggleLibPairs)
+                        v.text("mp_t", if s.lib_show_pairs { "▾  Minimal Pairs Quick Reference (Static)" } else { "▸  Minimal Pairs Quick Reference (Static)" }, h3)
+                    }
+                    if s.lib_show_pairs {
+                        draw_minimal_pairs(p, mut v)
+                    }
+                }
+            }
+        }
+      }
+    }
+}
+
+pub fn draw_clipper(s: AppState, p: Palette, mut v: ui.View<Msg>) {
+    let card = v.style(card_style(p))
+    let h1 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(22.0, ui.FACE_BOLD) })
+    let muted = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(12.5, ui.FACE_REGULAR) })
+    let pri_box = v.style(btn_primary_style(p))
+    let pri_txt = v.style(ui.Style { color: .Some(p.accent_ink), font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD) })
+    let sec_box = v.style(btn_secondary_style(p))
+    let sec_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(13.0, ui.FACE_MEDIUM) })
+    let inp_st = v.style(input_style(p))
+    let feat = domain.CORE_FEATURES[s.clipper_feat_idx % domain.CORE_FEATURES.len()]
+
+    v.col("cl_outer", ui.Box { w: .Fill, align: .Center, pad: ui.Insets.xy(20.0, 20.0) }) { mut v =>
+      v.col("cl_col", ui.Box { w: .Fill, max_w: 840.0, gap: 16.0 }) { mut v =>
+        v.text("cl_t", "Quick Clipper", h1)
+        v.col("cl_card", ui.Box { w: .Fill, gap: 12.0, style: card }) { mut v =>
+            v.text("l1", "YouTube or media URL", muted)
+            v.field("c_url", "https://www.youtube.com/watch?v=...", s.clipper_url, ui.FieldSpec { w: .Fill, h: .Fixed(38.0), style: inp_st }, { move u => Msg.SetClipperUrl(move u) })
+            v.row("c_row2", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
+                v.col("c_sp", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+                    v.text("ls", "Speaker", muted)
+                    v.field("f_sp", "Speaker name", s.clipper_speaker, ui.FieldSpec { w: .Fill, h: .Fixed(38.0), style: inp_st }, { move u => Msg.SetClipperSpeaker(move u) })
+                }
+                v.col("c_st", ui.Box { w: .Fixed(110.0), gap: 4.0 }) { mut v =>
+                    v.text("l_s", "Start (sec)", muted)
+                    v.field("f_st", "0", s.clipper_start, ui.FieldSpec { w: .Fill, h: .Fixed(38.0), style: inp_st }, { move u => Msg.SetClipperStart(move u) })
+                }
+                v.col("c_en", ui.Box { w: .Fixed(110.0), gap: 4.0 }) { mut v =>
+                    v.text("l_e", "End (sec)", muted)
+                    v.field("f_en", "10", s.clipper_end, ui.FieldSpec { w: .Fill, h: .Fixed(38.0), style: inp_st }, { move u => Msg.SetClipperEnd(move u) })
+                }
+            }
+            v.text("l_tx", "Transcript", muted)
+            v.field("f_tx", "Type spoken clip transcript...", s.clipper_transcript, ui.FieldSpec { w: .Fill, h: .Fixed(40.0), style: inp_st }, { move u => Msg.SetClipperTranscript(move u) })
+            v.row("c_foot", ui.Box { w: .Fill, align: .Center, gap: 10.0 }) { mut v =>
+                ui_btn(mut v, "c_feat", "${domain.feature_meta(feat).label}  ▾", .Fixed(186.0), .Fixed(36.0), sec_box, sec_txt, .ToggleDropdown(.ClipperFeature))
+                v.space()
+                ui_btn(mut v, "c_save", "Save Clip to Vault", .Fixed(152.0), .Fixed(38.0), pri_box, pri_txt, .SaveClipperClip)
+            }
+        }
+      }
+    }
+}
+
+priv fn draw_fs_rubric_tile(key: str, label: str, val: i64, p: Palette, mut v: ui.View<Msg>) {
+    let tile_st = v.style(ui.Style { bg: .Some(p.bg_subtle), radius: 8.0, pad: ui.Insets.xy(6.0, 6.0) })
+    let l_st = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(10.0, ui.FACE_MEDIUM) })
+    let v_st = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.0, ui.FACE_BOLD) })
+    v.col(key, ui.Box { w: .Fill, align: .Center, gap: 2.0, style: tile_st }) { mut v =>
+        v.text("l", label, l_st)
+        v.text("v", "$val/20", v_st)
+    }
+}
+
+/// Full 12-column Free Speech studio matching main:src/features/free-speech/FreeSpeechScreen.tsx.
+pub fn draw_free_speech(s: AppState, p: Palette, mut v: ui.View<Msg>) {
+    let card_el = v.style(card_elevated_style(p))
+    let sub_card = v.style(subcard_style(p))
+    let eyebrow = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD) })
+    let h1 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(20.0, ui.FACE_BOLD) })
+    let h3 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(13.0, ui.FACE_BOLD) })
+    let sub = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
+    let muted = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.5, ui.FACE_REGULAR) })
+    let pri_box = v.style(btn_primary_style(p))
+    let pri_txt = v.style(ui.Style { color: .Some(p.accent_ink), font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD) })
+    let warm_box = v.style(btn_warm_style(p))
+    let warm_txt = v.style(ui.Style { color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)), font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD) })
+    let sec_box = v.style(btn_secondary_style(p))
+    let sec_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.5, ui.FACE_MEDIUM) })
+    let seg_tray = v.style(ui.Style { bg: .Some(p.bg_subtle), border: .Some(p.border_subtle), border_w: 1.0, radius: 8.0, pad: ui.Insets.all(2.0) })
+    let seg_act_t = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD) })
+    let seg_idl_t = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.0, ui.FACE_MEDIUM) })
+    let inp_st = v.style(input_style(p))
+    let div_st = v.style(ui.Style { bg: .Some(p.border_subtle) })
+    let rec_label = if s.is_recording { "Stop (${s.recording_sec}s)" } else if s.has_last_take { "Re-record" } else { "Record" }
+    let rec_box = if s.is_recording { warm_box } else { pri_box }
+    let rec_txt = if s.is_recording { warm_txt } else { pri_txt }
+    let st_line = if s.is_recording {
+        "Recording (${s.recording_sec}s)..."
+    } else if s.has_last_take {
+        "Take ready (${s.last_take_sec}s)"
+    } else {
+        "No recording yet"
+    }
+
+    v.col("fs_outer", ui.Box { w: .Fill, align: .Center, pad: ui.Insets.xy(20.0, 20.0) }) { mut v =>
+      v.col("fs_col", ui.Box { w: .Fill, max_w: 1024.0, gap: 16.0 }) { mut v =>
+        // Page Header
+        v.col("fs_hd", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+            v.text("fs_ey", "FREE SPEECH", eyebrow)
+            v.text("fs_t", "Speak freely, get Modern RP feedback", h1)
+            v.text("fs_d", "Record any sentence, add what you said, then let AI judge your accent on its own.", sub)
+        }
+
+        // 12-Col Responsive Split: Left 430px / Right Fill
+        v.row("fs_grid", ui.Box { w: .Fill, align: .Start, gap: 16.0 }) { mut v =>
+            // LEFT COLUMN: Step 1 Record, Step 2 Transcript, Step 3 Analyze
+            v.col("fs_left", ui.Box { w: .Fixed(430.0), gap: 14.0, style: card_el }) { mut v =>
+                v.row("fs_s1h", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                    v.col("fs_s1t", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                        v.text("s1l", "Step 1 · Record", h3)
+                        v.text("s1s", "Start recording, say a sentence naturally, then stop.", muted)
+                    }
+                    ui_btn(mut v, "fs_dice", "Random", .Fixed(72.0), .Fixed(30.0), sec_box, sec_txt, .RollFreeSpeechPrompt)
+                }
+
+                // Recorder box with 24-bar waveform
+                v.col("fs_recbox", ui.Box { w: .Fill, gap: 10.0, style: sub_card }) { mut v =>
+                    v.text("fs_rst", st_line, muted)
+                    let wf_p: f32 = if s.is_recording { s.mic_level } else if s.is_playing_take { s.play_progress } else { 0.0 }
+                    v.row("fs_pb", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, gap: 8.0 }) { mut v =>
+                        ui_btn(mut v, "fs_play", if s.is_playing_take { "■" } else { "▶" }, .Fixed(32.0), .Fixed(30.0), sec_box, sec_txt, .PlayLastTake)
+                        draw_waveform_24("fs_wv", wf_p, s.is_recording, p, mut v)
+                        v.text("fs_dur", fmt_mm_ss(if s.is_recording { s.recording_sec } else { s.last_take_sec }), muted)
+                    }
+                    ui_btn(mut v, "fs_rec", rec_label, .Fill, .Fixed(42.0), rec_box, rec_txt, .ToggleRecord)
+                }
+
+                // Step 2 · Transcript + AI Transcribe + Speech Tab Preview
+                v.col("fs_s2", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+                    v.row("fs_s2h", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                        v.text("s2l", "Step 2 · Transcript", h3)
+                        v.space()
+                        ui_btn(mut v, "fs_tr", if s.free_busy_transcribe { "Transcribing..." } else { "AI Transcribe" }, .Fixed(112.0), .Fixed(30.0), sec_box, sec_txt, .RunFreeTranscribe)
+                    }
+                    v.field("fs_tx", "Type what you said, or use AI Transcribe...", s.free_transcript, ui.FieldSpec { w: .Fill, h: .Fixed(68.0), style: inp_st }, { move t => Msg.SetFreeTranscript(move t) })
+
+                    // Rich Speech Tab preview card
+                    v.col("fs_prev", ui.Box { w: .Fill, gap: 8.0, style: sub_card }) { mut v =>
+                        v.row("fs_ph", ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                            v.text("fs_pl", "TRANSCRIPT", muted)
+                            v.space()
+                            v.row("fs_mt", ui.Box { w: .Hug, h: .Fixed(26.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
+                                ui_btn(mut v, "fm_rh", "Rhythm", .Fixed(56.0), .Fixed(20.0), v.style(btn_seg_style(p, s.free_speech_tab_mode is .Rhythm)), if s.free_speech_tab_mode is .Rhythm { seg_act_t } else { seg_idl_t }, .SetFreeSpeechTabMode(.Rhythm))
+                                ui_btn(mut v, "fm_cu", "Full Cues", .Fixed(68.0), .Fixed(20.0), v.style(btn_seg_style(p, s.free_speech_tab_mode is .Cues)), if s.free_speech_tab_mode is .Cues { seg_act_t } else { seg_idl_t }, .SetFreeSpeechTabMode(.Cues))
+                                ui_btn(mut v, "fm_pl", "Plain", .Fixed(46.0), .Fixed(20.0), v.style(btn_seg_style(p, s.free_speech_tab_mode is .Plain)), if s.free_speech_tab_mode is .Plain { seg_act_t } else { seg_idl_t }, .SetFreeSpeechTabMode(.Plain))
+                            }
+                            draw_guide_button(s, p, "fs_guide", mut v)
+                        }
+                        if s.free_transcript.trim().is_empty() {
+                            v.text("fs_pe", "Your transcript will appear here with notation.", muted)
+                        } else {
+                            draw_speech_tab_rich("fs_st", s.free_transcript, [], s.free_speech_tab_mode, s.dict, 15.0, 36, p, mut v)
+                        }
+                    }
+                }
+
+                // Step 3 · Analyze
+                v.rect("fs_dv", ui.Box { w: .Fill, h: .Fixed(1.0), style: div_st })
+                v.text("s3l", "Step 3 · Analyze", h3)
+                ui_btn(mut v, "fs_ai", if s.free_busy_analyze { "Analyzing..." } else { "✦  AI Analyze" }, .Fill, .Fixed(46.0), pri_box, pri_txt, .RunFreeSpeechDemo)
+            }
+
+            // RIGHT COLUMN: History & 5-Axis Feedback
+            v.col("fs_right", ui.Box { w: .Fill, gap: 14.0, style: card_el }) { mut v =>
+                let n = s.snap.free_speech_analyses.len()
+                if n == 0 {
+                    v.col("fs_emp", ui.Box { w: .Fill, align: .Center, justify: .Center, gap: 8.0, pad: ui.Insets.xy(20.0, 48.0) }) { mut v =>
+                        v.text("fe_t", "Your Free Speech history will appear here", h3)
+                        v.text("fe_s", "Every AI analysis is saved without the audio so you can track your Modern RP scores over time.", muted)
+                    }
+                } else {
+                    let rev_idx = if s.free_history_idx < n { n - 1 - s.free_history_idx } else { n - 1 }
+                    let cur = s.snap.free_speech_analyses[rev_idx]
+                    let (bgc, fgc) = score_colors(p, cur.overall_score)
+                    let best: i64 = 0
+                    for a in s.snap.free_speech_analyses { if a.overall_score > best { best = a.overall_score } }
+
+                    v.row("fh_hd", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                        v.col("fh_ht", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                            v.text("fh_t", "Free Speech History", h3)
+                            v.text("fh_s", "$n saved attempt(s) · audio is never stored", muted)
+                        }
+                        v.row("fh_pg", ui.Box { w: .Hug, h: .Fixed(30.0), align: .Center, gap: 4.0, style: seg_tray }) { mut v =>
+                            ui_btn(mut v, "fh_pv", "‹", .Fixed(26.0), .Fixed(24.0), v.style(btn_ghost_style(p)), sec_txt, .FreeHistoryPrev)
+                            v.text("fh_ct", "${rev_idx + 1} / $n", muted)
+                            ui_btn(mut v, "fh_nx", "›", .Fixed(26.0), .Fixed(24.0), v.style(btn_ghost_style(p)), sec_txt, .FreeHistoryNext)
+                        }
+                    }
+
+                    // Overall score badge row
+                    v.row("fh_sc", ui.Box { w: .Fill, align: .Center, gap: 10.0 }) { mut v =>
+                        ui_pill(mut v, "fh_bd", "${cur.overall_score}/100", bgc, fgc)
+                        if n > 1 { v.text("fh_bs", "Best $best", muted) }
+                    }
+                    v.text("fh_vd", cur.verdict, sub)
+
+                    // 5-axis numeric rubric tiles (/20)
+                    v.row("fh_rub", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                        draw_fs_rubric_tile("fr1", "Vowels", cur.rubric.vowels, p, mut v)
+                        draw_fs_rubric_tile("fr2", "Cons.", cur.rubric.consonants_and_non_rhoticity, p, mut v)
+                        draw_fs_rubric_tile("fr3", "Stress", cur.rubric.stress_and_weak_forms, p, mut v)
+                        draw_fs_rubric_tile("fr4", "Link", cur.rubric.linking_and_rhythm, p, mut v)
+                        draw_fs_rubric_tile("fr5", "Tone", cur.rubric.intonation, p, mut v)
+                    }
+
+                    v.col("fh_tx", ui.Box { w: .Fill, gap: 4.0, style: sub_card }) { mut v =>
+                        v.text("ft_h", "WHAT YOU SAID", muted)
+                        v.text("ft_b", cur.transcript, sub)
+                    }
+
+                    if cur.tips.len() == 0 {
+                        v.text("fh_nt", "No clear Modern RP slips detected in this take.", v.style(ui.Style { color: .Some(p.rate_clean), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) }))
+                    } else {
+                        v.col("fh_tp", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+                            for ti in 0..cur.tips.len() {
+                                let tp = cur.tips[ti]
+                                v.col_ix(ti, ui.Box { w: .Fill, gap: 2.0, style: sub_card }) { mut v =>
+                                    v.text("tp_w", "${tp.word} — You: ${tp.you_did}", h3)
+                                    v.text("tp_f", "Fix: ${tp.fix}", sub)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+      }
+    }
+}
+
+/// Overlay dropdown menus for Home choosers, Card menu, Dictionary speaker/suggestions, Clipper/Slip features.
+pub fn draw_dropdown_overlay(s: AppState, p: Palette, mut v: ui.View<Msg>) {
+    if s.open_dropdown is .None { return }
+    let bg_st = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.25))
+        overlay: true
+        blocks_input: true
+    })
+    let menu_st = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_strong)
+        border_w: 1.0
+        radius: 12.0
+        pad: ui.Insets.all(8.0)
+        shadow_blur: 20.0
+        shadow_dy: 8.0
+        shadow_alpha: if p.dark { 0.45 } else { 0.14 }
+    })
+    let hd_st = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.0, ui.FACE_BOLD) })
+    let opt_st = v.style(ui.Style { bg: .Some(p.bg_surface), hover_bg: .Some(p.bg_hover), radius: 8.0, pad: ui.Insets.xy(10.0, 0.0) })
+    let opt_act_st = v.style(ui.Style { bg: .Some(p.accent_soft), hover_bg: .Some(p.accent_soft), radius: 8.0, pad: ui.Insets.xy(10.0, 0.0) })
+    let opt_t = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(13.0, ui.FACE_MEDIUM) })
+    let opt_act_t = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
+    let muted = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.5, ui.FACE_REGULAR) })
+
+    v.col("dd_bg", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: bg_st }) { mut v =>
+        v.on_click(.CloseDropdown)
+        v.col("dd_box", ui.Box { w: .Fixed(360.0), max_h: 460.0, gap: 4.0, style: menu_st }) { mut v =>
+            match s.open_dropdown {
+                .SprintFeature => {
+                    v.text("dh", "SELECT FEATURE FILTER", hd_st)
+                    ui_btn(mut v, "df_all", if s.sprint_feat_idx < 0 { "✓  Any feature" } else { "Any feature" }, .Fill, .Fixed(34.0), if s.sprint_feat_idx < 0 { opt_act_st } else { opt_st }, if s.sprint_feat_idx < 0 { opt_act_t } else { opt_t }, .SelectSprintFeat(-1))
+                    for i in 0..domain.CORE_FEATURES.len() {
+                        let f = domain.CORE_FEATURES[i]
+                        let act = s.sprint_feat_idx == i.to_i64()
+                        let lbl = if act { "✓  ${domain.feature_meta(f).label}" } else { domain.feature_meta(f).label }
+                        ui_btn(mut v, "df_$i", lbl, .Fill, .Fixed(32.0), if act { opt_act_st } else { opt_st }, if act { opt_act_t } else { opt_t }, .SelectSprintFeat(i.to_i64()))
+                    }
+                }
+                .SprintSpeaker => {
+                    v.text("dh", "SELECT SPEAKER FILTER", hd_st)
+                    ui_btn(mut v, "ds_all", if s.sprint_speaker_idx < 0 { "✓  Any speaker" } else { "Any speaker" }, .Fill, .Fixed(34.0), if s.sprint_speaker_idx < 0 { opt_act_st } else { opt_st }, if s.sprint_speaker_idx < 0 { opt_act_t } else { opt_t }, .SelectSprintSpeaker(-1))
+                    let show_n = if s.speakers.len() < 12 { s.speakers.len() } else { 12 }
+                    for i in 0..show_n {
+                        let act = s.sprint_speaker_idx == i.to_i64()
+                        let lbl = if act { "✓  ${s.speakers[i]}" } else { s.speakers[i].clone() }
+                        ui_btn(mut v, "ds_$i", lbl, .Fill, .Fixed(32.0), if act { opt_act_st } else { opt_st }, if act { opt_act_t } else { opt_t }, .SelectSprintSpeaker(i.to_i64()))
+                    }
+                }
+                .CardMenu => {
+                    v.text("dh", "CARD ACTIONS", hd_st)
+                    if s.is_single_card_sprint {
+                        ui_btn(mut v, "cm_nx", "Next", .Fill, .Fixed(36.0), opt_st, opt_t, .NextRandomCard)
+                    }
+                    ui_btn(mut v, "cm_hd", "Hide clip", .Fill, .Fixed(36.0), opt_st, opt_t, .HideCurrentClip)
+                    ui_btn(mut v, "cm_ex", "Exit to Home", .Fill, .Fixed(36.0), opt_st, opt_t, .Nav(.Home))
+                }
+                .LibSpeaker => {
+                    v.text("dh", "FILTER CLIPS BY SPEAKER", hd_st)
+                    ui_btn(mut v, "ls_all", if s.lib_speaker_filter.is_empty() { "✓  All speakers" } else { "All speakers" }, .Fill, .Fixed(34.0), if s.lib_speaker_filter.is_empty() { opt_act_st } else { opt_st }, if s.lib_speaker_filter.is_empty() { opt_act_t } else { opt_t }, .SelectLibSpeaker(""))
+                    let show_n = if s.speakers.len() < 12 { s.speakers.len() } else { 12 }
+                    for i in 0..show_n {
+                        let act = s.lib_speaker_filter == s.speakers[i]
+                        let lbl = if act { "✓  ${s.speakers[i]}" } else { s.speakers[i].clone() }
+                        ui_btn(mut v, "ls_$i", lbl, .Fill, .Fixed(32.0), if act { opt_act_st } else { opt_st }, if act { opt_act_t } else { opt_t }, .SelectLibSpeaker(s.speakers[i].clone()))
+                    }
+                }
+                .LibFeature => {
+                    v.text("dh", "FILTER CLIPS BY PRIMARY FEATURE", hd_st)
+                    ui_btn(mut v, "lft_all", if s.lib_feat_filter < 0 { "✓  All primary features" } else { "All primary features" }, .Fill, .Fixed(34.0), if s.lib_feat_filter < 0 { opt_act_st } else { opt_st }, if s.lib_feat_filter < 0 { opt_act_t } else { opt_t }, .SelectLibFeat(-1))
+                    for i in 0..domain.CORE_FEATURES.len() {
+                        let f = domain.CORE_FEATURES[i]
+                        let act = s.lib_feat_filter == i.to_i64()
+                        let lbl = if act { "✓  ${domain.feature_meta(f).label}" } else { domain.feature_meta(f).label }
+                        ui_btn(mut v, "lft_$i", lbl, .Fill, .Fixed(32.0), if act { opt_act_st } else { opt_st }, if act { opt_act_t } else { opt_t }, .SelectLibFeat(i.to_i64()))
+                    }
+                }
+                .DictSpeaker => {
+                    v.text("dh", "FILTER EXAMPLES BY SPEAKER", hd_st)
+                    ui_btn(mut v, "dks_all", if s.dict_speaker_filter.is_empty() { "✓  All speakers" } else { "All speakers" }, .Fill, .Fixed(34.0), if s.dict_speaker_filter.is_empty() { opt_act_st } else { opt_st }, if s.dict_speaker_filter.is_empty() { opt_act_t } else { opt_t }, .SelectDictSpeaker(""))
+                    let show_n = if s.speakers.len() < 12 { s.speakers.len() } else { 12 }
+                    for i in 0..show_n {
+                        let act = s.dict_speaker_filter == s.speakers[i]
+                        let lbl = if act { "✓  ${s.speakers[i]}" } else { s.speakers[i].clone() }
+                        ui_btn(mut v, "dks_$i", lbl, .Fill, .Fixed(32.0), if act { opt_act_st } else { opt_st }, if act { opt_act_t } else { opt_t }, .SelectDictSpeaker(s.speakers[i].clone()))
+                    }
+                }
+                .DictSuggest => {
+                    let suggs = phonetics.search_suggestions(s.dict, s.dict_query, s.corpus.counts, 10)
+                    v.text("dh", "SUGGESTIONS (${suggs.len()})", hd_st)
+                    if suggs.len() == 0 {
+                        v.text("ds_0", "No matches for \"${s.dict_query}\"", muted)
+                    } else {
+                        for i in 0..suggs.len() {
+                            let sg = suggs[i]
+                            let ipa = if sg.variants.len() > 0 { sg.variants[0].clone() } else { "" }
+                            v.row_ix(i, ui.Box { w: .Fill, h: .Fixed(36.0), align: .Center, gap: 8.0, style: opt_st }) { mut v =>
+                                v.on_click(.SelectDictWord(sg.word.clone()))
+                                v.text("sw", sg.word, opt_t)
+                                v.text("si", ipa, muted)
+                                v.space()
+                                if sg.clip_count > 0 {
+                                    ui_pill(mut v, "sc", "${sg.clip_count} clips", p.accent_soft, p.accent_primary)
+                                }
+                            }
+                        }
+                    }
+                }
+                .ClipperFeature => {
+                    v.text("dh", "SELECT PRIMARY FEATURE", hd_st)
+                    for i in 0..domain.CORE_FEATURES.len() {
+                        let f = domain.CORE_FEATURES[i]
+                        let act = (s.clipper_feat_idx % domain.CORE_FEATURES.len()) == i
+                        ui_btn(mut v, "cf_$i", if act { "✓  ${domain.feature_meta(f).label}" } else { domain.feature_meta(f).label }, .Fill, .Fixed(32.0), if act { opt_act_st } else { opt_st }, if act { opt_act_t } else { opt_t }, .SelectClipperFeat(i))
+                    }
+                }
+                .SlipFeature => {
+                    v.text("dh", "SELECT FEATURE", hd_st)
+                    for i in 0..domain.CORE_FEATURES.len() {
+                        let f = domain.CORE_FEATURES[i]
+                        let act = (s.slip_feat_idx % domain.CORE_FEATURES.len()) == i
+                        ui_btn(mut v, "sf_$i", if act { "✓  ${domain.feature_meta(f).label}" } else { domain.feature_meta(f).label }, .Fill, .Fixed(32.0), if act { opt_act_st } else { opt_st }, if act { opt_act_t } else { opt_t }, .SelectSlipFeat(i))
+                    }
+                }
+                .None => {}
+            }
+            ui_btn(mut v, "dd_cl", "Cancel", .Fill, .Fixed(32.0), v.style(btn_ghost_style(p)), muted, .CloseDropdown)
+        }
+    }
+}
+
+pub fn draw_modal_overlay(s: AppState, p: Palette, mut v: ui.View<Msg>) {
+    if s.modal is .None { return }
+    let backdrop_st = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.52))
+        overlay: true
+        blocks_input: true
+    })
+    let ov_st = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_strong)
+        border_w: 1.0
+        radius: 16.0
+        pad: ui.Insets.all(22.0)
+        shadow_blur: 24.0
+        shadow_dy: 8.0
+        shadow_alpha: if p.dark { 0.48 } else { 0.16 }
+    })
+    let h2 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(17.0, ui.FACE_BOLD) })
+    let ipa_st = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(14.5, ui.FACE_MONO) })
+    let muted = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(12.5, ui.FACE_REGULAR) })
+    let sub = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(12.5, ui.FACE_REGULAR) })
+    let pri_box = v.style(btn_primary_style(p))
+    let pri_txt = v.style(ui.Style { color: .Some(p.accent_ink), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
+    let warm_box = v.style(btn_warm_style(p))
+    let warm_txt = v.style(ui.Style { color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+    let sec_box = v.style(btn_secondary_style(p))
+    let sec_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(13.0, ui.FACE_MEDIUM) })
+    let inp_st = v.style(input_style(p))
+
+    v.col("modal_bg", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: backdrop_st }) { mut v =>
+      v.col("modal_ov", ui.Box { w: .Fixed(512.0), gap: 12.0, style: ov_st }) { mut v =>
+        match s.modal {
+            .AccountSync => {
+                v.text("m_t", "Google Sign-In & Cloud Sync (accent-11ce1)", h2)
+                v.text("m_s", "Status: ${s.sync_status.label()}${if s.sync_uid.is_empty() { "" } else { " · UID: ${s.sync_uid}" }}", muted)
+                v.field("sy_em", "Firebase email", s.sync_email_draft, ui.FieldSpec { w: .Fill, h: .Fixed(36.0), style: inp_st }, { move e => Msg.SetSyncEmailDraft(move e) })
+                v.field("sy_pw", "Password", s.sync_pass_draft, ui.FieldSpec { w: .Fill, h: .Fixed(36.0), style: inp_st }, { move pw => Msg.SetSyncPassDraft(move pw) })
+                v.field("sy_tok", "Or Firebase refresh token", s.sync_refresh_draft, ui.FieldSpec { w: .Fill, h: .Fixed(36.0), style: inp_st }, { move t => Msg.SetSyncTokenDraft(move t) })
+                v.row("m_b1", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                    ui_btn(mut v, "sy_ep", if s.sync_busy { "..." } else { "Sign In" }, .Fixed(82.0), .Fixed(34.0), pri_box, pri_txt, .SignInEmailPassword)
+                    ui_btn(mut v, "sy_web", "Google Web", .Fixed(102.0), .Fixed(34.0), sec_box, sec_txt, .OpenGoogleAuth)
+                    ui_btn(mut v, "sy_conn", "Use Token", .Fixed(92.0), .Fixed(34.0), sec_box, sec_txt, .ConnectFirebaseSync)
+                    ui_btn(mut v, "sy_pull", "Pull", .Fixed(60.0), .Fixed(34.0), sec_box, sec_txt, .PullCloudSync)
+                    ui_btn(mut v, "sy_now", "Sync", .Fixed(64.0), .Fixed(34.0), pri_box, pri_txt, .SyncNow)
+                }
+                v.row("m_b2", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+                    ui_btn(mut v, "m_exp", "Export JSON", .Fixed(106.0), .Fixed(32.0), sec_box, sec_txt, .ExportBackup)
+                    ui_btn(mut v, "m_imp", "Import JSON", .Fixed(106.0), .Fixed(32.0), sec_box, sec_txt, .ImportBackup)
+                    v.space()
+                    if !s.sync_uid.is_empty() {
+                        ui_btn(mut v, "sy_out", "Sign Out", .Fixed(82.0), .Fixed(32.0), sec_box, sec_txt, .SignOutSync)
+                    }
+                    ui_btn(mut v, "m_close", "Close", .Fixed(72.0), .Fixed(32.0), sec_box, sec_txt, .CloseModal)
+                }
+            }
+            .AiSettings => {
+                v.text("m_t", "AI Settings (Gemini)", h2)
+                v.text("m_s", "Enter your Gemini API key (non-blocking background HTTPS via curl).", muted)
+                v.field("m_key", "AIza...", s.api_key_draft, ui.FieldSpec { w: .Fill, h: .Fixed(38.0), style: inp_st }, { move k => Msg.SetApiKeyDraft(move k) })
+                v.row("m_b", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+                    ui_btn(mut v, "m_save", "Save Key", .Fixed(104.0), .Fixed(36.0), pri_box, pri_txt, .SaveAiSettings)
+                    ui_btn(mut v, "m_close", "Close", .Fixed(76.0), .Fixed(36.0), sec_box, sec_txt, .CloseModal)
+                }
+            }
+            .Backup => {
+                v.text("m_t", "Local Backup (JSON)", h2)
+                v.text("m_s", "Path: ${s.backup_path} (compatible with web backups).", muted)
+                v.row("m_b", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+                    ui_btn(mut v, "m_exp", "Export JSON", .Fixed(116.0), .Fixed(36.0), pri_box, pri_txt, .ExportBackup)
+                    ui_btn(mut v, "m_imp", "Import JSON", .Fixed(116.0), .Fixed(36.0), sec_box, sec_txt, .ImportBackup)
+                    ui_btn(mut v, "m_close", "Close", .Fixed(76.0), .Fixed(36.0), sec_box, sec_txt, .CloseModal)
+                }
+            }
+            .LogSlip => {
+                let sf = domain.CORE_FEATURES[s.slip_feat_idx % domain.CORE_FEATURES.len()]
+                v.text("m_t", "Log Pronunciation Slip", h2)
+                v.field("sl_w", "Word or phrase (e.g. schedule)", s.slip_word, ui.FieldSpec { w: .Fill, h: .Fixed(38.0), style: inp_st }, { move w => Msg.SetSlipWord(move w) })
+                v.field("sl_n", "Context note (optional)", s.slip_note, ui.FieldSpec { w: .Fill, h: .Fixed(38.0), style: inp_st }, { move n => Msg.SetSlipNote(move n) })
+                ui_btn(mut v, "sl_f", "${domain.feature_meta(sf).label}  ▾", .Fill, .Fixed(36.0), sec_box, sec_txt, .ToggleDropdown(.SlipFeature))
+                v.row("m_b", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+                    ui_btn(mut v, "m_sub", "Save Slip", .Fixed(104.0), .Fixed(36.0), pri_box, pri_txt, .SubmitSlip)
+                    ui_btn(mut v, "m_close", "Cancel", .Fixed(82.0), .Fixed(36.0), sec_box, sec_txt, .CloseModal)
+                }
+            }
+            .Guide => {
+                v.text("m_t", "Speech Tab Reading Guide", h2)
+                v.text("m_1", "ɫ Dark L · ʔ Glottal T · ʰ Aspiration · ¦ Pre-fortis Clipping", muted)
+                v.text("m_2", "Video: pauses & speaker cues · Plain: lens only · Cues: all markers · Rhythm: stress + weak forms", muted)
+                ui_btn(mut v, "m_close", "Close", .Fixed(76.0), .Fixed(34.0), sec_box, sec_txt, .CloseModal)
+            }
+            .WordPopover => {
+                let wkey = s.popover_word
+                v.row("wp_hd", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                    v.text("m_t", wkey, h2)
+                    v.space()
+                    ui_btn(mut v, "wp_x", "✕", .Fixed(28.0), .Fixed(28.0), v.style(btn_ghost_style(p)), muted, .CloseModal)
+                }
+                if phonetics.lookup_word(s.dict, wkey) is .Some(entry) {
+                    v.text("wp_ipa", std.text.join(entry.variants, ", "), ipa_st)
+                    let bd = phonetics.analyze_word_for_modern_ssb(wkey, entry.variants)
+                    if bd.weak_form_note is .Some(wfn) {
+                        v.col("wp_wf", ui.Box { w: .Fill, style: v.style(ui.Style { bg: .Some(p.accent_soft), radius: 10.0, pad: ui.Insets.all(10.0) }) }) { mut v =>
+                            v.text("wp_wft", wfn, v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) }))
+                        }
+                    }
+                    if bd.features.len() > 0 {
+                        v.col("wp_ft", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                            for fi in 0..bd.features.len() {
+                                v.row_ix(fi, ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                                    ui_pill(mut v, "wfp", bd.features[fi].label, p.accent_soft, p.accent_primary)
+                                    v.text("wfc", bd.features[fi].cue, sub)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    v.text("wp_miss", "No exact UK IPA entry found for \"$wkey\".", muted)
+                }
+                let ex_cnt = phonetics.find_spoken_examples(s.corpus, wkey).exact_indices.len()
+                v.row("wp_act", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+                    ui_btn(mut v, "wp_sl", "+ Log Slip", .Fixed(104.0), .Fixed(34.0), warm_box, warm_txt, .OpenSlipForWord(wkey.clone()))
+                    v.space()
+                    ui_btn(mut v, "wp_go", if ex_cnt > 0 { "Open in Dictionary ($ex_cnt)" } else { "Open in Dictionary" }, .Fixed(196.0), .Fixed(34.0), pri_box, pri_txt, .SelectDictWord(wkey.clone()))
+                }
+            }
+            .None => {}
+        }
+      }
+    }
+}
+
+pub fn draw(s: AppState, mut v: ui.View<Msg>) {
+    let p = palette(s.dark_mode)
+    let root_st = v.style(ui.Style { bg: .Some(p.bg_canvas) })
+    let foot_st = v.style(ui.Style { bg: .Some(p.bg_surface), border: .Some(p.border_subtle), border_w: 1.0, pad: ui.Insets.xy(18.0, 0.0) })
+    let foot_txt = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.5, ui.FACE_REGULAR) })
+
+    v.stack("root_stack", ui.Box { w: .Fill, h: .Fill, style: root_st }) { mut v =>
+        v.col("shell", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            draw_header(s, p, mut v)
+            match s.route {
+                .Home => {
+                    v.scroll("scroll_home", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                        draw_home(s, p, mut v)
+                    }
+                }
+                .Session => {
+                    v.scroll("scroll_sess", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                        draw_session(s, p, mut v)
+                    }
+                }
+                .Library => {
+                    v.scroll("scroll_lib", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                        draw_library(s, p, mut v)
+                    }
+                }
+                .Clipper => {
+                    v.scroll("scroll_clip", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                        draw_clipper(s, p, mut v)
+                    }
+                }
+                .Dictionary => {
+                    v.scroll("scroll_dict", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                        draw_dictionary(s, p, mut v)
+                    }
+                }
+                .FreeSpeech => {
+                    v.scroll("scroll_free", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                        draw_free_speech(s, p, mut v)
+                    }
+                }
+            }
+            v.row("footer_slot", ui.Box { w: .Fill, h: .Fixed(26.0), align: .Center, style: foot_st }) { mut v =>
+                v.text("f_status", s.status_msg, foot_txt)
+                v.space()
+                v.text("f_counts", "${visible_clip_count(s)} clips · ${s.dict.words.len()} words · ${s.sync_status.label()}", foot_txt)
+            }
+        }
+        draw_modal_overlay(s, p, mut v)
+        draw_dropdown_overlay(s, p, mut v)
+    }
+}

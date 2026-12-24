@@ -1,0 +1,269 @@
+namespace phonetics
+
+@derive(Copy, Eq)
+pub enum SpeechTabMode {
+    Plain
+    Rhythm
+    Cues
+    Video
+}
+
+pub fn SpeechTabMode.as_str(m: SpeechTabMode) -> str {
+    match m {
+        .Plain => "plain"
+        .Rhythm => "rhythm"
+        .Cues => "cues"
+        .Video => "video"
+    }
+}
+
+pub fn speech_tab_mode_from_str(s: str) -> SpeechTabMode {
+    match s {
+        "plain" => .Plain
+        "cues" => .Cues
+        "video" => .Video
+        _ => .Rhythm
+    }
+}
+
+pub struct InlineCuePlacement {
+    pub feature: domain.FeatureTag
+    pub pos: u64
+    pub symbol: str
+}
+
+pub struct StressSpan {
+    pub is_syllable: bool
+    pub start: u64
+    pub end: u64
+}
+
+pub struct SpeechTabSegment {
+    pub is_word: bool
+    pub text: str
+    pub normalized: str
+    pub is_weak_form: bool
+    pub is_active_match: bool
+    pub stress_span: Option<StressSpan>
+    pub cues: Vec<InlineCuePlacement>
+}
+
+priv fn is_word_cp(ch: u32) -> bool {
+    (ch >= 'a' && ch <= 'z')
+        || (ch >= 'A' && ch <= 'Z')
+        || (ch >= '0' && ch <= '9')
+        || ch == '\''
+        || ch == '-'
+        || ch == 0x2019
+        || ch == 0x2018
+        || ch == 0x02BC
+}
+
+priv fn is_ortho_vowel(b: u8) -> bool {
+    b == 'a' || b == 'e' || b == 'i' || b == 'o' || b == 'u' || b == 'y'
+}
+
+priv fn locate_stress_span(surface: str, ipa: str) -> Option<StressSpan> {
+    if surface.is_empty() { return .None }
+    let lower = domain.ascii_lower(surface)
+    // Count syllables & find primary stress index in IPA
+    let cps: Vec<str> = []
+    for ch in ipa.chars() {
+        if ch == '/' || ch == 0x0361 || ch == 0x035C || ch == ' ' || ch == '.' || ch == '-' { continue }
+        cps.push(domain.encode_cp(ch))
+    }
+    let syl_count: u64 = 0
+    let primary: i64 = -1
+    let pending = false
+    let i: u64 = 0
+    loop {
+        if i >= cps.len() { break }
+        let ch = cps[i]
+        if ch == "ˈ" { pending = true; i += 1; continue }
+        if ch == "ˌ" { pending = false; i += 1; continue }
+        if i + 1 < cps.len() {
+            let pair = "$ch${cps[i + 1]}"
+            if is_multi_vowel(pair) || is_syllabic(pair) {
+                if pending && primary < 0 { primary = syl_count.to_i64() }
+                pending = false
+                syl_count += 1
+                i += 2
+                continue
+            }
+        }
+        if is_single_vowel(ch) {
+            if pending && primary < 0 { primary = syl_count.to_i64() }
+            pending = false
+            syl_count += 1
+        }
+        i += 1
+    }
+    if syl_count <= 1 {
+        return .Some(StressSpan { is_syllable: false, start: 0, end: surface.len() })
+    }
+    let target_syl: u64 = if primary >= 0 { primary.to_u64() } else { 0 }
+
+    // Find orthographic vowel groups matching syllables
+    let g_starts: Vec<u64> = []
+    let g_ends: Vec<u64> = []
+    let k: u64 = 0
+    let in_v = false
+    loop {
+        if k >= lower.len() { break }
+        let v = is_ortho_vowel(lower.byte(k))
+        if v && !in_v {
+            g_starts.push(k)
+            in_v = true
+        } else if !v && in_v {
+            g_ends.push(k)
+            in_v = false
+        }
+        k += 1
+    }
+    if in_v { g_ends.push(lower.len()) }
+    if g_starts.len() == 0 || target_syl >= g_starts.len() {
+        return .Some(StressSpan { is_syllable: false, start: 0, end: surface.len() })
+    }
+    let st = g_starts[target_syl]
+    let en = g_ends[target_syl]
+    if st > 0 && !is_ortho_vowel(lower.byte(st - 1)) {
+        st -= 1
+    }
+    if en < lower.len() && !is_ortho_vowel(lower.byte(en)) {
+        en += 1
+    }
+    if !surface.is_char_boundary(st) || !surface.is_char_boundary(en) || en <= st {
+        return .Some(StressSpan { is_syllable: false, start: 0, end: surface.len() })
+    }
+    .Some(StressSpan { is_syllable: true, start: st, end: en })
+}
+
+priv fn build_word_cues(surface: str, breakdown: WordSsbBreakdown, include_all: bool) -> Vec<InlineCuePlacement> {
+    if !include_all { return [] }
+    let cues: Vec<InlineCuePlacement> = []
+    let lower = domain.ascii_lower(surface)
+    for df in breakdown.features {
+        match df.feature {
+            .DarkL => {
+                let pos = surface.len()
+                let idx = lower.len()
+                loop {
+                    if idx == 0 { break }
+                    idx -= 1
+                    if lower.byte(idx) == 'l' { pos = idx + 1; break }
+                }
+                cues.push(InlineCuePlacement { feature: .DarkL, pos, symbol: "ɫ" })
+            }
+            .GlottalT => {
+                let pos = surface.len()
+                let idx = lower.len()
+                loop {
+                    if idx == 0 { break }
+                    idx -= 1
+                    if lower.byte(idx) == 't' { pos = idx + 1; break }
+                }
+                cues.push(InlineCuePlacement { feature: .GlottalT, pos, symbol: "ʔ" })
+            }
+            .Aspiration => {
+                let pos: u64 = 1
+                for i in 0..lower.len() {
+                    let b = lower.byte(i)
+                    if b == 'p' || b == 't' || b == 'k' { pos = i + 1; break }
+                }
+                if pos > surface.len() { pos = surface.len() }
+                cues.push(InlineCuePlacement { feature: .Aspiration, pos, symbol: "ʰ" })
+            }
+            .Clipping => {
+                cues.push(InlineCuePlacement { feature: .Clipping, pos: surface.len(), symbol: "¦" })
+            }
+            _ => {}
+        }
+    }
+    cues
+}
+
+priv fn word_in_list(norm: str, words: [str]) -> bool {
+    for w in words {
+        if normalize_word_key(w) == norm { return true }
+    }
+    false
+}
+
+priv fn flush_sep_seg(mut segs: Vec<SpeechTabSegment>, mut s: str) {
+    if !s.is_empty() {
+        segs.push(SpeechTabSegment {
+            is_word: false
+            text: s.clone()
+            normalized: ""
+            is_weak_form: false
+            is_active_match: false
+            stress_span: .None
+            cues: []
+        })
+        s = ""
+    }
+}
+
+priv fn flush_word_seg(
+    mut segs: Vec<SpeechTabSegment>,
+    mut w: str,
+    active_words: [str],
+    mode: SpeechTabMode,
+    include_cues: bool,
+    dict: DictionaryIndex,
+) {
+    if w.is_empty() { return }
+    let norm = normalize_word_key(w)
+    let is_weak = weak_form_note_for(norm) is .Some(_)
+    let is_match = word_in_list(norm, active_words)
+    let variants: Vec<str> = match lookup_word(dict, norm) {
+        .Some(entry) => entry.variants
+        .None => []
+    }
+    let breakdown = analyze_word_for_modern_ssb(norm, variants)
+    let stress: Option<StressSpan> = if is_weak || mode is .Plain {
+        .None
+    } else if variants.len() > 0 {
+        locate_stress_span(w, variants[0])
+    } else {
+        .None
+    }
+    let cues = build_word_cues(w, breakdown, include_cues)
+    segs.push(SpeechTabSegment {
+        is_word: true
+        text: w.clone()
+        normalized: norm
+        is_weak_form: is_weak
+        is_active_match: is_match
+        stress_span: stress
+        cues
+    })
+    w = ""
+}
+
+pub fn build_speech_tab_segments(
+    text: str,
+    active_words: [str],
+    mode: SpeechTabMode,
+    dict: DictionaryIndex,
+) -> Vec<SpeechTabSegment> {
+    let segs: Vec<SpeechTabSegment> = []
+    if text.is_empty() { return segs }
+
+    let include_cues = mode is .Cues || mode is .Video
+    let tok = ""
+    let sep = ""
+
+    for ch in text.chars() {
+        if is_word_cp(ch) {
+            flush_sep_seg(mut segs, mut sep)
+            tok.push(domain.encode_cp(ch))
+        } else {
+            flush_word_seg(mut segs, mut tok, active_words, mode, include_cues, dict)
+            sep.push(domain.encode_cp(ch))
+        }
+    }
+    flush_word_seg(mut segs, mut tok, active_words, mode, include_cues, dict)
+    flush_sep_seg(mut segs, mut sep)
+    segs
+}

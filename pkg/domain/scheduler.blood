@@ -1,0 +1,407 @@
+namespace domain
+
+pub const DAY_MS: i64 = 86_400_000
+pub const HALF_HOUR_MS: i64 = 1_800_000
+
+pub fn create_initial_srs(now: i64) -> SrsState {
+    SrsState {
+        interval: 0
+        ease: 2.5
+        repetitions: 0
+        due_at: now
+        history: []
+    }
+}
+
+priv fn round_ease(ease: f64) -> f64 {
+    let scaled = round_f64_to_i64(ease * 100.0)
+    scaled.to_f64() / 100.0
+}
+
+pub fn apply_rating(prev: SrsState, rating: Rating, now: i64) -> SrsState {
+    let interval = prev.interval
+    let ease = prev.ease
+    let repetitions = prev.repetitions
+
+    match rating {
+        .Clean => {
+            repetitions += 1
+            if repetitions == 1 { interval = 1 }
+            else if repetitions == 2 { interval = 3 }
+            else {
+                let next_i = round_f64_to_i64(interval.to_f64() * ease)
+                interval = if next_i > 4 { next_i } else { 4 }
+            }
+            let next_e = round_ease(ease + 0.1)
+            ease = if next_e < 2.8 { next_e } else { 2.8 }
+        }
+        .Shaky => {
+            if repetitions < 1 { repetitions = 1 }
+            let next_i = round_f64_to_i64(interval.to_f64() * 0.5)
+            interval = if next_i > 1 { next_i } else { 1 }
+            let next_e = round_ease(ease - 0.1)
+            ease = if next_e > 1.3 { next_e } else { 1.3 }
+        }
+        .Slipped => {
+            repetitions = 0
+            interval = 0
+            let next_e = round_ease(ease - 0.2)
+            ease = if next_e > 1.3 { next_e } else { 1.3 }
+        }
+    }
+
+    let due_at = if interval == 0 {
+        now + HALF_HOUR_MS
+    } else {
+        now + interval * DAY_MS
+    }
+
+    let hist: Vec<SrsHistoryEntry> = []
+    let start = if prev.history.len() > 29 { prev.history.len() - 29 } else { 0 }
+    for i in start..prev.history.len() {
+        hist.push(prev.history[i])
+    }
+    hist.push(SrsHistoryEntry { at: now, rating })
+
+    SrsState {
+        interval
+        ease
+        repetitions
+        due_at
+        history: hist
+    }
+}
+
+priv fn is_practiced_clip(clip: VideoClip) -> bool {
+    clip.srs.history.len() > 0 || clip.srs.repetitions > 0
+}
+
+priv fn slip_matches_clip(slip: LoggedSlip, clip: VideoClip) -> bool {
+    let .Some(transcript) = clip.transcript else { return false }
+    let word = ascii_lower(slip.word_or_phrase.trim())
+    if word.is_empty() { return false }
+    ascii_lower(transcript).contains(word)
+}
+
+priv fn clip_has_secondary_feat(clip: VideoClip, feat: FeatureTag) -> bool {
+    for g in clip.matches {
+        if g.feature == feat && g.words.len() > 0 { return true }
+    }
+    for f in clip.secondary_feats {
+        if f == feat { return true }
+    }
+    false
+}
+
+priv fn has_slip_feat(slip: LoggedSlip, feat: FeatureTag) -> bool {
+    for f in slip.features {
+        if f == feat { return true }
+    }
+    false
+}
+
+priv fn matches_speaker(clip: VideoClip, filter_speaker: Option<str>) -> bool {
+    let .Some(want) = filter_speaker else { return true }
+    let .Some(actual) = clip.speaker else { return false }
+    actual == want
+}
+
+priv fn sort_queued_slips(slips: [LoggedSlip]) -> Vec<LoggedSlip> {
+    let out: Vec<LoggedSlip> = []
+    for s in slips {
+        if s.status is .Queued {
+            out.push(s.clone())
+        }
+    }
+    // Insertion sort: count desc, created_at desc
+    for i in 1..out.len() {
+        let j = i
+        loop {
+            if j == 0 { break }
+            let a = out[j - 1].clone()
+            let b = out[j].clone()
+            let swap = if b.count != a.count {
+                b.count > a.count
+            } else {
+                b.created_at > a.created_at
+            }
+            if !swap { break }
+            out[j - 1] = b
+            out[j] = a
+            j -= 1
+        }
+    }
+    out
+}
+
+priv fn order_indices_by_due(clips: [VideoClip], indices: [u64], now: i64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for idx in indices { out.push(idx) }
+    for i in 1..out.len() {
+        let j = i
+        loop {
+            if j == 0 { break }
+            let a_srs = clips[out[j - 1]].srs.due_at
+            let b_srs = clips[out[j]].srs.due_at
+            let a_due: i64 = if a_srs <= now { 1 } else { 0 }
+            let b_due: i64 = if b_srs <= now { 1 } else { 0 }
+            let swap = if a_due != b_due {
+                b_due > a_due
+            } else {
+                b_srs < a_srs
+            }
+            if !swap { break }
+            let tmp = out[j - 1]
+            out[j - 1] = out[j]
+            out[j] = tmp
+            j -= 1
+        }
+    }
+    out
+}
+
+priv fn xorshift_next(mut state: u64) -> u64 {
+    let s = if state == 0 { 0x9e37_79b9_7f4a_7c15 } else { state }
+    let x = s ^ (s << 13)
+    let y = x ^ (x >> 7)
+    let z = y ^ (y << 17)
+    state = z
+    z
+}
+
+priv fn shuffle_indices(indices: [u64], mut seed: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for idx in indices { out.push(idx) }
+    if out.len() <= 1 { return out }
+    let i = out.len() - 1
+    loop {
+        if i == 0 { break }
+        let r = xorshift_next(mut seed)
+        let j = r % (i + 1)
+        let tmp = out[i]
+        out[i] = out[j]
+        out[j] = tmp
+        i -= 1
+    }
+    out
+}
+
+priv fn pick_index(indices: [u64], mut seed: u64) -> Option<u64> {
+    if indices.len() == 0 { return .None }
+    let r = xorshift_next(mut seed)
+    .Some(indices[r % indices.len()])
+}
+
+pub struct BuildQueueParams {
+    pub limit: u64 = 5
+    pub now: i64 = 0
+    pub filter_feat: Option<FeatureTag> = .None
+    pub filter_speaker: Option<str> = .None
+    pub only_slips: bool = false
+    pub clip_id: Option<str> = .None
+    pub randomize: bool = false
+    pub daily_routine: bool = false
+    pub rng_seed: u64 = 42
+}
+
+pub fn build_clip_queue(
+    clips: [VideoClip],
+    slips: [LoggedSlip],
+    params: BuildQueueParams,
+) -> Vec<ClipQueueItem> {
+    if params.clip_id is .Some(target_id) {
+        for c in clips {
+            if c.id == target_id {
+                return [ClipQueueItem { clip: c.clone(), from_slip: .None }]
+            }
+        }
+        return []
+    }
+
+    let seed = params.rng_seed
+    let queued_slips = sort_queued_slips(slips)
+    let primary_eligible: Vec<u64> = []
+    let visible: Vec<u64> = []
+
+    for i in 0..clips.len() {
+        let c = clips[i]
+        if c.hidden { continue }
+        visible.push(i)
+        if !matches_speaker(c, params.filter_speaker) { continue }
+        if params.filter_feat is .Some(ff) {
+            if c.primary_feat != ff { continue }
+        }
+        primary_eligible.push(i)
+    }
+
+    let queue: Vec<ClipQueueItem> = []
+    let used: Set<str> = []
+
+    if params.daily_routine {
+        let slip_limit = if params.limit < 2 { params.limit } else { 2 }
+        for slip in queued_slips {
+            if queue.len() >= slip_limit { break }
+            let matches: Vec<u64> = []
+            for idx in primary_eligible {
+                if !used.contains(clips[idx].id) && slip_matches_clip(slip, clips[idx]) {
+                    matches.push(idx)
+                }
+            }
+            if pick_index(matches, mut seed) is .Some(idx) {
+                used.insert(clips[idx].id.clone())
+                queue.push(ClipQueueItem { clip: clips[idx].clone(), from_slip: .Some(slip.clone()) })
+            }
+        }
+
+        // Order CORE_FEATURES by practiced count asc, then original order
+        let feats: Vec<FeatureTag> = []
+        let counts: Vec<u64> = []
+        for f in CORE_FEATURES {
+            let has_any = false
+            let practiced: u64 = 0
+            for idx in primary_eligible {
+                if clips[idx].primary_feat == f {
+                    has_any = true
+                    if is_practiced_clip(clips[idx]) { practiced += 1 }
+                }
+            }
+            if has_any {
+                feats.push(f)
+                counts.push(practiced)
+            }
+        }
+        for i in 1..feats.len() {
+            let j = i
+            loop {
+                if j == 0 { break }
+                if counts[j] >= counts[j - 1] { break }
+                let tf = feats[j - 1]
+                feats[j - 1] = feats[j]
+                feats[j] = tf
+                let tc = counts[j - 1]
+                counts[j - 1] = counts[j]
+                counts[j] = tc
+                j -= 1
+            }
+        }
+
+        loop {
+            if queue.len() >= params.limit { break }
+            let added = false
+            for f in feats {
+                if queue.len() >= params.limit { break }
+                let cands: Vec<u64> = []
+                for idx in primary_eligible {
+                    if !used.contains(clips[idx].id) && clips[idx].primary_feat == f {
+                        cands.push(idx)
+                    }
+                }
+                if pick_index(cands, mut seed) is .Some(idx) {
+                    used.insert(clips[idx].id.clone())
+                    queue.push(ClipQueueItem { clip: clips[idx].clone(), from_slip: .None })
+                    added = true
+                }
+            }
+            if !added { break }
+        }
+        return queue
+    }
+
+    // 1. Prioritize clips whose transcript contains a queued slip word
+    for slip in queued_slips {
+        if queue.len() >= params.limit { break }
+        let matches: Vec<u64> = []
+        for idx in primary_eligible {
+            if !used.contains(clips[idx].id) && slip_matches_clip(slip, clips[idx]) {
+                matches.push(idx)
+            }
+        }
+        let ordered = if params.randomize {
+            shuffle_indices(matches, mut seed)
+        } else {
+            order_indices_by_due(clips, matches, params.now)
+        }
+        if ordered.len() > 0 {
+            let idx = ordered[0]
+            used.insert(clips[idx].id.clone())
+            queue.push(ClipQueueItem { clip: clips[idx].clone(), from_slip: .Some(slip.clone()) })
+        }
+    }
+
+    // 2. Slip Buster: include clips matching queued slip features
+    if params.only_slips {
+        if queue.len() < params.limit {
+            let feat_matches: Vec<u64> = []
+            for idx in primary_eligible {
+                if used.contains(clips[idx].id) { continue }
+                let matched = false
+                for slip in queued_slips {
+                    if has_slip_feat(slip, clips[idx].primary_feat) {
+                        matched = true
+                        break
+                    }
+                }
+                if matched { feat_matches.push(idx) }
+            }
+            let ordered = if params.randomize {
+                shuffle_indices(feat_matches, mut seed)
+            } else {
+                order_indices_by_due(clips, feat_matches, params.now)
+            }
+            for idx in ordered {
+                if queue.len() >= params.limit { break }
+                used.insert(clips[idx].id.clone())
+                let related: Option<LoggedSlip> = .None
+                for slip in queued_slips {
+                    if has_slip_feat(slip, clips[idx].primary_feat) {
+                        related = .Some(slip.clone())
+                        break
+                    }
+                }
+                queue.push(ClipQueueItem { clip: clips[idx].clone(), from_slip: related })
+            }
+        }
+        return queue
+    }
+
+    // 3. Fill remaining slots from primary_eligible
+    let remaining: Vec<u64> = []
+    for idx in primary_eligible {
+        if !used.contains(clips[idx].id) { remaining.push(idx) }
+    }
+    let ordered_rem = if params.randomize {
+        shuffle_indices(remaining, mut seed)
+    } else {
+        order_indices_by_due(clips, remaining, params.now)
+    }
+    for idx in ordered_rem {
+        if queue.len() >= params.limit { break }
+        used.insert(clips[idx].id.clone())
+        queue.push(ClipQueueItem { clip: clips[idx].clone(), from_slip: .None })
+    }
+
+    // 4. Secondary feature fallback when filtering by feature
+    if params.filter_feat is .Some(ff) && queue.len() < params.limit {
+        let fallback: Vec<u64> = []
+        for idx in visible {
+            if !used.contains(clips[idx].id)
+                && matches_speaker(clips[idx], params.filter_speaker)
+                && clip_has_secondary_feat(clips[idx], ff)
+            {
+                fallback.push(idx)
+            }
+        }
+        let ordered_fb = if params.randomize {
+            shuffle_indices(fallback, mut seed)
+        } else {
+            order_indices_by_due(clips, fallback, params.now)
+        }
+        for idx in ordered_fb {
+            if queue.len() >= params.limit { break }
+            used.insert(clips[idx].id.clone())
+            queue.push(ClipQueueItem { clip: clips[idx].clone(), from_slip: .None })
+        }
+    }
+
+    queue
+}
