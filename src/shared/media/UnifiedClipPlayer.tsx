@@ -21,6 +21,8 @@ export interface UnifiedClipPlayerProps {
   playbackRate?: number;
   compact?: boolean;
   maxHeightClass?: string;
+  /** Visually hide the video frame on mobile (< md) while keeping programmatic playback active. */
+  hideVideoOnMobile?: boolean;
   onPlayingChange?: (playing: boolean) => void;
   onTimeUpdate?: (currentSec: number) => void;
   onDuration?: (durationSec: number) => void;
@@ -117,6 +119,7 @@ export const UnifiedClipPlayer = forwardRef<UnifiedClipPlayerHandle, UnifiedClip
       playbackRate = 1,
       compact = false,
       maxHeightClass = '',
+      hideVideoOnMobile = false,
       onPlayingChange,
       onTimeUpdate,
       onDuration,
@@ -405,9 +408,18 @@ export const UnifiedClipPlayer = forwardRef<UnifiedClipPlayerHandle, UnifiedClip
       </div>
     ) : null;
 
+    const hiddenMobileWrapperClass =
+      'max-md:fixed max-md:top-0 max-md:left-0 max-md:w-[200px] max-md:h-[112px] max-md:opacity-0 max-md:pointer-events-none max-md:-z-10 max-md:overflow-hidden';
+
     if (ytId) {
+      const wrapperClass = [
+        compact ? 'w-full max-w-lg' : 'w-full',
+        hideVideoOnMobile && !ytError ? hiddenMobileWrapperClass : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
       return (
-        <div className={compact ? 'w-full max-w-lg' : 'w-full'}>
+        <div className={wrapperClass}>
           <div className={frameBoxClass}>
             <div ref={ytContainerRef} className="yt-player-host" />
             {ytError && (
@@ -497,8 +509,15 @@ export const UnifiedClipPlayer = forwardRef<UnifiedClipPlayerHandle, UnifiedClip
       );
     }
 
+    const videoWrapperClass = [
+      compact ? 'w-full max-w-lg' : 'w-full',
+      hideVideoOnMobile ? hiddenMobileWrapperClass : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
     return (
-      <div className={compact ? 'w-full max-w-lg' : 'w-full'}>
+      <div className={videoWrapperClass}>
         <div className={frameBoxClass}>
           <video
             ref={(el) => {

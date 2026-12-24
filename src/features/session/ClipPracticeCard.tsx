@@ -9,8 +9,6 @@ import {
   X,
   Sparkles,
   Loader2,
-  Mic,
-  Square,
 } from 'lucide-react';
 import { getAiConfig, hasAiApiKey } from '../../core/ai/aiConfig';
 import {
@@ -417,57 +415,21 @@ export function ClipPracticeCard({
             paddingSec={0.2}
             loop={loop}
             playbackRate={speed}
+            hideVideoOnMobile
             onPlayingChange={setPlaying}
           />
 
-          {/* Quiet transport bar */}
-          <div className="flex items-center justify-between gap-2.5 flex-wrap">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                aria-label={playing ? 'Pause' : 'Play Clip'}
-                title={playing ? 'Pause' : 'Play Clip'}
-                onClick={() => {
-                  if (playing) playerRef.current?.pause();
-                  else playerRef.current?.playRange();
-                }}
-                className={`${TRANSPORT_BTN} ${
-                  playing
-                    ? 'text-[var(--accent-primary)] bg-[var(--accent-soft)] border border-transparent'
-                    : 'text-[var(--ink-secondary)] bg-[var(--bg-subtle)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]'
-                }`}
-              >
-                {playing ? (
-                  <Pause className="w-[14px] h-[14px]" />
-                ) : (
-                  <Play className="w-[14px] h-[14px]" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                aria-label={`Loop: ${loop ? 'On' : 'Off'}`}
-                title={`Loop: ${loop ? 'On' : 'Off'}`}
-                aria-pressed={loop}
-                onClick={() => setLoop((v) => !v)}
-                className={`${TRANSPORT_BTN} ${
-                  loop
-                    ? 'text-[var(--accent-primary)] bg-[var(--accent-soft)] border border-transparent'
-                    : 'text-[var(--ink-secondary)] bg-[var(--bg-subtle)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]'
-                }`}
-              >
-                <Repeat className="w-[15px] h-[15px]" />
-              </button>
-
-              <CopyClipButton
-                videoUrl={clip.videoUrl}
-                startSec={clip.startSec}
-                endSec={clip.endSec}
-              />
-            </div>
+          {/* Quiet transport bar (compact 2-row audio strip on mobile, single row on desktop) */}
+          <div className="max-md:grid max-md:grid-cols-[auto_1fr] max-md:items-center max-md:gap-2 max-md:rounded-[12px] max-md:border max-md:border-[var(--border-subtle)] max-md:bg-[var(--bg-subtle)] max-md:p-2 md:flex md:items-center md:gap-1.5">
+            <CopyClipButton
+              videoUrl={clip.videoUrl}
+              startSec={clip.startSec}
+              endSec={clip.endSec}
+              className="order-1 md:order-3 max-md:w-9 max-md:h-7 max-md:bg-[var(--bg-surface)]"
+            />
 
             <div
-              className="inline-flex items-center gap-[2px] rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-[2px]"
+              className="order-2 md:order-4 max-md:justify-self-end md:ml-auto inline-flex items-center gap-[2px] rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] max-md:bg-[var(--bg-surface)] p-[2px]"
               role="group"
               aria-label="Playback speed"
             >
@@ -479,7 +441,7 @@ export function ClipPracticeCard({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setSpeed(rate)}
-                    className={`px-2 py-1 rounded-[6px] text-[12px] font-medium tabular-nums transition-colors cursor-pointer ${
+                    className={`px-2 py-1 max-md:py-0.5 rounded-[6px] text-[12px] font-medium tabular-nums transition-colors cursor-pointer ${
                       active
                         ? 'bg-[var(--bg-active-pill)] text-[var(--ink-primary)] shadow-[var(--shadow-sm)]'
                         : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -490,45 +452,46 @@ export function ClipPracticeCard({
                 );
               })}
             </div>
+
+            <button
+              type="button"
+              aria-label={`Loop: ${loop ? 'On' : 'Off'}`}
+              title={`Loop: ${loop ? 'On' : 'Off'}`}
+              aria-pressed={loop}
+              onClick={() => setLoop((v) => !v)}
+              className={`order-3 md:order-2 ${TRANSPORT_BTN} max-md:w-9 max-md:h-9 max-md:rounded-[9px] ${
+                loop
+                  ? 'text-[var(--accent-primary)] bg-[var(--accent-soft)] border border-transparent'
+                  : 'text-[var(--ink-secondary)] bg-[var(--bg-subtle)] max-md:bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              <Repeat className="w-[15px] h-[15px]" />
+            </button>
+
+            <button
+              type="button"
+              aria-label={playing ? 'Pause' : 'Play Clip'}
+              title={playing ? 'Pause' : 'Play Clip'}
+              onClick={() => {
+                if (playing) playerRef.current?.pause();
+                else playerRef.current?.playRange();
+              }}
+              className={`order-4 md:order-1 ${TRANSPORT_BTN} max-md:w-full max-md:h-9 max-md:rounded-[9px] max-md:gap-2 max-md:text-[13.5px] max-md:font-semibold ${
+                playing
+                  ? 'text-[var(--accent-primary)] bg-[var(--accent-soft)] border border-transparent'
+                  : 'text-[var(--ink-secondary)] max-md:text-[var(--ink-primary)] bg-[var(--bg-subtle)] max-md:bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              {playing ? (
+                <Pause className="w-[14px] h-[14px]" />
+              ) : (
+                <Play className="w-[14px] h-[14px]" />
+              )}
+              <span className="md:hidden">{playing ? 'Pause' : 'Play'}</span>
+            </button>
           </div>
 
-          {/* Unified recorder strip */}
-          <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 flex flex-col gap-2.5">
-            {recorder.error && (
-              <p className="text-[11px] text-[var(--rate-slipped)]">{recorder.error}</p>
-            )}
-
-            <RecordingPlayback
-              take={recorder.lastTake}
-              onClear={recorder.clearTake}
-            />
-
-            {!recorder.isRecording ? (
-              <button
-                type="button"
-                aria-label="Record"
-                title="Record"
-                onClick={() => void recorder.startRecording()}
-                className="w-full h-9 rounded-[9px] bg-[var(--accent-primary)] text-[var(--accent-primary-ink)] text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer"
-              >
-                <Mic className="w-[15px] h-[15px]" />
-                <span>{recorder.lastTake ? 'Re-record' : 'Record'}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                aria-label="Stop recording"
-                title="Stop recording"
-                onClick={() => void recorder.stopRecording()}
-                className="w-full h-9 rounded-[9px] bg-[var(--accent-warm)] text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
-              >
-                <Square className="w-[13px] h-[13px]" />
-                <span>Stop ({recorder.elapsedSec}s)</span>
-              </button>
-            )}
-          </div>
-
-          {/* Evaluation & AI feedback */}
+          {/* Unified recorder strip + Evaluation & AI feedback */}
           <SpeechAnalysisPanel
             clip={clip}
             lastTake={recorder.lastTake}
@@ -538,6 +501,17 @@ export function ClipPracticeCard({
             onStartRecording={() => void recorder.startRecording()}
             onStopRecording={() => void recorder.stopRecording()}
             embedded
+            recorderHeader={
+              <>
+                {recorder.error && (
+                  <p className="text-[11px] text-[var(--rate-slipped)]">{recorder.error}</p>
+                )}
+                <RecordingPlayback
+                  take={recorder.lastTake}
+                  onClear={recorder.clearTake}
+                />
+              </>
+            }
           />
         </div>
 

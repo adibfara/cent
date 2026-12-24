@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
@@ -44,8 +44,10 @@ interface SpeechAnalysisPanelProps {
   dictIndex?: DictionaryIndex | null;
   onStartRecording: () => void;
   onStopRecording: () => void;
-  /** When the record control lives in the unified recorder strip, omit the built-in record bar. */
+  /** Wrap the record + analyze row inside the unified recorder strip card. */
   embedded?: boolean;
+  /** Optional content rendered above the record + analyze row inside the unified recorder strip. */
+  recorderHeader?: ReactNode;
 }
 
 const RUBRIC_ITEMS: ReadonlyArray<{
@@ -109,6 +111,7 @@ export function SpeechAnalysisPanel({
   onStartRecording,
   onStopRecording,
   embedded = false,
+  recorderHeader,
 }: SpeechAnalysisPanelProps) {
   const queryData =
     useLiveQuery(
@@ -265,7 +268,7 @@ export function SpeechAnalysisPanel({
       aria-label="Cancel analysis"
       title="Cancel analysis"
       onClick={cancelInFlight}
-      className="w-8 h-8 shrink-0 inline-flex items-center justify-center rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+      className="w-9 h-9 shrink-0 inline-flex items-center justify-center rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
     >
       <X className="w-3.5 h-3.5" />
     </button>
@@ -276,7 +279,7 @@ export function SpeechAnalysisPanel({
       aria-label={alreadyAnalyzedThisTake ? 'Re-analyze Take' : 'AI Analyze'}
       title={alreadyAnalyzedThisTake ? 'Re-analyze Take' : 'AI Analyze'}
       onClick={() => void runAnalysis()}
-      className={`w-8 h-8 shrink-0 inline-flex items-center justify-center rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed${
+      className={`w-9 h-9 shrink-0 inline-flex items-center justify-center rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed${
         alreadyAnalyzedThisTake ? ' opacity-55' : ''
       }`}
     >
@@ -284,40 +287,45 @@ export function SpeechAnalysisPanel({
     </button>
   );
 
-  return (
-    <>
-      {!embedded && (
-        <div className="flex w-full items-stretch gap-1.5">
-          {!isRecording ? (
-            <button
-              type="button"
-              aria-label="Record"
-              title="Record"
-              onClick={onStartRecording}
-              className="flex-1 h-9 rounded-[9px] bg-[var(--accent-primary)] text-[var(--accent-primary-ink)] text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer"
-            >
-              <Mic className="w-[15px] h-[15px]" />
-              <span>{lastTake ? 'Re-record' : 'Record'}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              aria-label="Stop recording"
-              title="Stop recording"
-              onClick={onStopRecording}
-              className="flex-1 h-9 rounded-[9px] bg-[var(--accent-warm)] text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
-            >
-              <Square className="w-[13px] h-[13px]" />
-              <span>Stop ({elapsedSec}s)</span>
-            </button>
-          )}
-
-          {!current && analyzeButton}
-        </div>
+  const recordAndAnalyzeRow = (
+    <div className="flex w-full items-stretch gap-1.5">
+      {!isRecording ? (
+        <button
+          type="button"
+          aria-label="Record"
+          title="Record"
+          onClick={onStartRecording}
+          className="flex-1 h-9 rounded-[9px] bg-[var(--accent-primary)] text-[var(--accent-primary-ink)] text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer"
+        >
+          <Mic className="w-[15px] h-[15px]" />
+          <span>{lastTake ? 'Re-record' : 'Record'}</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-label="Stop recording"
+          title="Stop recording"
+          onClick={onStopRecording}
+          className="flex-1 h-9 rounded-[9px] bg-[var(--accent-warm)] text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
+        >
+          <Square className="w-[13px] h-[13px]" />
+          <span>Stop ({elapsedSec}s)</span>
+        </button>
       )}
 
-      {embedded && !current && (
-        <div className="flex justify-end">{analyzeButton}</div>
+      {analyzeButton}
+    </div>
+  );
+
+  return (
+    <>
+      {embedded ? (
+        <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 flex flex-col gap-2.5">
+          {recorderHeader}
+          {recordAndAnalyzeRow}
+        </div>
+      ) : (
+        recordAndAnalyzeRow
       )}
 
       {/* Inline error state */}
@@ -390,9 +398,8 @@ export function SpeechAnalysisPanel({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {analyzeButton}
-              {analyses.length > 1 && (
+            {analyses.length > 1 && (
+              <div className="flex items-center gap-1.5 shrink-0">
                 <div className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-[7px] py-[3px] text-[11.5px] font-medium tabular-nums text-[var(--ink-secondary)] shrink-0">
                   <button
                     type="button"
@@ -416,8 +423,8 @@ export function SpeechAnalysisPanel({
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
 
           {/* Tiny attempt score trend graph */}
