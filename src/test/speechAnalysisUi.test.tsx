@@ -191,6 +191,8 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
 
   it('prompts for API key on first try, runs analysis after saving, and pages through persisted history', async () => {
     const user = userEvent.setup();
+    const playSpy = vi.mocked(HTMLMediaElement.prototype.play);
+    playSpy.mockClear();
     const clip = makeClip();
     const take = {
       blob: new Blob(['mock-audio'], { type: 'audio/webm' }),
@@ -348,6 +350,9 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
 
     // Automatically runs two-pass analysis and shows newer verdict + nailed + 4-axis rubric + tips
     expect(await screen.findByText('Newer attempt verdict.')).toBeInTheDocument();
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    const playedAudio = playSpy.mock.instances[0] as unknown as HTMLAudioElement;
+    expect(playedAudio.src).toContain('ready.mp3');
     expect(screen.getByText('85')).toBeInTheDocument();
     expect(await screen.findByText('Best 85')).toBeInTheDocument();
     expect(screen.getByText('Crisp weak form on could')).toBeInTheDocument();
