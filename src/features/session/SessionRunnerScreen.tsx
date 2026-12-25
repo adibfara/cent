@@ -476,8 +476,9 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
       )}
 
       {/* Title row: section title + counter + menu left, compact rating pills right */}
-      <section className="flex flex-wrap items-center justify-between gap-4 mb-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="sticky top-[58px] z-20 -mx-4 sm:-mx-6 mb-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 sm:px-6 py-2">
+        <section className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.025em] leading-tight text-[var(--ink-primary)]">
             {stepTitle}
           </h1>
@@ -570,7 +571,8 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
             ))}
           </div>
         )}
-      </section>
+        </section>
+      </div>
 
       {/* Slim proportional step progress track */}
       <div className="space-y-1 mb-5">
