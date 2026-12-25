@@ -47,46 +47,105 @@ pub fn resolve_last_take_path() -> str needs { std.sys.Env, std.sys.Fs } {
     }
 }
 
+pub fn resolve_recordings_dir() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.os.target() is .Windows {
+        if std.sys.Env.var("APPDATA") is .Some(appdata) {
+            if !appdata.is_empty() {
+                let dir = std.path.join(appdata, "CentAccentTrainer\\recordings")
+                let _ = std.sys.Fs.make_dir_all(dir) catch { _ => () }
+                return dir
+            }
+        }
+        let dir = "recordings"
+        let _ = std.sys.Fs.make_dir_all(dir) catch { _ => () }
+        dir
+    } else {
+        if std.sys.Env.var("HOME") is .Some(home) {
+            if !home.is_empty() {
+                let dir = std.path.join(home, ".local/share/cent-accent-trainer/recordings")
+                let _ = std.sys.Fs.make_dir_all(dir) catch { _ => () }
+                return dir
+            }
+        }
+        let dir = "/tmp/ssb-recordings"
+        let _ = std.sys.Fs.make_dir_all(dir) catch { _ => () }
+        dir
+    }
+}
+
+priv fn focus_target_id(idx: i64) -> ui.Id {
+    let header_in = ui.Id.root().child("root_stack").child("shell").child("header").child("header_in")
+    let nav_grp = header_in.child("nav_grp")
+    let tb_grp = header_in.child("tb_grp")
+    match idx {
+        0 => nav_grp.child("n_home")
+        1 => nav_grp.child("n_dict")
+        2 => nav_grp.child("n_free")
+        3 => nav_grp.child("n_lib")
+        4 => tb_grp.child("n_clip")
+        5 => tb_grp.child("b_sync")
+        6 => tb_grp.child("b_ai")
+        7 => tb_grp.child("b_th")
+        _ => tb_grp.child("b_slip")
+    }
+}
+
 priv fn sync_webview_for_frame(s: AppState, w: ui.Scene<Msg>) needs { media.WinMedia } {
     if !(std.os.target() is .Windows) { return }
-    let show = (s.route is .Session) && (s.session_step is .Cards) && (s.modal is .None) && (s.open_dropdown is .None)
-    if !show {
-        let _ = media.WinMedia.webview_hide()
+    let no_overlay = (s.modal is .None) && (s.open_dropdown is .None)
+    if (s.route is .Session) && (s.session_step is .Cards) && no_overlay {
+        let .Some(item) = current_clip_item(s) else {
+            let _ = media.WinMedia.webview_hide()
+            return
+        }
+        let .Some(vid_id) = media.extract_youtube_id(item.clip.video_url) else {
+            let _ = media.WinMedia.webview_hide()
+            return
+        }
+        let scroll_id = ui.Id.root().child("root_stack").child("shell").child("scroll_sess")
+        let vid_ui_id = scroll_id.child("sess_outer").child("sess_wrap").child("clip_card").child("left_col").child("vid_slot")
+        let .Some(vr) = w.rect_of(vid_ui_id) else {
+            let _ = media.WinMedia.webview_hide()
+            return
+        }
+        let top_clip: f32 = match w.rect_of(scroll_id) { .Some(sr) => sr.y, .None => 58.0 }
+        let bot_clip: f32 = match w.rect_of(scroll_id) { .Some(sr) => sr.y + sr.h, .None => w.vp().h - 26.0 }
+        if vr.w < 40.0 || vr.h < 40.0 || vr.y < top_clip - 1.0 || vr.y + vr.h > bot_clip + 1.0 {
+            let _ = media.WinMedia.webview_hide()
+            return
+        }
+        let vid_bytes = std.bytes.of_str(vid_id)
+        let loop_i: i32 = if s.loop_enabled { 1 } else { 0 }
+        let _ = media.WinMedia.webview_sync(
+            1,
+            vr.x, vr.y, vr.w, vr.h,
+            vid_bytes,
+            item.clip.start_sec, item.clip.end_sec,
+            loop_i, s.playback_rate,
+        )
         return
     }
-    let .Some(item) = current_clip_item(s) else {
-        let _ = media.WinMedia.webview_hide()
+    if (s.route is .Dictionary) && !s.dict_selected.is_empty() && s.youglish_embed_open && no_overlay {
+        let scroll_id = ui.Id.root().child("root_stack").child("shell").child("scroll_dict")
+        let yg_ui_id = scroll_id.child("dict_outer").child("dict_col").child("d_yg_card").child("yg_slot")
+        let .Some(yr) = w.rect_of(yg_ui_id) else {
+            let _ = media.WinMedia.webview_hide()
+            return
+        }
+        let top_clip: f32 = match w.rect_of(scroll_id) { .Some(sr) => sr.y, .None => 58.0 }
+        let bot_clip: f32 = match w.rect_of(scroll_id) { .Some(sr) => sr.y + sr.h, .None => w.vp().h - 26.0 }
+        if yr.w < 40.0 || yr.h < 40.0 || yr.y < top_clip - 1.0 || yr.y + yr.h > bot_clip + 1.0 {
+            let _ = media.WinMedia.webview_hide()
+            return
+        }
+        let _ = media.webview_sync_url(true, yr.x, yr.y, yr.w, yr.h, media.youglish_uk_url(s.dict_selected))
         return
     }
-    let .Some(vid_id) = media.extract_youtube_id(item.clip.video_url) else {
-        let _ = media.WinMedia.webview_hide()
-        return
-    }
-    let scroll_id = ui.Id.root().child("root_stack").child("shell").child("scroll_sess")
-    let vid_ui_id = scroll_id.child("sess_outer").child("sess_wrap").child("clip_card").child("left_col").child("vid_slot")
-    let .Some(vr) = w.rect_of(vid_ui_id) else {
-        let _ = media.WinMedia.webview_hide()
-        return
-    }
-    let top_clip: f32 = match w.rect_of(scroll_id) { .Some(sr) => sr.y, .None => 58.0 }
-    let bot_clip: f32 = match w.rect_of(scroll_id) { .Some(sr) => sr.y + sr.h, .None => w.vp().h - 26.0 }
-    if vr.w < 40.0 || vr.h < 40.0 || vr.y < top_clip - 1.0 || vr.y + vr.h > bot_clip + 1.0 {
-        let _ = media.WinMedia.webview_hide()
-        return
-    }
-    let vid_bytes = std.bytes.of_str(vid_id)
-    let loop_i: i32 = if s.loop_enabled { 1 } else { 0 }
-    let _ = media.WinMedia.webview_sync(
-        1,
-        vr.x, vr.y, vr.w, vr.h,
-        vid_bytes,
-        item.clip.start_sec, item.clip.end_sec,
-        loop_i, s.playback_rate,
-    )
+    let _ = media.WinMedia.webview_hide()
 }
 
 priv fn save_auto_state(s: AppState) needs { std.sys.Fs } {
-    let _ = storage.save_backup_file(s.backup_path, s.snap) catch { _ => () }
+    let _ = storage.save_backup_file_with_secrets(s.backup_path, s.snap, true) catch { _ => () }
 }
 
 priv fn sync_clock_from_host(mut s: AppState) needs { media.WinMedia } {
@@ -114,6 +173,22 @@ priv fn rehydrate_snapshot_derived_state(mut s: AppState) {
         for i in 0..s.snap.clips.len() {
             if s.snap.clips[i].id == ov.clip_id {
                 s.snap.clips[i].transcript = .Some(ov.transcript.clone())
+                break
+            }
+        }
+    }
+
+    // 2b. Apply saved SRS records onto matching clips
+    for sr in s.snap.clip_srs {
+        for i in 0..s.snap.clips.len() {
+            if s.snap.clips[i].id == sr.clip_id {
+                s.snap.clips[i].srs = domain.SrsState {
+                    interval: sr.interval
+                    ease: sr.ease
+                    repetitions: sr.repetitions
+                    due_at: sr.due_at
+                    history: sr.history.clone()
+                }
                 break
             }
         }
@@ -163,21 +238,73 @@ priv fn rehydrate_snapshot_derived_state(mut s: AppState) {
     s.dark_mode = s.snap.preferences.theme != "light"
     s.loop_enabled = s.snap.preferences.loop_enabled
     s.playback_rate = s.snap.preferences.playback_rate
-    s.api_key_draft = s.snap.preferences.gemini_api_key.clone()
-    let mode_s = domain.ascii_lower(s.snap.preferences.default_speech_tab_mode)
-    s.speech_tab_mode = if mode_s == "video" { .Video }
-        else if mode_s == "plain" { .Plain }
-        else if mode_s == "cues" { .Cues }
-        else { .Rhythm }
+    s.duration_by_card = s.snap.preferences.duration_by_card
+    s.default_tab_mode_pref = phonetics.speech_tab_mode_from_str(s.snap.preferences.default_speech_tab_mode)
+    s.speech_tab_mode = s.default_tab_mode_pref
+    s.free_speech_tab_mode = phonetics.speech_tab_mode_from_str(s.snap.preferences.free_speech_tab_mode)
+    populate_ai_drafts(mut s)
+    if !s.snap.preferences.sync_uid.is_empty() {
+        s.sync_uid = s.snap.preferences.sync_uid.clone()
+    }
+    if !s.snap.preferences.sync_email.is_empty() {
+        s.sync_email = s.snap.preferences.sync_email.clone()
+    }
+    if !s.snap.preferences.sync_refresh_token.is_empty() {
+        s.sync_refresh_draft = s.snap.preferences.sync_refresh_token.clone()
+    }
 
     // 5. Ensure streak days populate heatmap if dailyActivity was empty
     storage.backfill_streak_activity(mut s.snap, s.today_key)
     sync_clip_analysis_for_current(mut s)
 }
 
+pub fn merge_loaded_snapshot(mut s: AppState, loaded: storage.AppSnapshot) {
+    s.snap.progress = loaded.progress.clone()
+    s.snap.preferences = loaded.preferences.clone()
+    s.snap.daily_activity = loaded.daily_activity.clone()
+    s.snap.slips = loaded.slips.clone()
+    s.snap.rating_events = loaded.rating_events.clone()
+    s.snap.clip_analyses = loaded.clip_analyses.clone()
+    s.snap.clip_best_scores = loaded.clip_best_scores.clone()
+    s.snap.free_speech_analyses = loaded.free_speech_analyses.clone()
+    s.snap.hidden_clip_ids = loaded.hidden_clip_ids.clone()
+    s.snap.clip_text_overrides = loaded.clip_text_overrides.clone()
+    s.snap.clip_srs = loaded.clip_srs.clone()
+    s.snap.clip_reference_maps = loaded.clip_reference_maps.clone()
+    s.snap.audio_recordings = loaded.audio_recordings.clone()
+
+    // Merge custom clips (preserve built-in transcript clips, upsert .Custom clips)
+    let next_clips: Vec<domain.VideoClip> = []
+    for c in s.snap.clips {
+        if !(c.source is .Custom) {
+            next_clips.push(c.clone())
+        }
+    }
+    for lc in loaded.clips {
+        if lc.source is .Custom {
+            let replaced = false
+            for i in 0..next_clips.len() {
+                if next_clips[i].id == lc.id {
+                    next_clips[i] = lc.clone()
+                    replaced = true
+                    break
+                }
+            }
+            if !replaced {
+                next_clips.push(lc.clone())
+            }
+        }
+    }
+    s.snap.clips = next_clips
+    s.speakers = collect_speakers(s.snap.clips)
+    rehydrate_snapshot_derived_state(mut s)
+}
+
 priv fn should_auto_save(msg: Msg) -> bool {
     match msg {
         .RateCurrent(_) => true
+        .RateAuditFeature(_, _) => true
+        .SubmitAuditSlip => true
         .AdvanceSessionStep => true
         .HideCurrentClip => true
         .HideClipById(_) => true
@@ -192,14 +319,21 @@ priv fn should_auto_save(msg: Msg) -> bool {
         .SaveAiSettings => true
         .ToggleTheme => true
         .SetHomeMode(_) => true
+        .SetDurationByCard(_) => true
         .SetSpeechTabMode(_) => true
+        .SetDefaultSpeechTabMode(_) => true
+        .SetFreeSpeechTabMode(_) => true
         .ToggleLoop => true
         .SetPlaybackRate(_) => true
         .ImportBackup => true
         .RunFreeSpeechDemo => true
         .RunClipAnalysis => true
+        .GenerateDeliveryMap => true
+        .RegenerateDeliveryMap => true
         .PullCloudSync => true
         .SyncNow => true
+        .ResolveSyncConflict(_) => true
+        .SignOutSync => true
         _ => false
     }
 }
@@ -260,11 +394,90 @@ priv fn http_stage_dir() -> str needs { std.sys.Env, std.sys.Fs } {
 
 priv fn clear_busy_flags(mut s: AppState) {
     s.clip_busy_analyze = false
+    s.delivery_map_busy = false
     s.free_busy_analyze = false
     s.free_busy_transcribe = false
     s.sync_busy = false
     s.http_job_id = 0
     s.http_job_kind = .None
+}
+
+priv fn open_ai_settings_for_pending(mut s: AppState, action: u8) {
+    clear_busy_flags(mut s)
+    s.pending_ai_action = action
+    populate_ai_drafts(mut s)
+    s.show_api_key = false
+    s.modal = .AiSettings
+    s.status_msg = "Add your Gemini API key in AI Settings to continue."
+}
+
+priv fn enqueue_all_sync_tables(mut s: AppState) {
+    s.sync_push_queue.clear()
+    let n = sync.SYNC_TABLES.len()
+    let i: u64 = 0
+    while i < n {
+        s.sync_push_queue.push(sync.SYNC_TABLES[n - 1 - i].clone())
+        i += 1
+    }
+}
+
+priv fn start_next_sync_table_push(mut s: AppState) -> bool needs { media.WinMedia, std.sys.Fs, std.sys.Env } {
+    if s.sync_push_queue.len() == 0 {
+        return false
+    }
+    if s.sync_uid.is_empty() || s.sync_id_token.is_empty() {
+        s.sync_push_queue.clear()
+        return false
+    }
+    let tbl = s.sync_push_queue.pop() catch { _ => return false }
+    let body = sync.build_table_doc_payload(s.snap, tbl, s.now_ms)
+    let url = "${sync.firestore_table_doc_url(s.sync_uid.trim(), tbl)}?updateMask.fieldPaths=payload&updateMask.fieldPaths=updatedAt"
+    let hdr = "Authorization: Bearer ${s.sync_id_token.trim()}\nContent-Type: application/json\n"
+    s.sync_busy = true
+    s.sync_status = .Syncing
+    s.status_msg = "Syncing table $tbl..."
+    launch_async_http(mut s, .FirestorePushTable, "PATCH", url, hdr, body)
+}
+
+priv fn start_firestore_full_push(mut s: AppState) needs { media.WinMedia, std.sys.Fs, std.sys.Env } {
+    if s.sync_uid.is_empty() || s.sync_id_token.is_empty() { return }
+    if !(std.os.target() is .Windows) { return }
+    s.sync_busy = true
+    s.sync_status = .Syncing
+    enqueue_all_sync_tables(mut s)
+    let body = sync.build_user_doc_payload(s.snap, s.now_ms)
+    let url = "${sync.firestore_user_doc_url(s.sync_uid.trim())}?updateMask.fieldPaths=schemaVersion&updateMask.fieldPaths=updatedAt&updateMask.fieldPaths=userProgress&updateMask.fieldPaths=preferences"
+    let hdr = "Authorization: Bearer ${s.sync_id_token.trim()}\nContent-Type: application/json\n"
+    let _ = launch_async_http(mut s, .FirestorePush, "PATCH", url, hdr, body)
+}
+
+priv fn apply_resolved_snapshot_to_state(mut s: AppState, resolved: storage.AppSnapshot) {
+    let saved_key = s.snap.preferences.gemini_api_key.clone()
+    let saved_uid = s.snap.preferences.sync_uid.clone()
+    let saved_email = s.snap.preferences.sync_email.clone()
+    let saved_rt = s.snap.preferences.sync_refresh_token.clone()
+    let next_clips: Vec<domain.VideoClip> = []
+    for c in s.snap.clips {
+        if !(c.source is .Custom) { next_clips.push(c.clone()) }
+    }
+    for rc in resolved.clips {
+        if rc.source is .Custom { next_clips.push(rc.clone()) }
+    }
+    s.snap = resolved.clone()
+    s.snap.clips = next_clips
+    if s.snap.preferences.gemini_api_key.is_empty() { s.snap.preferences.gemini_api_key = saved_key }
+    if s.snap.preferences.sync_uid.is_empty() { s.snap.preferences.sync_uid = saved_uid }
+    if s.snap.preferences.sync_email.is_empty() { s.snap.preferences.sync_email = saved_email }
+    if s.snap.preferences.sync_refresh_token.is_empty() { s.snap.preferences.sync_refresh_token = saved_rt }
+    s.speakers = collect_speakers(s.snap.clips)
+    rehydrate_snapshot_derived_state(mut s)
+}
+
+priv fn persist_sync_auth_prefs(mut s: AppState) needs { std.sys.Fs } {
+    s.snap.preferences.sync_uid = s.sync_uid.clone()
+    s.snap.preferences.sync_email = s.sync_email.clone()
+    s.snap.preferences.sync_refresh_token = s.sync_refresh_draft.clone()
+    save_auto_state(s)
 }
 
 priv fn launch_async_http(
@@ -353,7 +566,19 @@ priv fn launch_async_gemini_audio(
     true
 }
 
-priv fn poll_async_http(mut s: AppState) -> bool needs { media.WinMedia, std.sys.Fs } {
+priv fn cleanup_http_stage_files(out_path: str) needs { std.sys.Fs, std.sys.Env } {
+    let dir = http_stage_dir()
+    let _ = std.sys.Fs.remove(std.path.join(dir, "http-hdr.txt")) catch { _ => () }
+    let _ = std.sys.Fs.remove(std.path.join(dir, "http-body.json")) catch { _ => () }
+    let _ = std.sys.Fs.remove(std.path.join(dir, "http-prompt.txt")) catch { _ => () }
+    if !out_path.is_empty() {
+        let _ = std.sys.Fs.remove(out_path) catch { _ => () }
+    } else {
+        let _ = std.sys.Fs.remove(std.path.join(dir, "http-out.json")) catch { _ => () }
+    }
+}
+
+priv fn poll_async_http(mut s: AppState) -> bool needs { media.WinMedia, std.sys.Fs, std.sys.Env } {
     if s.http_job_id <= 0 { return false }
     let st = media.WinMedia.http_poll(s.http_job_id)
     if st == 0 { return false }
@@ -366,8 +591,27 @@ priv fn poll_async_http(mut s: AppState) -> bool needs { media.WinMedia, std.sys
     let email = s.http_email.clone()
     clear_busy_flags(mut s)
 
+    if st == -2 {
+        cleanup_http_stage_files(out_path)
+        if kind is .FirestorePollTables {
+            return false
+        }
+        s.sync_push_queue.clear()
+        s.status_msg = "Request canceled."
+        return true
+    }
+
     if st < 0 {
-        if kind is .FirebaseSignIn || kind is .FirebaseRefresh || kind is .FirestorePull || kind is .FirestorePush {
+        cleanup_http_stage_files(out_path)
+        if kind is .FirestorePollTables {
+            s.sync_poller.mark_error(s.now_ms)
+            return false
+        }
+        s.sync_push_queue.clear()
+        if kind is .ClipDeliveryMap {
+            s.delivery_map_error = "Network error generating delivery map."
+        }
+        if kind is .FirebaseSignIn || kind is .FirebaseIdpSignIn || kind is .FirebaseRefresh || kind is .FirestorePull || kind is .FirestorePullTables || kind is .FirestorePush || kind is .FirestorePushTable {
             s.sync_status = .Error
         }
         s.status_msg = "Network error reaching remote server."
@@ -375,6 +619,7 @@ priv fn poll_async_http(mut s: AppState) -> bool needs { media.WinMedia, std.sys
     }
 
     let body = std.sys.Fs.read_text(out_path) catch { _ => "" }
+    cleanup_http_stage_files(out_path)
 
     match kind {
         .ClipAnalyze => {
@@ -404,9 +649,30 @@ priv fn poll_async_http(mut s: AppState) -> bool needs { media.WinMedia, std.sys
             s.last_clip_score = .Some(overall)
             s.last_clip_verdict = verdict
             s.last_clip_analysis = .Some(rec.clone())
+            s.clip_analysis_history_idx = 0
             storage.record_clip_analysis(mut s.snap, rec, s.now_ms)
             save_auto_state(s)
             s.status_msg = "Gemini clip score: $overall/100"
+        }
+        .ClipDeliveryMap => {
+            if st < 200 || st >= 300 {
+                s.delivery_map_error = "Gemini error (HTTP $st). Check your API key & model."
+                s.status_msg = s.delivery_map_error.clone()
+                return true
+            }
+            let map = ai.parse_delivery_map_response(body) catch {
+                ai.AiError { message, .. } => {
+                    s.delivery_map_error = message.clone()
+                    s.status_msg = message
+                    return true
+                }
+            }
+            let rec = ai.build_clip_reference_map_record(clip_id, tx, model_id, map, s.now_ms)
+            storage.merge_clip_reference_maps(mut s.snap, [rec])
+            s.snap.updated_at = s.now_ms
+            s.delivery_map_error = ""
+            save_auto_state(s)
+            s.status_msg = "Generated Reference Delivery Map."
         }
         .FreeAnalyze => {
             if st < 200 || st >= 300 {
@@ -469,8 +735,30 @@ priv fn poll_async_http(mut s: AppState) -> bool needs { media.WinMedia, std.sys
             s.sync_email = email
             s.sync_id_token = id_tok.clone()
             s.sync_refresh_draft = rt
+            persist_sync_auth_prefs(mut s)
             s.sync_status = .Synced
             s.status_msg = "Signed in to Firebase (${s.sync_email})."
+        }
+        .FirebaseIdpSignIn => {
+            let parsed = std.json.decode_value_bytes(body, 16) catch {
+                _ => { s.sync_status = .Error; s.status_msg = "Invalid JSON from Firebase IdP Auth."; return true }
+            }
+            let .Some(.Str(id_tok)) = parsed.get_view("idToken") else {
+                s.sync_status = .Error
+                s.status_msg = "Google sign-in failed (HTTP $st). Check the pasted token."
+                return true
+            }
+            let rt = match parsed.get_view("refreshToken") { .Some(.Str(v)) => v.clone(), _ => "" }
+            let uid = match parsed.get_view("localId") { .Some(.Str(v)) => v.clone(), _ => "" }
+            let em = match parsed.get_view("email") { .Some(.Str(v)) => v.clone(), _ => email }
+            s.sync_uid = uid
+            s.sync_email = em
+            s.sync_id_token = id_tok.clone()
+            s.sync_refresh_draft = rt
+            s.sync_oauth_token_draft = ""
+            persist_sync_auth_prefs(mut s)
+            s.sync_status = .Synced
+            s.status_msg = "Signed in with Google (${s.sync_email})."
         }
         .FirebaseRefresh => {
             let parsed = std.json.decode_value_bytes(body, 16) catch {
@@ -481,9 +769,12 @@ priv fn poll_async_http(mut s: AppState) -> bool needs { media.WinMedia, std.sys
                 s.status_msg = "Token refresh failed (HTTP $st)."
                 return true
             }
-            let uid = match parsed.get_view("user_id") { .Some(.Str(v)) => v.clone(), _ => "" }
+            let uid = match parsed.get_view("user_id") { .Some(.Str(v)) => v.clone(), _ => s.sync_uid.clone() }
+            let rt = match parsed.get_view("refresh_token") { .Some(.Str(v)) => v.clone(), _ => s.sync_refresh_draft.clone() }
             s.sync_uid = uid
             s.sync_id_token = id_tok.clone()
+            s.sync_refresh_draft = rt
+            persist_sync_auth_prefs(mut s)
             s.sync_status = .Synced
             s.status_msg = "Connected to Firebase Cloud Sync (UID: ${s.sync_uid})."
         }
@@ -493,19 +784,82 @@ priv fn poll_async_http(mut s: AppState) -> bool needs { media.WinMedia, std.sys
                 s.status_msg = "Firestore pull failed (HTTP $st)."
                 return true
             }
-            let _ = sync.apply_firestore_root_json(body, mut s.snap)
-            save_auto_state(s)
-            s.sync_status = .Synced
-            s.status_msg = "Pulled progress from Firestore (${sync.FIREBASE_PROJECT_ID})."
+            let cloud = storage.AppSnapshot {}
+            let _ = sync.apply_firestore_root_json(body, mut cloud)
+            s.sync_cloud_snapshot = .Some(cloud)
+            s.sync_busy = true
+            s.sync_status = .Syncing
+            let url = sync.firestore_tables_list_url(s.sync_uid.trim())
+            let hdr = "Authorization: Bearer ${s.sync_id_token.trim()}\n"
+            s.status_msg = "Fetching cloud tables..."
+            let _ = launch_async_http(mut s, .FirestorePullTables, "GET", url, hdr, "")
+        }
+        .FirestorePullTables => {
+            if st < 200 || st >= 300 {
+                s.sync_status = .Error
+                s.status_msg = "Firestore tables pull failed (HTTP $st)."
+                return true
+            }
+            let _ = s.sync_poller.mark_success(s.now_ms, sync.extract_tables_fingerprint(body))
+            let base = match s.sync_cloud_snapshot {
+                .Some(c) => c.clone()
+                .None => storage.AppSnapshot {}
+            }
+            let cloud = sync.parse_tables_list_response(body, base)
+            if sync.snapshots_have_conflict(s.snap, cloud) {
+                s.sync_cloud_snapshot = .Some(cloud)
+                s.sync_conflict_open = true
+                s.sync_status = .Synced
+                s.status_msg = "Cloud sync conflict detected — choose how to resolve."
+            } else {
+                let merged = sync.resolve_snapshot_conflict(s.snap, cloud, .Merge)
+                apply_resolved_snapshot_to_state(mut s, merged)
+                s.sync_cloud_snapshot = .None
+                save_auto_state(s)
+                s.status_msg = "Pulled cloud tables — pushing local state..."
+                start_firestore_full_push(mut s)
+            }
+        }
+        .FirestorePollTables => {
+            if st < 200 || st >= 300 {
+                s.sync_poller.mark_error(s.now_ms)
+                return false
+            }
+            let fp = sync.extract_tables_fingerprint(body)
+            let changed = s.sync_poller.mark_success(s.now_ms, fp)
+            if changed {
+                let cloud = sync.parse_tables_list_response(body, s.snap.clone())
+                let merged = sync.resolve_snapshot_conflict(s.snap, cloud, .Merge)
+                apply_resolved_snapshot_to_state(mut s, merged)
+                save_auto_state(s)
+                s.status_msg = "Synced updates from cloud."
+                return true
+            }
+            return false
         }
         .FirestorePush => {
             if st < 200 || st >= 300 {
+                s.sync_push_queue.clear()
                 s.sync_status = .Error
                 s.status_msg = "Firestore sync failed (HTTP $st)."
                 return true
             }
-            s.sync_status = .Synced
-            s.status_msg = "Synced progress with Firestore (${sync.FIREBASE_PROJECT_ID})."
+            if !start_next_sync_table_push(mut s) {
+                s.sync_status = .Synced
+                s.status_msg = "Synced progress with Firestore (${sync.FIREBASE_PROJECT_ID})."
+            }
+        }
+        .FirestorePushTable => {
+            if st < 200 || st >= 300 {
+                s.sync_push_queue.clear()
+                s.sync_status = .Error
+                s.status_msg = "Firestore table sync failed (HTTP $st)."
+                return true
+            }
+            if !start_next_sync_table_push(mut s) {
+                s.sync_status = .Synced
+                s.status_msg = "Synced all ${sync.SYNC_TABLES.len()} tables with Firestore (${sync.FIREBASE_PROJECT_ID})."
+            }
         }
         .None => {}
     }
@@ -543,6 +897,34 @@ priv fn execute_side_effect(mut s: AppState, msg: Msg) needs { media.AudioHost, 
             }
             s.status_msg = "Opened Google Sign-In (${sync.FIREBASE_AUTH_DOMAIN})."
         }
+        .StartGoogleOAuth => {
+            let url = sync.build_google_oauth_url("http://localhost:5173/callback", "ssb-desktop-${s.now_ms}")
+            let _ = media.AudioHost.open_url(url) catch {
+                media.AudioError { message } => { s.status_msg = message; return }
+            }
+            s.status_msg = "Opened Google OAuth — paste the redirect URL or token below."
+        }
+        .SubmitGoogleOAuthToken => {
+            let raw = s.sync_oauth_token_draft.trim()
+            if raw.is_empty() {
+                s.sync_status = .Error
+                s.status_msg = "Paste the Google redirect URL or token first."
+                return
+            }
+            let tok = sync.parse_oauth_callback_query(raw) ?? raw
+            if std.os.target() is .Windows {
+                s.sync_busy = true
+                s.sync_status = .Connecting
+                let body = sync.build_idp_signin_body(tok, "http://localhost:5173/callback")
+                let _ = launch_async_http(mut s, .FirebaseIdpSignIn, "POST", sync.firebase_sign_in_idp_url(), "Content-Type: application/json\n", body)
+            }
+        }
+        .ResolveSyncConflict(_) => {
+            save_auto_state(s)
+            if !s.sync_uid.is_empty() && !s.sync_id_token.is_empty() && (std.os.target() is .Windows) {
+                start_firestore_full_push(mut s)
+            }
+        }
         .CopyClipLink => {
             if current_clip_item(s) is .Some(item) {
                 let st_s = item.clip.start_sec.to_i64()
@@ -559,6 +941,54 @@ priv fn execute_side_effect(mut s: AppState, msg: Msg) needs { media.AudioHost, 
                 }
             }
         }
+        .CopyDictClipLink(cid) => {
+            for c in s.snap.clips {
+                if c.id == cid {
+                    let st_s = c.start_sec.to_i64()
+                    let en_s = c.end_sec.to_i64()
+                    let share = "${c.video_url}\nStart: ${st_s}s\nEnd: ${en_s}s"
+                    if std.os.target() is .Windows {
+                        let rc = media.WinMedia.clipboard_set(std.bytes.of_str(share))
+                        if rc == 0 {
+                            s.status_msg = "Copied clip link with start & end time."
+                        } else {
+                            s.status_msg = "Could not access Windows clipboard."
+                        }
+                    }
+                    break
+                }
+            }
+        }
+        .ExportLastTakeWav => {
+            let dest = std.path.join(s.recordings_dir, "export-${s.now_ms}.wav")
+            if media.export_wav_copy(s.last_take_path, dest) {
+                s.status_msg = "Exported WAV to $dest."
+            } else {
+                s.status_msg = "No WAV take available to export."
+            }
+        }
+        .SetClipperStartFromPlayer => {
+            let t = media.webview_current_time()
+            let secs = if t < 0.0 { 0 } else { t.to_i64() }
+            s.clipper_start = "$secs"
+            s.status_msg = "Set start time to ${secs}s from player."
+        }
+        .SetClipperEndFromPlayer => {
+            let t = media.webview_current_time()
+            let secs = if t < 0.0 { 0 } else { t.to_i64() }
+            s.clipper_end = "$secs"
+            s.status_msg = "Set end time to ${secs}s from player."
+        }
+        .CancelHttpJob => {
+            if s.http_job_id > 0 {
+                let jid = s.http_job_id
+                let _ = media.http_cancel(jid)
+                let _ = media.WinMedia.http_release(jid)
+            }
+            clear_busy_flags(mut s)
+            s.sync_push_queue.clear()
+            s.status_msg = "Request canceled."
+        }
         .ToggleVideoPlay => {
             if std.os.target() is .Windows {
                 let cmd: i32 = if s.video_playing { 1 } else { 2 }
@@ -567,6 +997,7 @@ priv fn execute_side_effect(mut s: AppState, msg: Msg) needs { media.AudioHost, 
         }
         .ToggleRecord => {
             if s.is_recording {
+                let _ = std.sys.Fs.make_dir_all(s.recordings_dir) catch { _ => () }
                 let _ = media.WinMedia.play_stop()
                 let _ = media.AudioHost.start_recording(s.last_take_path) catch {
                     media.AudioError { message } => {
@@ -580,6 +1011,9 @@ priv fn execute_side_effect(mut s: AppState, msg: Msg) needs { media.AudioHost, 
                 let take = media.AudioHost.stop_recording(s.last_take_path, s.recording_sec) catch {
                     media.AudioError { message } => {
                         s.has_last_take = false
+                        if s.snap.audio_recordings.len() > 0 && s.snap.audio_recordings[s.snap.audio_recordings.len() - 1].id == s.active_rec_id {
+                            let _ = try s.snap.audio_recordings.pop()
+                        }
                         s.status_msg = message
                         return
                     }
@@ -587,7 +1021,40 @@ priv fn execute_side_effect(mut s: AppState, msg: Msg) needs { media.AudioHost, 
                 s.last_take_sec = take.duration_sec
                 s.mic_level = 0.0
                 s.has_last_take = take.wav_bytes.len() > 44
+                if s.has_last_take {
+                    for i in 0..s.snap.audio_recordings.len() {
+                        if s.snap.audio_recordings[i].id == s.active_rec_id {
+                            s.snap.audio_recordings[i].duration_sec = if take.duration_sec < 1 { 1 } else { take.duration_sec }
+                            break
+                        }
+                    }
+                    save_auto_state(s)
+                } else if s.snap.audio_recordings.len() > 0 && s.snap.audio_recordings[s.snap.audio_recordings.len() - 1].id == s.active_rec_id {
+                    let _ = try s.snap.audio_recordings.pop()
+                }
                 s.status_msg = "Recorded ${take.duration_sec}s (${take.wav_bytes.len()} bytes WAV)."
+            }
+        }
+        .ToggleAuditPlayback => {
+            if s.audit_playing {
+                if current_audit_recording(s) is .Some(rec) {
+                    let _ = media.AudioHost.play_file(rec.file_path) catch {
+                        media.AudioError { message } => {
+                            s.audit_playing = false
+                            s.is_paused_take = false
+                            s.status_msg = message
+                            return
+                        }
+                    }
+                    let dur_ms = media.play_duration_ms()
+                    if dur_ms > 0 { s.take_duration_ms = dur_ms }
+                } else {
+                    s.audit_playing = false
+                    s.is_paused_take = false
+                    s.status_msg = "No recording available to audit."
+                }
+            } else {
+                let _ = media.play_stop()
             }
         }
         .PlayLastTake => {
@@ -595,39 +1062,69 @@ priv fn execute_side_effect(mut s: AppState, msg: Msg) needs { media.AudioHost, 
                 let _ = media.AudioHost.play_file(s.last_take_path) catch {
                     media.AudioError { message } => {
                         s.is_playing_take = false
+                        s.is_paused_take = false
                         s.status_msg = message
                         return
                     }
                 }
+                let dur_ms = media.play_duration_ms()
+                if dur_ms > 0 { s.take_duration_ms = dur_ms }
             } else {
-                let _ = media.WinMedia.play_stop()
+                let _ = media.play_stop()
+            }
+        }
+        .SeekTake(ratio) => {
+            let clamped: f32 = if ratio < 0.0 { 0.0 } else if ratio > 1.0 { 1.0 } else { ratio }
+            let _ = media.play_seek(clamped)
+        }
+        .TogglePauseTake => {
+            if s.is_playing_take || s.audit_playing {
+                if s.is_paused_take {
+                    let _ = media.play_pause()
+                } else {
+                    let _ = media.play_resume()
+                }
             }
         }
         .ClearLastTake => {
-            let _ = media.WinMedia.play_stop()
+            let _ = media.play_stop()
         }
         .ExportBackup => {
-            storage.save_backup_file(s.backup_path, s.snap) catch {
+            let target_path = if std.os.target() is .Windows {
+                match media.file_dialog_save("ssb-studio-backup.json") {
+                    .Some(p) => p
+                    .None => {
+                        s.status_msg = "Export canceled."
+                        return
+                    }
+                }
+            } else {
+                s.backup_path.clone()
+            }
+            storage.save_backup_file(target_path, s.snap) catch {
                 storage.StorageError { message } => { s.status_msg = message; return }
             }
-            s.status_msg = "Exported backup to ${s.backup_path}."
+            s.backup_path = target_path.clone()
+            s.status_msg = "Exported backup to $target_path."
         }
         .ImportBackup => {
-            let loaded = storage.load_backup_file(s.backup_path) catch {
+            let target_path = if std.os.target() is .Windows {
+                match media.file_dialog_open() {
+                    .Some(p) => p
+                    .None => {
+                        s.status_msg = "Import canceled."
+                        return
+                    }
+                }
+            } else {
+                s.backup_path.clone()
+            }
+            let loaded = storage.load_backup_file(target_path) catch {
                 storage.StorageError { message } => { s.status_msg = message; return }
             }
-            s.snap.progress = loaded.progress
-            s.snap.preferences = loaded.preferences
-            s.snap.daily_activity = loaded.daily_activity
-            s.snap.slips = loaded.slips
-            s.snap.rating_events = loaded.rating_events
-            s.snap.clip_analyses = loaded.clip_analyses
-            s.snap.clip_best_scores = loaded.clip_best_scores
-            s.snap.free_speech_analyses = loaded.free_speech_analyses
-            s.snap.hidden_clip_ids = loaded.hidden_clip_ids
-            s.snap.clip_text_overrides = loaded.clip_text_overrides
-            rehydrate_snapshot_derived_state(mut s)
-            s.status_msg = "Imported backup from ${s.backup_path}."
+            merge_loaded_snapshot(mut s, loaded)
+            s.backup_path = target_path.clone()
+            s.status_msg = "Imported backup from $target_path."
         }
         .ConnectFirebaseSync => {
             let rt = s.sync_refresh_draft.trim()
@@ -664,20 +1161,64 @@ priv fn execute_side_effect(mut s: AppState, msg: Msg) needs { media.AudioHost, 
         }
         .SyncNow => {
             if s.sync_uid.is_empty() || s.sync_id_token.is_empty() { return }
+            start_firestore_full_push(mut s)
+        }
+        .SaveAiSettings => {
+            if s.pending_ai_action != 0 && ai.has_api_key(s.snap.preferences) {
+                let act = s.pending_ai_action
+                s.pending_ai_action = 0
+                if act == 1 {
+                    s.clip_busy_analyze = true
+                    s.status_msg = "Analyzing your take with Gemini..."
+                    execute_side_effect(mut s, .RunClipAnalysis)
+                } else if act == 2 {
+                    s.delivery_map_busy = true
+                    s.delivery_map_error = ""
+                    s.status_msg = "Generating Reference Delivery Map..."
+                    execute_side_effect(mut s, .GenerateDeliveryMap)
+                } else if act == 3 {
+                    s.free_busy_transcribe = true
+                    s.status_msg = "Transcribing your take with Gemini..."
+                    execute_side_effect(mut s, .RunFreeTranscribe)
+                } else if act == 4 {
+                    s.free_busy_analyze = true
+                    s.status_msg = "Analyzing your Free Speech take..."
+                    execute_side_effect(mut s, .RunFreeSpeechDemo)
+                }
+            }
+        }
+        .GenerateDeliveryMap | .RegenerateDeliveryMap => {
+            let cfg = ai.resolve_ai_config(s.snap.preferences)
+            if cfg.api_key.is_empty() {
+                open_ai_settings_for_pending(mut s, 2)
+                return
+            }
+            let .Some(item) = current_clip_item(s) else {
+                clear_busy_flags(mut s)
+                s.delivery_map_error = "No clip selected."
+                return
+            }
+            let tx = (item.clip.transcript ?? "").trim()
+            if tx.is_empty() {
+                clear_busy_flags(mut s)
+                s.delivery_map_error = "Clip has no transcript to map."
+                s.status_msg = s.delivery_map_error.clone()
+                return
+            }
             if std.os.target() is .Windows {
-                s.sync_busy = true
-                let last_date = s.snap.progress.last_active_date ?? ""
-                let body = "{\"fields\":{\"schemaVersion\":{\"integerValue\":\"${s.snap.schema_version}\"},\"updatedAt\":{\"integerValue\":\"${s.snap.updated_at}\"},\"userProgress\":{\"mapValue\":{\"fields\":{\"sessionCounter\":{\"integerValue\":\"${s.snap.progress.session_counter}\"},\"streakCount\":{\"integerValue\":\"${s.snap.progress.streak_count}\"},\"lastActiveDate\":{\"stringValue\":\"$last_date\"}}}}}}"
-                let url = "${sync.firestore_user_doc_url(s.sync_uid.trim())}?updateMask.fieldPaths=schemaVersion&updateMask.fieldPaths=updatedAt&updateMask.fieldPaths=userProgress"
-                let hdr = "Authorization: Bearer ${s.sync_id_token.trim()}\nContent-Type: application/json\n"
-                let _ = launch_async_http(mut s, .FirestorePush, "PATCH", url, hdr, body)
+                let model = if cfg.model_id.trim().is_empty() { ai.DEFAULT_GEMINI_MODEL } else { cfg.model_id.clone() }
+                let body = ai.build_delivery_map_request_body(tx, item.clip.speaker)
+                s.http_model_id = model.clone()
+                s.http_tx = tx
+                s.http_clip_id = item.clip.id.clone()
+                let hdr = "x-goog-api-key: ${cfg.api_key}\nContent-Type: application/json\n"
+                let _ = launch_async_http(mut s, .ClipDeliveryMap, "POST", ai.gemini_endpoint(model), hdr, body)
             }
         }
         .RunClipAnalysis => {
             let cfg = ai.resolve_ai_config(s.snap.preferences)
             if cfg.api_key.is_empty() {
-                clear_busy_flags(mut s)
-                s.status_msg = "Add your Gemini API key in AI Settings first."
+                open_ai_settings_for_pending(mut s, 1)
                 return
             }
             let .Some(item) = current_clip_item(s) else { clear_busy_flags(mut s); return }
@@ -703,8 +1244,7 @@ priv fn execute_side_effect(mut s: AppState, msg: Msg) needs { media.AudioHost, 
         .RunFreeTranscribe => {
             let cfg = ai.resolve_ai_config(s.snap.preferences)
             if cfg.api_key.is_empty() {
-                clear_busy_flags(mut s)
-                s.status_msg = "Add your Gemini API key in AI Settings first."
+                open_ai_settings_for_pending(mut s, 3)
                 return
             }
             if !(std.sys.Fs.exists(s.last_take_path) ?? false) {
@@ -723,8 +1263,7 @@ priv fn execute_side_effect(mut s: AppState, msg: Msg) needs { media.AudioHost, 
         .RunFreeSpeechDemo => {
             let cfg = ai.resolve_ai_config(s.snap.preferences)
             if cfg.api_key.is_empty() {
-                clear_busy_flags(mut s)
-                s.status_msg = "Add your Gemini API key in AI Settings first."
+                open_ai_settings_for_pending(mut s, 4)
                 return
             }
             if !(std.sys.Fs.exists(s.last_take_path) ?? false) {
@@ -750,14 +1289,34 @@ impl ui.App<Msg> for AppState {
         draw(s, mut v)
     }
 
-    fn on(mut s: Self, msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    fn on(mut s: Self, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        let is_focus_nav = (msg is .FocusNext) || (msg is .FocusPrev)
         let queued = msg.clone()
         apply_msg(mut s, msg)
+        if is_focus_nav {
+            cmds.focus(focus_target_id(s.focus_idx))
+        }
         s.pending_effects.push(move queued)
     }
 }
 
-pub fn main() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+priv fn load_snapshot_into_app(mut app: AppState, path: str) -> bool needs { std.sys.Fs } {
+    if !(std.sys.Fs.exists(path) ?? false) { return false }
+    if (try storage.load_backup_file(path)) is .Ok(loaded) {
+        merge_loaded_snapshot(mut app, loaded)
+        app.status_msg = "Loaded saved progress (${app.snap.clip_analyses.len()} AI analyses, ${app.snap.slips.len()} slips)."
+        return true
+    }
+    false
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
+    let args = std.os.args()
+    let hcfg = parse_headless_args(args.view_of())
+    if !hcfg.error.is_empty() {
+        std.sys.Stdio.eprintln("headless arg error: ${hcfg.error}")
+        return 2u8
+    }
     let data_root = resolve_data_root()
     let tx_dir = std.path.join(data_root, "transcripts")
     let lex_dir = std.path.join(data_root, "lexicon")
@@ -772,23 +1331,26 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
     let user_data_path = resolve_user_data_path()
     app.backup_path = user_data_path.clone()
     app.last_take_path = resolve_last_take_path()
+    app.recordings_dir = resolve_recordings_dir()
+    if hcfg.active {
+        if hcfg.data_path is .Some(dp) {
+            if !load_snapshot_into_app(mut app, dp) {
+                std.sys.Stdio.eprintln("headless: failed to load snapshot '$dp'")
+                return 2u8
+            }
+        } else if !hcfg.fresh {
+            let _ = load_snapshot_into_app(mut app, user_data_path)
+        }
+        let code = provide { ui.WindowHost } {
+            run_headless_mode(mut app, hcfg)
+        }
+        return code
+    }
     provide { ui.WindowHost, media.WinMedia, media.AudioHostLive, ai.CurlHttpLive } {
         sync_clock_from_host(mut app)
-        if std.sys.Fs.exists(user_data_path) ?? false {
-            if (try storage.load_backup_file(user_data_path)) is .Ok(loaded) {
-                app.snap.progress = loaded.progress
-                app.snap.preferences = loaded.preferences
-                app.snap.daily_activity = loaded.daily_activity
-                app.snap.slips = loaded.slips
-                app.snap.rating_events = loaded.rating_events
-                app.snap.clip_analyses = loaded.clip_analyses
-                app.snap.clip_best_scores = loaded.clip_best_scores
-                app.snap.free_speech_analyses = loaded.free_speech_analyses
-                app.snap.hidden_clip_ids = loaded.hidden_clip_ids
-                app.snap.clip_text_overrides = loaded.clip_text_overrides
-                rehydrate_snapshot_derived_state(mut app)
-                app.status_msg = "Loaded saved progress (${app.snap.clip_analyses.len()} AI analyses, ${app.snap.slips.len()} slips)."
-            }
+        let _ = load_snapshot_into_app(mut app, user_data_path)
+        if !app.sync_refresh_draft.trim().is_empty() && (std.os.target() is .Windows) {
+            execute_side_effect(mut app, .ConnectFirebaseSync)
         }
         let sh = ui.Window.open(1160.0, 820.0, "Cent - Accent Trainer", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
         if !sh.is_open() { return 2u8 }
@@ -806,25 +1368,63 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
                     w.invalidate()
                 }
             }
+            if app.pending_cancel_job_id > 0 && (std.os.target() is .Windows) {
+                let jid = app.pending_cancel_job_id
+                app.pending_cancel_job_id = 0
+                let _ = media.http_cancel(jid)
+                let _ = media.WinMedia.http_release(jid)
+                w.invalidate()
+            }
             if app.http_job_id > 0 && (std.os.target() is .Windows) {
                 if poll_async_http(mut app) {
                     w.invalidate()
                 }
             }
+            if (std.os.target() is .Windows) && app.sync_poller.enabled && !app.sync_uid.is_empty() && !app.sync_id_token.is_empty() {
+                sync_clock_from_host(mut app)
+                if app.sync_poller.should_poll(app.now_ms, true, app.http_job_id > 0 || app.sync_busy) {
+                    app.sync_poller.mark_started(app.now_ms)
+                    let prev_status = app.status_msg.clone()
+                    let url = sync.firestore_tables_list_url(app.sync_uid.trim())
+                    let hdr = "Authorization: Bearer ${app.sync_id_token.trim()}\n"
+                    if !launch_async_http(mut app, .FirestorePollTables, "GET", url, hdr, "") {
+                        app.sync_poller.mark_error(app.now_ms)
+                        app.status_msg = prev_status
+                    }
+                }
+            }
             if app.is_recording && (std.os.target() is .Windows) {
                 app.mic_level = media.WinMedia.rec_level()
-                app.recording_sec = media.WinMedia.rec_ms() / 1000
-                w.invalidate()
-            }
-            if app.is_playing_take && (std.os.target() is .Windows) {
-                let active = media.WinMedia.play_state()
-                app.play_progress = media.WinMedia.play_progress()
-                if active == 0 {
-                    app.is_playing_take = false
-                    app.play_progress = 0.0
-                    app.status_msg = "Playback finished."
+                let secs = media.WinMedia.rec_ms() / 1000
+                app.recording_sec = secs
+                if (app.route is .Session) && (app.session_step is .Live) {
+                    app.live_elapsed_sec = if secs > 60 { 60 } else { secs }
                 }
                 w.invalidate()
+            }
+            if (app.is_playing_take || app.audit_playing) && (std.os.target() is .Windows) {
+                let active = media.play_state()
+                app.play_progress = media.play_progress()
+                let dur_ms = media.play_duration_ms()
+                if dur_ms > 0 {
+                    app.take_duration_ms = dur_ms
+                }
+                if active == 0 {
+                    app.is_playing_take = false
+                    app.audit_playing = false
+                    app.is_paused_take = false
+                    app.play_progress = 0.0
+                    app.status_msg = "Playback finished."
+                    w.invalidate()
+                } else if active == 2 {
+                    if !app.is_paused_take {
+                        app.is_paused_take = true
+                        w.invalidate()
+                    }
+                } else if active == 1 {
+                    app.is_paused_take = false
+                    w.invalidate()
+                }
             }
             let kind = w.step_host(app, mut sh)
             if !(kind is ui.engine.FrameKind.Idle) {

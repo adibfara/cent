@@ -1,0 +1,247 @@
+namespace ai
+
+pub const DELIVERY_MAP_PROMPT_VERSION: str = "v2"
+
+priv const DELIVERY_MAP_RESPONSE_SCHEMA: str = r#"{"type":"OBJECT","required":["annotatedTranscript","functionWords","linkingBoundaries","notableFeatures"],"properties":{"annotatedTranscript":{"type":"STRING"},"functionWords":{"type":"ARRAY","items":{"type":"OBJECT","required":["word","context","form","heardAs"],"properties":{"word":{"type":"STRING"},"context":{"type":"STRING"},"form":{"type":"STRING","enum":["strong","weak"]},"heardAs":{"type":"STRING"}}}},"linkingBoundaries":{"type":"ARRAY","items":{"type":"OBJECT","required":["pair","status","heardAs"],"properties":{"pair":{"type":"STRING"},"status":{"type":"STRING","enum":["linked","paused","broken_no_link"]},"heardAs":{"type":"STRING"}}}},"notableFeatures":{"type":"ARRAY","items":{"type":"OBJECT","required":["word","feature","heardAs"],"properties":{"word":{"type":"STRING"},"feature":{"type":"STRING"},"heardAs":{"type":"STRING"}}}}}}"#
+
+pub fn build_delivery_map_prompt(transcript: str, speaker: Option<str>) -> str {
+    let clean_transcript = transcript.trim()
+    let tx = if clean_transcript.is_empty() { "(no transcript provided)" } else { clean_transcript }
+    let speaker_desc = match speaker {
+        .Some(name) => {
+            let trimmed = name.trim()
+            if trimmed.is_empty() {
+                "the native Modern RP (Southern Standard British / SSB) speaker"
+            } else {
+                "the native Modern RP (Southern Standard British / SSB) speaker ($trimmed)"
+            }
+        }
+        .None => "the native Modern RP (Southern Standard British / SSB) speaker"
+    }
+    let lines: Vec<str> = [
+        "You are a phonetician documenting the exact spoken delivery of $speaker_desc in the audio track of the attached reference clip.",
+        "",
+        "Listen directly to the actual audio track of the attached clip (NOT any auto-generated timestamped transcript text that may appear alongside it). Ignore background music, game audio, or sound effects — focus strictly on the speaker's voice.",
+        "",
+        "Exact transcript: \"$tx\"",
+        "",
+        "Produce an objective Reference Delivery Map of what the speaker ACTUALLY produced in the audio (never assume textbook RP rules if the speaker spoke differently):",
+        "",
+        "1. annotatedTranscript:",
+        "   Copy the exact transcript and insert \" | \" wherever the speaker audibly pauses, takes a breath, or makes a distinct phrase break.",
+        "",
+        "2. functionWords:",
+        "   List every function word occurrence in the transcript (e.g. a, an, the, to, of, for, that, can, you, and, at, from, as, but, or, was, were, have, has, had, some, them, it, in, on) in order.",
+        "   For each occurrence, record:",
+        "   - word: the function word",
+        "   - context: 2-4 surrounding words to disambiguate repeated words",
+        "   - form: \"strong\" if spoken with a full/stressed vowel, or \"weak\" if audibly reduced (e.g. schwa /ə/ or clipped)",
+        "   - heardAs: short phonetic + plain-English note of what you literally heard (e.g. \"full /eɪ/ ('ay')\" or \"reduced /tə/ ('tuh')\")",
+        "",
+        "3. linkingBoundaries:",
+        "   List every word boundary in the transcript where an r-final word is followed by a vowel-initial word, or where an intrusive /r/ could occur between two vowels.",
+        "   For each boundary, record:",
+        "   - pair: the two words (e.g. \"anchor is\")",
+        "   - status:",
+        "     - \"linked\" ONLY if there is ZERO pause/breath between the words AND you genuinely hear an /r/ glide connecting them.",
+        "     - \"paused\" if there is any audible pause, breath, or phrase break between them.",
+        "     - \"broken_no_link\" if there is no long pause, yet the speaker did not glide an /r/ (e.g. used a glottal onset).",
+        "   - heardAs: short plain-English note of the transition you heard.",
+        "",
+        "4. notableFeatures:",
+        "   List 2 to 5 of the clearest, most audible Modern RP pronunciations the speaker hits in this clip (focus on high-impact markers such as GOAT /əʊ/, TRAP /a/, GOOSE fronting /ʉw/, LOT /ɒ/ vs THOUGHT /ɔː/, BATH/START /ɑː/, r-less NURSE /ɜː/, non-rhotic coda /r/, released vs glottal /t/, or dark/vocalized coda /l/).",
+        "   For each item, record:",
+        "   - word: exact word",
+        "   - feature: short feature name (e.g. \"GOAT vowel\", \"non-rhotic coda\", \"released /t/\")",
+        "   - heardAs: short phonetic + plain-English note of what you literally heard.",
+        "",
+        "Only document sounds you actually hear in the attached clip's audio. Never invent linking /r/ or weak forms from spelling alone.",
+    ]
+    std.text.join(lines, "\n")
+}
+
+pub fn build_delivery_map_request_body(transcript: str, speaker: Option<str>) -> str {
+    let prompt = json_escape(build_delivery_map_prompt(transcript, speaker))
+    "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"$prompt\"}]}],\"generationConfig\":{\"temperature\":0.2,\"responseMimeType\":\"application/json\",\"responseSchema\":$DELIVERY_MAP_RESPONSE_SCHEMA}}"
+}
+
+priv fn strip_code_fences(raw: str) -> str {
+    let text = raw.trim()
+    if text.starts_with("```") && text.ends_with("```") && text.len() > 6 {
+        let inner = text[3..text.len() - 3].trim()
+        let lower = domain.ascii_lower(inner)
+        if lower.starts_with("json") && inner.len() > 4 {
+            let next = inner.byte(4)
+            if next == '\n' || next == '\r' || next == ' ' || next == '\t' {
+                return inner[4..].trim()
+            }
+        }
+        return inner
+    }
+    text
+}
+
+priv fn dm_json_text(obj: std.json.Value, key: str) -> str {
+    match obj.get_view(key) {
+        .Some(.Str(s)) => domain.clean_speech_text(s)
+        _ => ""
+    }
+}
+
+priv fn parse_delivery_map_object(root: std.json.Value) -> domain.ReferenceDeliveryMap fails { AiError } {
+    match root {
+        .Object { .. } => ()
+        _ => fail AiError {
+            code: .InvalidResponse
+            message: "Gemini returned an unexpected Reference Delivery Map format."
+        }
+    }
+    let annotated_transcript = dm_json_text(root, "annotatedTranscript")
+
+    let function_words: Vec<domain.ReferenceFunctionWord> = []
+    if root.get_view("functionWords") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            let word = dm_json_text(it, "word")
+            let context = dm_json_text(it, "context")
+            let form = dm_json_text(it, "form")
+            let heard_as = dm_json_text(it, "heardAs")
+            if word.is_empty() || (form != "strong" && form != "weak") { continue }
+            function_words.push(domain.ReferenceFunctionWord {
+                word
+                context
+                form
+                heard_as
+            })
+        }
+    }
+
+    let linking_boundaries: Vec<domain.ReferenceLinkingBoundary> = []
+    if root.get_view("linkingBoundaries") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            let pair = dm_json_text(it, "pair")
+            let status = dm_json_text(it, "status")
+            let heard_as = dm_json_text(it, "heardAs")
+            if pair.is_empty() || (status != "linked" && status != "paused" && status != "broken_no_link") { continue }
+            linking_boundaries.push(domain.ReferenceLinkingBoundary {
+                pair
+                status
+                heard_as
+            })
+        }
+    }
+
+    let notable_features: Vec<domain.ReferenceNotableFeature> = []
+    if root.get_view("notableFeatures") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            let word = dm_json_text(it, "word")
+            let feature = dm_json_text(it, "feature")
+            let heard_as = dm_json_text(it, "heardAs")
+            if word.is_empty() || feature.is_empty() { continue }
+            notable_features.push(domain.ReferenceNotableFeature {
+                word
+                feature
+                heard_as
+            })
+        }
+    }
+
+    domain.ReferenceDeliveryMap {
+        annotated_transcript
+        function_words
+        linking_boundaries
+        notable_features
+    }
+}
+
+pub fn parse_delivery_map_response(raw_json: str) -> domain.ReferenceDeliveryMap fails { AiError } {
+    let trimmed = raw_json.trim()
+    if trimmed.is_empty() {
+        fail AiError {
+            code: .InvalidResponse
+            message: "Gemini returned an empty Reference Delivery Map response. Please retry."
+        }
+    }
+    let unwrapped = strip_code_fences(trimmed)
+    let root = std.json.decode_value_bytes(unwrapped, 32) catch {
+        _ => fail AiError {
+            code: .InvalidResponse
+            message: "Gemini returned unreadable Reference Delivery Map JSON. Please retry."
+        }
+    }
+    match root {
+        .Object { .. } => ()
+        _ => fail AiError {
+            code: .InvalidResponse
+            message: "Gemini returned an unexpected Reference Delivery Map format."
+        }
+    }
+    if root.get_view("promptFeedback") is .Some(pf) {
+        if pf.get_view("blockReason") is .Some(.Str(reason)) {
+            fail AiError {
+                code: .InvalidResponse
+                message: "Request blocked by Gemini ($reason)."
+            }
+        }
+    }
+    if root.get_view("candidates") is .Some(cands_node) {
+        let inner_text = ""
+        let found_text = false
+        if cands_node is .List { items: cands } && cands.len() > 0 {
+            if cands.get(0).get_view("content") is .Some(content) {
+                if content.get_view("parts") is .Some(.List { items: parts }) {
+                    for i in 0..parts.len() {
+                        let p = parts.get(i)
+                        let is_thought = match p.get_view("thought") {
+                            .Some(.Bool(b)) => b
+                            _ => false
+                        }
+                        if !is_thought {
+                            if p.get_view("text") is .Some(.Str(t)) {
+                                inner_text = t.clone()
+                                found_text = true
+                                break
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !found_text {
+            fail AiError {
+                code: .InvalidResponse
+                message: "Gemini returned an empty Reference Delivery Map response. Please retry."
+            }
+        }
+        let cleaned = strip_code_fences(inner_text)
+        let inner_root = std.json.decode_value_bytes(cleaned, 32) catch {
+            _ => fail AiError {
+                code: .InvalidResponse
+                message: "Gemini returned unreadable Reference Delivery Map JSON. Please retry."
+            }
+        }
+        return parse_delivery_map_object(inner_root)?
+    }
+    parse_delivery_map_object(root)?
+}
+
+pub fn build_clip_reference_map_record(
+    clip_id: str,
+    transcript: str,
+    model_id: str,
+    map: domain.ReferenceDeliveryMap,
+    now_ms: i64,
+) -> domain.ClipReferenceMapRecord {
+    let resolved_model = if model_id.trim().is_empty() { DEFAULT_GEMINI_MODEL } else { model_id.trim() }
+    domain.ClipReferenceMapRecord {
+        clip_id: clip_id.trim()
+        prompt_version: DELIVERY_MAP_PROMPT_VERSION
+        transcript: transcript.trim()
+        model_id: resolved_model
+        reference_map: map.clone()
+        created_at: now_ms
+        updated_at: now_ms
+    }
+}

@@ -37,3 +37,113 @@ test "clip analysis json parses weighted score and tips" {
 test "clean transcription strips fences and quotes" {
     assert clean_transcription_text("```text\n\"Hello   world\"\n```") == "Hello world"
 }
+
+test "delivery map prompt and request body produce valid json" {
+    assert DELIVERY_MAP_PROMPT_VERSION == "v2"
+    let prompt_with_speaker = build_delivery_map_prompt("The anchor is better.", .Some("Tom Scott"))
+    assert prompt_with_speaker.contains("Tom Scott")
+    assert prompt_with_speaker.contains("The anchor is better.")
+    assert prompt_with_speaker.contains("annotatedTranscript")
+    assert prompt_with_speaker.contains("functionWords")
+    assert prompt_with_speaker.contains("linkingBoundaries")
+    assert prompt_with_speaker.contains("notableFeatures")
+
+    let prompt_empty = build_delivery_map_prompt("   ", .None)
+    assert prompt_empty.contains("(no transcript provided)")
+
+    let body = build_delivery_map_request_body("Wait \"here\"\nand listen.", .Some("Alice"))
+    let decoded = std.json.decode_value_bytes(body, 32)?
+    assert decoded.get_view("contents") is .Some(.List { .. })
+    let has_schema = match decoded.get_view("generationConfig") {
+        .Some(cfg) => cfg.get_view("responseSchema") is .Some(.Object { .. })
+        .None => false
+    }
+    assert has_schema
+}
+
+test "parse delivery map response extracts gemini envelope and strips fences" {
+    let envelope = r#"{"candidates":[{"content":{"parts":[{"thought":true,"text":"internal notes"},{"text":"```json\n{\"annotatedTranscript\":\"The anchor is | better now\",\"functionWords\":[{\"word\":\"The\",\"context\":\"The anchor is\",\"form\":\"weak\",\"heardAs\":\"reduced /ðə/\"},{\"word\":\"bad\",\"context\":\"skip\",\"form\":\"invalid\",\"heardAs\":\"ignored\"}],\"linkingBoundaries\":[{\"pair\":\"anchor is\",\"status\":\"linked\",\"heardAs\":\"clear /r/ glide\"},{\"pair\":\"x y\",\"status\":\"unknown\",\"heardAs\":\"ignored\"}],\"notableFeatures\":[{\"word\":\"better\",\"feature\":\"non-rhotic coda\",\"heardAs\":\"dropped /r/\"},{\"word\":\"\",\"feature\":\"missing word\",\"heardAs\":\"ignored\"}]}\n```"}]}}]}"#
+    let map = parse_delivery_map_response(envelope)?
+    assert map.annotated_transcript == "The anchor is | better now"
+    assert map.function_words.len() == 1
+    assert map.function_words[0].word == "The"
+    assert map.function_words[0].form == "weak"
+    assert map.linking_boundaries.len() == 1
+    assert map.linking_boundaries[0].pair == "anchor is"
+    assert map.linking_boundaries[0].status == "linked"
+    assert map.notable_features.len() == 1
+    assert map.notable_features[0].word == "better"
+
+    let rec = build_clip_reference_map_record(" clip-42 ", " The anchor is better now ", "", map, 9999)
+    assert rec.clip_id == "clip-42"
+    assert rec.prompt_version == DELIVERY_MAP_PROMPT_VERSION
+    assert rec.transcript == "The anchor is better now"
+    assert rec.model_id == DEFAULT_GEMINI_MODEL
+    assert rec.created_at == 9999
+    assert rec.updated_at == 9999
+    assert rec.reference_map.annotated_transcript == "The anchor is | better now"
+}
+
+test "parse delivery map response supports direct fenced json and rejects empty" {
+    let direct = "```json\n{\"annotatedTranscript\":\"Go | home\",\"functionWords\":[],\"linkingBoundaries\":[],\"notableFeatures\":[{\"word\":\"home\",\"feature\":\"GOAT vowel\",\"heardAs\":\"central onset\"}]}\n```"
+    let map = parse_delivery_map_response(direct)?
+    assert map.annotated_transcript == "Go | home"
+    assert map.notable_features.len() == 1
+
+    let failed = (try parse_delivery_map_response("   ")).is_err()
+    assert failed
+    let blocked = (try parse_delivery_map_response(r#"{"promptFeedback":{"blockReason":"SAFETY"}}"#)).is_err()
+    assert blocked
+}
+
+test "ai config tracks per-field env sources labels and resets" {
+    let empty_prefs = domain.UserPreferences {
+        gemini_api_key: ""
+        gemini_model_id: ""
+        gemini_eval_model_id: ""
+        gemini_transcription_model_id: ""
+    }
+    let from_none = resolve_ai_config_with_env(empty_prefs, "", "", "", "")
+    assert from_none.api_key == ""
+    assert !from_none.key_from_env
+    assert !from_none.model_from_env
+    assert !from_none.eval_model_from_env
+    assert !from_none.transcription_model_from_env
+    assert from_none.model_id == DEFAULT_GEMINI_MODEL
+    assert from_none.evaluation_model_id == DEFAULT_GEMINI_EVALUATION_MODEL
+    assert from_none.transcription_model_id == DEFAULT_GEMINI_TRANSCRIPTION_MODEL
+    assert api_key_source_label_for(from_none) == "Not set"
+    assert model_source_label(from_none.model_from_env, empty_prefs.gemini_model_id, DEFAULT_GEMINI_MODEL) == "Default"
+
+    let from_env = resolve_ai_config_with_env(empty_prefs, "env-key", "env-model", "env-eval", "env-trans")
+    assert from_env.api_key == "env-key"
+    assert from_env.key_from_env
+    assert from_env.model_from_env
+    assert from_env.eval_model_from_env
+    assert from_env.transcription_model_from_env
+    assert api_key_source_label_for(from_env) == "From environment"
+    assert model_source_label(from_env.model_from_env, empty_prefs.gemini_model_id, DEFAULT_GEMINI_MODEL) == "From environment"
+
+    let prefs = domain.UserPreferences {
+        gemini_api_key: "local-key"
+        gemini_model_id: "custom-model"
+        gemini_eval_model_id: "custom-eval"
+        gemini_transcription_model_id: "custom-trans"
+    }
+    let from_local = resolve_ai_config_with_env(prefs, "env-key", "env-model", "env-eval", "env-trans")
+    assert from_local.api_key == "local-key"
+    assert !from_local.key_from_env
+    assert !from_local.model_from_env
+    assert !from_local.eval_model_from_env
+    assert !from_local.transcription_model_from_env
+    assert api_key_source_label_for(from_local) == "Saved locally"
+    assert model_source_label(from_local.model_from_env, prefs.gemini_model_id, DEFAULT_GEMINI_MODEL) == "Saved locally"
+
+    reset_model_defaults(mut prefs)
+    assert prefs.gemini_model_id == DEFAULT_GEMINI_MODEL
+    assert prefs.gemini_eval_model_id == DEFAULT_GEMINI_EVALUATION_MODEL
+    assert prefs.gemini_transcription_model_id == DEFAULT_GEMINI_TRANSCRIPTION_MODEL
+    assert is_default_model(prefs.gemini_model_id, DEFAULT_GEMINI_MODEL)
+    clear_api_key(mut prefs)
+    assert prefs.gemini_api_key == ""
+}

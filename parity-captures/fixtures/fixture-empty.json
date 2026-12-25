@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": 1798196400000,
+  "userProgress": {
+    "sessionCounter": 0,
+    "streakCount": 0,
+    "lastActiveDate": null
+  },
+  "preferences": {
+    "theme": "dark",
+    "loopEnabled": true,
+    "playbackRate": 1.0,
+    "defaultSpeechTabMode": "rhythm",
+    "geminiApiKey": "",
+    "geminiModelId": "gemini-flash-latest",
+    "geminiEvalModelId": "gemini-helium",
+    "geminiTranscriptionModelId": "gemini-flash-lite-latest"
+  },
+  "dailyActivity": [],
+  "loggedSlips": [],
+  "ratingEvents": [],
+  "hiddenClips": [],
+  "clipBestScores": [],
+  "clipAnalyses": [],
+  "freeSpeechAnalyses": [],
+  "clipTextOverrides": []
+}

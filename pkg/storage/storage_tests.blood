@@ -1,9 +1,8 @@
 namespace storage
 
-test "schema defines all 13 tables" {
-    assert TABLE_NAMES.len() == 13
-    assert SCHEMA_V1.contains("CREATE TABLE IF NOT EXISTS user_progress")
-    assert SCHEMA_V1.contains("CREATE TABLE IF NOT EXISTS clip_reference_maps")
+test "json schema version is stable" {
+    assert JSON_SCHEMA_VERSION == 1
+    assert version() == 1
 }
 
 test "snapshot json backup round-trips cleanly" {
@@ -78,11 +77,303 @@ test "backfill streak activity fills missing rows" {
 
 test "save and load backup file with MemFs" {
     provide { std.sys.MemFs } {
-        let snap = AppSnapshot {
+        let snap1 = AppSnapshot {
             progress: domain.UserProgress { session_counter: 2, streak_count: 1, last_active_date: .Some("2026-12-23") }
         }
-        save_backup_file("backup.json", snap)?
-        let out = load_backup_file("backup.json")?
-        assert out.progress.session_counter == 2
+        save_backup_file("backup.json", snap1)?
+        let out1 = load_backup_file("backup.json")?
+        assert out1.progress.session_counter == 2
+        assert !(std.sys.Fs.exists("backup.json.tmp") ?? false)
+
+        // Overwrite existing file atomically
+        let snap2 = AppSnapshot {
+            progress: domain.UserProgress { session_counter: 7, streak_count: 4, last_active_date: .Some("2026-12-25") }
+        }
+        save_backup_file("backup.json", snap2)?
+        let out2 = load_backup_file("backup.json")?
+        assert out2.progress.session_counter == 7
+        assert out2.progress.streak_count == 4
+        assert !(std.sys.Fs.exists("backup.json.tmp") ?? false)
     }
+}
+
+test "custom videoClips and clip_srs round-trip cleanly" {
+    let custom_clip = domain.VideoClip {
+        id: "custom-01"
+        source: .Custom
+        video_url: "https://www.youtube.com/watch?v=0m60QbT85Tc"
+        video_id: .Some("0m60QbT85Tc")
+        start_sec: 120.5
+        end_sec: 128.0
+        speaker: .Some("Mark")
+        chapter: .Some("Custom Demo")
+        transcript: .Some("People actually notice dark L right at the end of world.")
+        primary_feat: .DarkL
+        secondary_feats: [.WeakForms]
+        matches: [
+            domain.FeatureMatchGroup { feature: .DarkL, words: ["people", "world"] }
+        ]
+        listen_for: .Some("Dark L on people and world")
+        trigger_words: ["world"]
+        srs: domain.SrsState {
+            interval: 3
+            ease: 2.6
+            repetitions: 2
+            due_at: 200000
+            history: [
+                domain.SrsHistoryEntry { at: 100000, rating: .Clean },
+                domain.SrsHistoryEntry { at: 150000, rating: .Shaky },
+            ]
+        }
+        created_at: 90000
+        updated_at: 150000
+    }
+    let corpus_clip = domain.VideoClip {
+        id: "corpus-01"
+        source: .Transcript
+        video_url: "https://www.youtube.com/watch?v=0m60QbT85Tc"
+        primary_feat: .GlottalT
+        srs: domain.create_initial_srs(100)
+    }
+    let snap = AppSnapshot {
+        clips: [custom_clip, corpus_clip]
+        clip_srs: [
+            domain.ClipSrsRecord {
+                clip_id: "corpus-01"
+                interval: 1
+                ease: 2.5
+                repetitions: 1
+                due_at: 86_400_100
+                history: [domain.SrsHistoryEntry { at: 100, rating: .Clean }]
+                updated_at: 100
+            }
+        ]
+    }
+
+    let json = export_snapshot_json(snap)
+    assert json.contains("custom-01")
+    assert !json.contains("\"id\":\"corpus-01\"")
+
+    let loaded = import_snapshot_json(json)?
+    assert loaded.clips.len() == 1
+    let lc = loaded.clips[0]
+    assert lc.id == "custom-01"
+    assert lc.source is .Custom
+    assert lc.video_id == .Some("0m60QbT85Tc")
+    assert lc.speaker == .Some("Mark")
+    assert lc.primary_feat == .DarkL
+    assert lc.secondary_feats.len() == 1
+    assert lc.secondary_feats[0] == .WeakForms
+    assert lc.matches.len() == 1
+    assert lc.matches[0].words.len() == 2
+    assert lc.trigger_words.len() == 1
+    assert lc.srs.interval == 3
+    assert lc.srs.repetitions == 2
+    assert lc.srs.history.len() == 2
+    assert lc.srs.history[1].rating == .Shaky
+
+    assert loaded.clip_srs.len() == 2
+    let found_corpus_srs = false
+    for s in loaded.clip_srs {
+        if s.clip_id == "corpus-01" {
+            assert s.interval == 1
+            assert s.repetitions == 1
+            assert s.history.len() == 1
+            found_corpus_srs = true
+        }
+    }
+    assert found_corpus_srs
+}
+
+test "audio_recordings round-trip cleanly" {
+    let snap = AppSnapshot {
+        audio_recordings: [
+            domain.AudioRecording {
+                id: "rec-101"
+                session_id: .Some("sess-14")
+                clip_id: .Some("0m60QbT85Tc_162_169")
+                kind: "live_transfer"
+                prompt: .Some("Describe your morning routine using dark L words.")
+                file_path: "recordings/rec-101.wav"
+                duration_sec: 42
+                self_checks: [
+                    domain.AudioRecordingSelfCheck { feature: .DarkL, rating: .Shaky },
+                    domain.AudioRecordingSelfCheck { feature: .WeakForms, rating: .Clean },
+                ]
+                created_at: 1798196400000
+            }
+        ]
+    }
+
+    let json = export_snapshot_json(snap)
+    let loaded = import_snapshot_json(json)?
+    assert loaded.audio_recordings.len() == 1
+    let r = loaded.audio_recordings[0]
+    assert r.id == "rec-101"
+    assert r.session_id == .Some("sess-14")
+    assert r.clip_id == .Some("0m60QbT85Tc_162_169")
+    assert r.kind == "live_transfer"
+    assert r.file_path == "recordings/rec-101.wav"
+    assert r.duration_sec == 42
+    assert r.self_checks.len() == 2
+    assert r.self_checks[0].feature == .DarkL
+    assert r.self_checks[0].rating == .Shaky
+    assert r.self_checks[1].feature == .WeakForms
+    assert r.self_checks[1].rating == .Clean
+    assert r.created_at == 1798196400000
+}
+
+test "clip_reference_maps round-trip, merge, and tolerate missing field" {
+    let rec1 = domain.ClipReferenceMapRecord {
+        clip_id: "c1"
+        prompt_version: "v2"
+        transcript: "Better to ask for water."
+        model_id: "gemini-helium"
+        reference_map: domain.ReferenceDeliveryMap {
+            annotated_transcript: "BET-ter to ASK for WA-ter."
+            function_words: [
+                domain.ReferenceFunctionWord {
+                    word: "to"
+                    context: "Better to ask"
+                    form: "weak"
+                    heard_as: "tə"
+                }
+            ]
+            linking_boundaries: [
+                domain.ReferenceLinkingBoundary {
+                    pair: "for water"
+                    status: "linked"
+                    heard_as: "fə‿wɔːtə"
+                }
+            ]
+            notable_features: [
+                domain.ReferenceNotableFeature {
+                    word: "water"
+                    feature: "non-rhotic"
+                    heard_as: "wɔːtə"
+                }
+            ]
+        }
+        created_at: 1000
+        updated_at: 2000
+    }
+    let snap = AppSnapshot {
+        clip_reference_maps: [rec1]
+    }
+    let json = export_snapshot_json(snap)
+    let loaded = import_snapshot_json(json)?
+    assert loaded.clip_reference_maps.len() == 1
+    let rm = loaded.clip_reference_maps[0]
+    assert rm.clip_id == "c1"
+    assert rm.prompt_version == "v2"
+    assert rm.transcript == "Better to ask for water."
+    assert rm.model_id == "gemini-helium"
+    assert rm.created_at == 1000
+    assert rm.updated_at == 2000
+    assert rm.reference_map.annotated_transcript == "BET-ter to ASK for WA-ter."
+    assert rm.reference_map.function_words.len() == 1
+    assert rm.reference_map.function_words[0].heard_as == "tə"
+    assert rm.reference_map.linking_boundaries.len() == 1
+    assert rm.reference_map.linking_boundaries[0].status == "linked"
+    assert rm.reference_map.notable_features.len() == 1
+    assert rm.reference_map.notable_features[0].feature == "non-rhotic"
+
+    // Legacy snapshot without clipReferenceMaps loads cleanly
+    let legacy = import_snapshot_json("{\"schemaVersion\":1}")?
+    assert legacy.clip_reference_maps.len() == 0
+
+    // Merge ignores older update, applies newer update, inserts new clip_id
+    let incoming: Vec<domain.ClipReferenceMapRecord> = [
+        domain.ClipReferenceMapRecord {
+            clip_id: "c1"
+            prompt_version: "v1"
+            transcript: "stale"
+            model_id: "old"
+            reference_map: domain.ReferenceDeliveryMap { annotated_transcript: "stale" }
+            created_at: 500
+            updated_at: 1500
+        },
+        domain.ClipReferenceMapRecord {
+            clip_id: "c2"
+            prompt_version: "v2"
+            transcript: "call"
+            model_id: "gemini-helium"
+            reference_map: domain.ReferenceDeliveryMap { annotated_transcript: "CALL" }
+            created_at: 3000
+            updated_at: 3000
+        },
+    ]
+    merge_clip_reference_maps(mut loaded, incoming)
+    assert loaded.clip_reference_maps.len() == 2
+    assert loaded.clip_reference_maps[0].prompt_version == "v2"
+    assert loaded.clip_reference_maps[1].clip_id == "c2"
+    let newer: Vec<domain.ClipReferenceMapRecord> = [
+        domain.ClipReferenceMapRecord {
+            clip_id: "c1"
+            prompt_version: "v3"
+            transcript: "fresh"
+            model_id: "new"
+            reference_map: domain.ReferenceDeliveryMap { annotated_transcript: "FRESH" }
+            created_at: 1000
+            updated_at: 4000
+        }
+    ]
+    merge_clip_reference_maps(mut loaded, newer)
+    assert loaded.clip_reference_maps[0].prompt_version == "v3"
+    assert loaded.clip_reference_maps[0].updated_at == 4000
+}
+
+test "preferences new fields round-trip and default on legacy snapshots" {
+    let snap = AppSnapshot {
+        preferences: domain.UserPreferences {
+            duration_by_card: true
+            free_speech_tab_mode: "cues"
+            sync_uid: "uid-42"
+            sync_email: "user@example.com"
+            sync_refresh_token: "rt-secret-token"
+        }
+    }
+    let json = export_snapshot_json_with_secrets(snap, true)
+    let loaded = import_snapshot_json(json)?
+    assert loaded.preferences.duration_by_card
+    assert loaded.preferences.free_speech_tab_mode == "cues"
+    assert loaded.preferences.sync_uid == "uid-42"
+    assert loaded.preferences.sync_email == "user@example.com"
+    assert loaded.preferences.sync_refresh_token == "rt-secret-token"
+
+    let legacy = import_snapshot_json("{\"preferences\":{\"theme\":\"light\"}}")?
+    assert legacy.preferences.theme == "light"
+    assert !legacy.preferences.duration_by_card
+    assert legacy.preferences.free_speech_tab_mode == "rhythm"
+    assert legacy.preferences.sync_uid.is_empty()
+    assert legacy.preferences.sync_email.is_empty()
+    assert legacy.preferences.sync_refresh_token.is_empty()
+}
+
+test "secrets excluded by default and included when opted in" {
+    let snap = AppSnapshot {
+        preferences: domain.UserPreferences {
+            gemini_api_key: "AIza-secret-test-key"
+            sync_uid: "uid-42"
+            sync_email: "user@example.com"
+            sync_refresh_token: "rt-secret-test-token"
+        }
+    }
+
+    let default_json = export_snapshot_json(snap)
+    assert !default_json.contains("AIza-secret-test-key")
+    assert !default_json.contains("rt-secret-test-token")
+    assert default_json.contains("uid-42")
+    let default_loaded = import_snapshot_json(default_json)?
+    assert default_loaded.preferences.gemini_api_key.is_empty()
+    assert default_loaded.preferences.sync_refresh_token.is_empty()
+    assert default_loaded.preferences.sync_uid == "uid-42"
+    assert default_loaded.preferences.sync_email == "user@example.com"
+
+    let optin_json = export_snapshot_json_with_secrets(snap, true)
+    assert optin_json.contains("AIza-secret-test-key")
+    assert optin_json.contains("rt-secret-test-token")
+    let optin_loaded = import_snapshot_json(optin_json)?
+    assert optin_loaded.preferences.gemini_api_key == "AIza-secret-test-key"
+    assert optin_loaded.preferences.sync_refresh_token == "rt-secret-test-token"
 }

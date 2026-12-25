@@ -3,6 +3,23 @@ namespace sync
 pub const FIREBASE_PROJECT_ID: str = "accent-11ce1"
 pub const FIREBASE_API_KEY: str = "AIzaSyAEY1oEQV4aCgUeO1pV0K_taId2XrsnbZY"
 pub const FIREBASE_AUTH_DOMAIN: str = "accent-11ce1.firebaseapp.com"
+pub const FIREBASE_SENDER_ID: str = "447655089590"
+pub const GOOGLE_OAUTH_AUTH_URL: str = "https://accounts.google.com/o/oauth2/v2/auth"
+
+/// Exact 11 Firestore `users/{uid}/tables/{tableId}` document names matching the web app.
+pub const SYNC_TABLES: [str; 11] = [
+    "videoClips",
+    "clipSrs",
+    "hiddenClips",
+    "clipTextOverrides",
+    "loggedSlips",
+    "ratingEvents",
+    "dailyActivity",
+    "clipAnalyses",
+    "clipBestScores",
+    "freeSpeechAnalyses",
+    "clipReferenceMaps",
+]
 
 @derive(Copy, Eq)
 pub enum SyncStatus {
@@ -11,6 +28,13 @@ pub enum SyncStatus {
     Syncing
     Synced
     Error
+}
+
+@derive(Copy, Eq)
+pub enum ConflictResolution {
+    Merge
+    KeepLocal
+    KeepCloud
 }
 
 pub struct AuthUser {
@@ -61,6 +85,172 @@ pub fn SyncStatus.label(st: SyncStatus) -> str {
         .Synced => "Synced"
         .Error => "Sync error"
     }
+}
+
+priv fn find_byte(s: str, target: u8) -> Option<u64> {
+    for i in 0..s.len() {
+        if s.byte(i) == target { return .Some(i) }
+    }
+    .None
+}
+
+priv fn rfind_byte(s: str, target: u8) -> Option<u64> {
+    if s.len() == 0 { return .None }
+    let i = s.len() - 1
+    loop {
+        if s.byte(i) == target { return .Some(i) }
+        if i == 0 { return .None }
+        i -= 1
+    }
+}
+
+priv fn is_unreserved_byte(ch: u8) -> bool {
+    (ch >= 'A' && ch <= 'Z')
+        || (ch >= 'a' && ch <= 'z')
+        || (ch >= '0' && ch <= '9')
+        || ch == '-'
+        || ch == '_'
+        || ch == '.'
+        || ch == '~'
+}
+
+priv fn hex_upper(n: u8) -> u8 {
+    if n < 10 { '0' + n } else { 'A' + (n - 10) }
+}
+
+priv fn from_hex(ch: u8) -> Option<u8> {
+    if ch >= '0' && ch <= '9' { return .Some(ch - '0') }
+    if ch >= 'A' && ch <= 'F' { return .Some(ch - 'A' + 10) }
+    if ch >= 'a' && ch <= 'f' { return .Some(ch - 'a' + 10) }
+    .None
+}
+
+priv fn url_encode(s: str) -> str {
+    let b = std.bytes.Bytes.with_capacity(s.len() + 16)
+    for i in 0..s.len() {
+        let ch = s.byte(i)
+        if is_unreserved_byte(ch) {
+            b.push_byte(ch)
+        } else {
+            b.push_byte('%')
+            b.push_byte(hex_upper((ch >> 4) & 15))
+            b.push_byte(hex_upper(ch & 15))
+        }
+    }
+    b.to_str() ?? ""
+}
+
+priv fn url_decode(s: str) -> str {
+    let b = std.bytes.Bytes.with_capacity(s.len())
+    let i: u64 = 0
+    while i < s.len() {
+        let ch = s.byte(i)
+        if ch == '%' && i + 2 < s.len() {
+            if from_hex(s.byte(i + 1)) is .Some(hi) {
+                if from_hex(s.byte(i + 2)) is .Some(lo) {
+                    b.push_byte((hi << 4) | lo)
+                    i += 3
+                    continue
+                }
+            }
+        }
+        if ch == '+' {
+            b.push_byte(' ')
+        } else {
+            b.push_byte(ch)
+        }
+        i += 1
+    }
+    b.to_str() ?? ""
+}
+
+priv fn is_jwt_token(tok: str) -> bool {
+    let dots: u64 = 0
+    for i in 0..tok.len() {
+        if tok.byte(i) == '.' { dots += 1 }
+    }
+    dots == 2
+}
+
+/// Build the Google OAuth 2.0 authorization URL for loopback browser sign-in.
+pub fn build_google_oauth_url(redirect_uri: str, state: str) -> str {
+    let enc_redirect = url_encode(redirect_uri.trim())
+    let enc_state = url_encode(state.trim())
+    let enc_scope = url_encode("openid email profile")
+    "$GOOGLE_OAUTH_AUTH_URL?client_id=$FIREBASE_SENDER_ID.apps.googleusercontent.com&redirect_uri=$enc_redirect&response_type=id_token%20token&scope=$enc_scope&state=$enc_state&nonce=$enc_state&prompt=select_account"
+}
+
+/// Build the JSON request body for Firebase `accounts:signInWithIdp`.
+pub fn build_idp_signin_body(id_token_or_access_token: str, redirect_uri: str) -> str {
+    let tok = id_token_or_access_token.trim()
+    let uri = redirect_uri.trim()
+    let param = if is_jwt_token(tok) { "id_token" } else { "access_token" }
+    let post_body = "$param=${url_encode(tok)}&providerId=google.com"
+    "{\"postBody\":${std.json.encode(post_body)},\"requestUri\":${std.json.encode(uri)},\"returnIdpCredential\":true,\"returnSecureToken\":true}"
+}
+
+priv fn extract_param_from_kv(qs: str, want_key: str) -> Option<str> {
+    let parts = qs.split("&")
+    for part in parts {
+        let trimmed = part.trim()
+        if trimmed.is_empty() { continue }
+        if find_byte(trimmed, '=') is .Some(eq) {
+            let k: view str = trimmed[0..eq]
+            if k == want_key {
+                let raw_val: view str = trimmed[eq + 1..trimmed.len()]
+                let decoded = url_decode(raw_val.to_owned()).trim()
+                if !decoded.is_empty() { return .Some(decoded) }
+            }
+        }
+    }
+    .None
+}
+
+priv fn extract_token_from_pairs(qs: str) -> Option<str> {
+    if extract_param_from_kv(qs, "id_token") is .Some(t) { return .Some(t) }
+    if extract_param_from_kv(qs, "access_token") is .Some(t) { return .Some(t) }
+    if extract_param_from_kv(qs, "code") is .Some(t) { return .Some(t) }
+    .None
+}
+
+/// Extract `id_token`, `access_token`, or `code` from an HTTP callback request line, URL, or query string.
+pub fn parse_oauth_callback_query(request_line: str) -> Option<str> {
+    let line = request_line.trim()
+    if line.is_empty() { return .None }
+
+    // Strip HTTP method and version when passed a full request line like "GET /callback?... HTTP/1.1"
+    let target = if find_byte(line, ' ') is .Some(sp1) {
+        let rest: view str = line[sp1 + 1..line.len()]
+        if find_byte(rest, ' ') is .Some(sp2) {
+            let mid: view str = rest[0..sp2]
+            mid.to_owned()
+        } else {
+            rest.to_owned()
+        }
+    } else {
+        line
+    }
+
+    if find_byte(target, '#') is .Some(hidx) {
+        let frag: view str = target[hidx + 1..target.len()]
+        if extract_token_from_pairs(frag.to_owned()) is .Some(tok) { return .Some(tok) }
+        if find_byte(target, '?') is .Some(qidx) && qidx < hidx {
+            let qs: view str = target[qidx + 1..hidx]
+            return extract_token_from_pairs(qs.to_owned())
+        }
+        return .None
+    }
+
+    if find_byte(target, '?') is .Some(qidx) {
+        let qs: view str = target[qidx + 1..target.len()]
+        return extract_token_from_pairs(qs.to_owned())
+    }
+
+    if find_byte(target, '=') is .Some(_) {
+        return extract_token_from_pairs(target)
+    }
+
+    .None
 }
 
 /// Sign in directly with Firebase Auth email & password (returns id_token, refresh_token, uid).
@@ -136,11 +326,458 @@ priv fn fs_int(obj: std.json.Value, key: str) -> i64 {
     }
 }
 
+priv fn fs_f64(obj: std.json.Value, key: str, fallback: f64) -> f64 {
+    let .Some(fv) = obj.get_view(key) else { return fallback }
+    match fv.get_view("doubleValue") {
+        .Some(.Number(n)) => return std.num.parse_f64(n.text) ?? fallback
+        .Some(.Str(s)) => return std.num.parse_f64(s) ?? fallback
+        _ => {}
+    }
+    match fv.get_view("integerValue") {
+        .Some(.Str(s)) => std.num.parse_f64(s) ?? fallback
+        .Some(.Number(n)) => std.num.parse_f64(n.text) ?? fallback
+        _ => fallback
+    }
+}
+
+priv fn fs_bool(obj: std.json.Value, key: str, fallback: bool) -> bool {
+    let .Some(fv) = obj.get_view(key) else { return fallback }
+    match fv.get_view("booleanValue") {
+        .Some(.Bool(b)) => b
+        _ => fallback
+    }
+}
+
+priv fn j_str(obj: std.json.Value, key: str) -> str {
+    match obj.get_view(key) {
+        .Some(.Str(s)) => s.clone()
+        _ => ""
+    }
+}
+
+priv fn j_i64(obj: std.json.Value, key: str) -> i64 {
+    match obj.get_view(key) {
+        .Some(.Number(n)) => domain.round_f64_to_i64(std.num.parse_f64(n.text) ?? 0.0)
+        _ => 0
+    }
+}
+
+priv fn j_f64(obj: std.json.Value, key: str, fallback: f64) -> f64 {
+    match obj.get_view(key) {
+        .Some(.Number(n)) => std.num.parse_f64(n.text) ?? fallback
+        _ => fallback
+    }
+}
+
+priv fn opt_str_json(v: Option<str>) -> str {
+    match v {
+        .Some(s) => std.json.encode(s)
+        .None => "null"
+    }
+}
+
+priv fn features_json(feats: [domain.FeatureTag]) -> str {
+    let b = std.bytes.Bytes.with_capacity(feats.len() * 14 + 4)
+    b.push_byte('[')
+    for i in 0..feats.len() {
+        if i > 0 { b.push_byte(',') }
+        b.push_str(std.json.encode(feats[i].slug()))
+    }
+    b.push_byte(']')
+    b.to_str() ?? "[]"
+}
+
+priv fn str_vec_json(items: [str]) -> str {
+    let b = std.bytes.Bytes.with_capacity(items.len() * 12 + 4)
+    b.push_byte('[')
+    for i in 0..items.len() {
+        if i > 0 { b.push_byte(',') }
+        b.push_str(std.json.encode(items[i]))
+    }
+    b.push_byte(']')
+    b.to_str() ?? "[]"
+}
+
+priv fn matches_json(groups: [domain.FeatureMatchGroup]) -> str {
+    let b = std.bytes.Bytes.with_capacity(groups.len() * 24 + 4)
+    b.push_byte('{')
+    for i in 0..groups.len() {
+        if i > 0 { b.push_byte(',') }
+        b.push_str(std.json.encode(groups[i].feature.slug()))
+        b.push_byte(':')
+        b.push_str(str_vec_json(groups[i].words))
+    }
+    b.push_byte('}')
+    b.to_str() ?? "{}"
+}
+
+priv fn srs_json(srs: domain.SrsState) -> str {
+    let b = std.bytes.Bytes.with_capacity(srs.history.len() * 32 + 96)
+    b.push_str("{\"intervalDays\":${srs.interval},\"ease\":${srs.ease},\"repetitions\":${srs.repetitions},\"dueAt\":${srs.due_at},\"history\":[")
+    for i in 0..srs.history.len() {
+        if i > 0 { b.push_byte(',') }
+        let h = srs.history[i]
+        b.push_str("{\"at\":${h.at},\"rating\":\"${h.rating.as_str()}\"}")
+    }
+    b.push_str("]}")
+    b.to_str() ?? "{}"
+}
+
+priv fn has_non_default_srs(srs: domain.SrsState) -> bool {
+    srs.repetitions > 0 || srs.interval > 0 || srs.history.len() > 0 || srs.due_at > 0
+}
+
+/// Build Firestore REST JSON payload for the root user document (`users/{uid}`).
+/// Excludes `gemini_api_key` so secrets are never pushed to Firestore.
+pub fn build_user_doc_payload(snap: storage.AppSnapshot, now_ms: i64) -> str {
+    let eff_ts = if now_ms > 0 { now_ms } else { snap.updated_at }
+    let last_date = snap.progress.last_active_date ?? ""
+    let loop_s = if snap.preferences.loop_enabled { "true" } else { "false" }
+    "{\"fields\":{\"schemaVersion\":{\"integerValue\":\"${snap.schema_version}\"},\"updatedAt\":{\"integerValue\":\"$eff_ts\"},\"userProgress\":{\"mapValue\":{\"fields\":{\"sessionCounter\":{\"integerValue\":\"${snap.progress.session_counter}\"},\"streakCount\":{\"integerValue\":\"${snap.progress.streak_count}\"},\"lastActiveDate\":{\"stringValue\":${std.json.encode(last_date)}}}}},\"preferences\":{\"mapValue\":{\"fields\":{\"theme\":{\"stringValue\":${std.json.encode(snap.preferences.theme)}},\"loopEnabled\":{\"booleanValue\":$loop_s},\"playbackRate\":{\"doubleValue\":${snap.preferences.playback_rate}},\"defaultSpeechTabMode\":{\"stringValue\":${std.json.encode(snap.preferences.default_speech_tab_mode)}}}}}}}"
+}
+
+priv fn serialize_table_items_json(snap: storage.AppSnapshot, table_name: str) -> str {
+    let b = std.bytes.Bytes.with_capacity(256)
+    b.push_byte('[')
+    if table_name == "dailyActivity" {
+        for i in 0..snap.daily_activity.len() {
+            if i > 0 { b.push_byte(',') }
+            let a = snap.daily_activity[i]
+            b.push_str("{\"date\":${std.json.encode(a.date)},\"sessionsCompleted\":${a.sessions_completed},\"sprintsCompleted\":${a.sprints_completed},\"activeSeconds\":${a.active_seconds}}")
+        }
+    } else if table_name == "loggedSlips" {
+        for i in 0..snap.slips.len() {
+            if i > 0 { b.push_byte(',') }
+            let s = snap.slips[i]
+            b.push_str("{\"id\":${std.json.encode(s.id)},\"wordOrPhrase\":${std.json.encode(s.word_or_phrase)},\"contextNote\":${opt_str_json(s.context_note)},\"features\":${features_json(s.features)},\"status\":\"${s.status.as_str()}\",\"count\":${s.count},\"createdAt\":${s.created_at},\"updatedAt\":${s.updated_at}}")
+        }
+    } else if table_name == "ratingEvents" {
+        for i in 0..snap.rating_events.len() {
+            if i > 0 { b.push_byte(',') }
+            let ev = snap.rating_events[i]
+            b.push_str("{\"id\":${ev.id},\"clipId\":${opt_str_json(ev.clip_id)},\"feature\":\"${ev.feature.slug()}\",\"mode\":\"${ev.mode.as_str()}\",\"rating\":\"${ev.rating.as_str()}\",\"durationSec\":${ev.duration_sec},\"createdAt\":${ev.created_at}}")
+        }
+    } else if table_name == "hiddenClips" {
+        for i in 0..snap.hidden_clip_ids.len() {
+            if i > 0 { b.push_byte(',') }
+            b.push_str(std.json.encode(snap.hidden_clip_ids[i]))
+        }
+    } else if table_name == "clipBestScores" {
+        for i in 0..snap.clip_best_scores.len() {
+            if i > 0 { b.push_byte(',') }
+            let bs = snap.clip_best_scores[i]
+            b.push_str("{\"clipId\":${std.json.encode(bs.clip_id)},\"bestScore\":${bs.best_score},\"bestAnalysisId\":${std.json.encode(bs.best_analysis_id)},\"attemptsCount\":${bs.attempts_count},\"updatedAt\":${bs.updated_at}}")
+        }
+    } else if table_name == "clipAnalyses" {
+        for i in 0..snap.clip_analyses.len() {
+            if i > 0 { b.push_byte(',') }
+            let ca = snap.clip_analyses[i]
+            b.push_str("{\"id\":${std.json.encode(ca.id)},\"clipId\":${std.json.encode(ca.clip_id)},\"transcript\":${std.json.encode(ca.transcript)},\"modelId\":${std.json.encode(ca.model_id)},\"overallScore\":${ca.overall_score},\"verdict\":${std.json.encode(ca.verdict)},\"nailed\":${opt_str_json(ca.nailed)},\"createdAt\":${ca.created_at},\"rubric\":{\"vowels\":${ca.rubric.vowels},\"consonantsAndNonRhoticity\":${ca.rubric.consonants_and_non_rhoticity},\"rhythmStressLinking\":${ca.rubric.rhythm_stress_linking},\"intonation\":${ca.rubric.intonation}},\"tips\":[")
+            for ti in 0..ca.tips.len() {
+                if ti > 0 { b.push_byte(',') }
+                let tp = ca.tips[ti]
+                let sev_s = match tp.severity { .Some(.Major) => "major", .Some(.Minor) => "minor", .None => "" }
+                b.push_str("{\"word\":${std.json.encode(tp.word)},\"speakerDid\":${std.json.encode(tp.speaker_did)},\"youDid\":${std.json.encode(tp.you_did)},\"fix\":${std.json.encode(tp.fix)},\"severity\":\"$sev_s\"}")
+            }
+            b.push_str("]}")
+        }
+    } else if table_name == "freeSpeechAnalyses" {
+        for i in 0..snap.free_speech_analyses.len() {
+            if i > 0 { b.push_byte(',') }
+            let fa = snap.free_speech_analyses[i]
+            b.push_str("{\"id\":${std.json.encode(fa.id)},\"transcript\":${std.json.encode(fa.transcript)},\"modelId\":${std.json.encode(fa.model_id)},\"overallScore\":${fa.overall_score},\"verdict\":${std.json.encode(fa.verdict)},\"createdAt\":${fa.created_at},\"rubric\":{\"vowels\":${fa.rubric.vowels},\"consonantsAndNonRhoticity\":${fa.rubric.consonants_and_non_rhoticity},\"stressAndWeakForms\":${fa.rubric.stress_and_weak_forms},\"linkingAndRhythm\":${fa.rubric.linking_and_rhythm},\"intonation\":${fa.rubric.intonation}},\"tips\":[")
+            for ti in 0..fa.tips.len() {
+                if ti > 0 { b.push_byte(',') }
+                let tp = fa.tips[ti]
+                b.push_str("{\"word\":${std.json.encode(tp.word)},\"youDid\":${std.json.encode(tp.you_did)},\"fix\":${std.json.encode(tp.fix)}}")
+            }
+            b.push_str("]}")
+        }
+    } else if table_name == "clipTextOverrides" {
+        for i in 0..snap.clip_text_overrides.len() {
+            if i > 0 { b.push_byte(',') }
+            let ov = snap.clip_text_overrides[i]
+            b.push_str("{\"clipId\":${std.json.encode(ov.clip_id)},\"transcript\":${std.json.encode(ov.transcript)},\"updatedAt\":${ov.updated_at}}")
+        }
+    } else if table_name == "videoClips" {
+        let vc_count: u64 = 0
+        for i in 0..snap.clips.len() {
+            let c = snap.clips[i]
+            if !(c.source is .Custom) { continue }
+            if vc_count > 0 { b.push_byte(',') }
+            vc_count += 1
+            b.push_str("{\"id\":${std.json.encode(c.id)},\"source\":\"${c.source.as_str()}\",\"videoUrl\":${std.json.encode(c.video_url)},\"videoId\":${opt_str_json(c.video_id)},\"startSec\":${c.start_sec},\"endSec\":${c.end_sec},\"speaker\":${opt_str_json(c.speaker)},\"chapter\":${opt_str_json(c.chapter)},\"transcript\":${opt_str_json(c.transcript)},\"primaryFeat\":\"${c.primary_feat.slug()}\",\"secondaryFeats\":${features_json(c.secondary_feats)},\"matches\":${matches_json(c.matches)},\"listenFor\":${opt_str_json(c.listen_for)},\"triggerWords\":${str_vec_json(c.trigger_words)},\"srs\":${srs_json(c.srs)},\"createdAt\":${c.created_at},\"updatedAt\":${c.updated_at}}")
+        }
+    } else if table_name == "clipSrs" {
+        let exported: Set<str> = []
+        let srs_count: u64 = 0
+        for i in 0..snap.clip_srs.len() {
+            let rec = snap.clip_srs[i]
+            if srs_count > 0 { b.push_byte(',') }
+            srs_count += 1
+            exported.insert(rec.clip_id.clone())
+            b.push_str("{\"clipId\":${std.json.encode(rec.clip_id)},\"intervalDays\":${rec.interval},\"ease\":${rec.ease},\"repetitions\":${rec.repetitions},\"dueAt\":${rec.due_at},\"history\":[")
+            for hi in 0..rec.history.len() {
+                if hi > 0 { b.push_byte(',') }
+                let h = rec.history[hi]
+                b.push_str("{\"at\":${h.at},\"rating\":\"${h.rating.as_str()}\"}")
+            }
+            b.push_str("],\"updatedAt\":${rec.updated_at}}")
+        }
+        for i in 0..snap.clips.len() {
+            let c = snap.clips[i]
+            if exported.contains(c.id) || !has_non_default_srs(c.srs) { continue }
+            if srs_count > 0 { b.push_byte(',') }
+            srs_count += 1
+            exported.insert(c.id.clone())
+            b.push_str("{\"clipId\":${std.json.encode(c.id)},\"intervalDays\":${c.srs.interval},\"ease\":${c.srs.ease},\"repetitions\":${c.srs.repetitions},\"dueAt\":${c.srs.due_at},\"history\":[")
+            for hi in 0..c.srs.history.len() {
+                if hi > 0 { b.push_byte(',') }
+                let h = c.srs.history[hi]
+                b.push_str("{\"at\":${h.at},\"rating\":\"${h.rating.as_str()}\"}")
+            }
+            b.push_str("],\"updatedAt\":${c.updated_at}}")
+        }
+    }
+    // `clipReferenceMaps` currently serializes as `[]` until `AppSnapshot` adds a `clip_reference_maps` field.
+    b.push_byte(']')
+    b.to_str() ?? "[]"
+}
+
+/// Build Firestore REST document JSON payload for a single table doc (`users/{uid}/tables/{table_name}`).
+/// Stores a lossless JSON-encoded `payload` string field alongside `updatedAt`.
+pub fn build_table_doc_payload(snap: storage.AppSnapshot, table_name: str, now_ms: i64) -> str {
+    let eff_ts = if now_ms > 0 { now_ms } else { snap.updated_at }
+    let items_json = serialize_table_items_json(snap, table_name)
+    "{\"fields\":{\"payload\":{\"stringValue\":${std.json.encode(items_json)}},\"updatedAt\":{\"integerValue\":\"$eff_ts\"}}}"
+}
+
+priv fn firestore_value_to_json(val: std.json.Value, mut b: std.bytes.Bytes) {
+    if val.get_view("stringValue") is .Some(.Str(s)) {
+        b.push_str(std.json.encode(s.clone()))
+        return
+    }
+    if val.get_view("integerValue") is .Some(.Str(s)) {
+        b.push_str(s.clone())
+        return
+    }
+    if val.get_view("integerValue") is .Some(.Number(n)) {
+        b.push_str(n.text.clone())
+        return
+    }
+    if val.get_view("doubleValue") is .Some(.Number(n)) {
+        b.push_str(n.text.clone())
+        return
+    }
+    if val.get_view("doubleValue") is .Some(.Str(s)) {
+        b.push_str(s.clone())
+        return
+    }
+    if val.get_view("booleanValue") is .Some(.Bool(bv)) {
+        b.push_str(if bv { "true" } else { "false" })
+        return
+    }
+    if val.get_view("nullValue") is .Some(_) {
+        b.push_str("null")
+        return
+    }
+    if val.get_view("arrayValue") is .Some(av) {
+        b.push_byte('[')
+        if av.get_view("values") is .Some(.List { items }) {
+            for i in 0..items.len() {
+                if i > 0 { b.push_byte(',') }
+                firestore_value_to_json(items.get(i), mut b)
+            }
+        }
+        b.push_byte(']')
+        return
+    }
+    if val.get_view("mapValue") is .Some(mv) {
+        b.push_byte('{')
+        if mv.get_view("fields") is .Some(fv) {
+            let fobj = fv.to_owned()
+            if fobj is .Object { keys, values } {
+                for i in 0..keys.len() {
+                    if i > 0 { b.push_byte(',') }
+                    b.push_str(std.json.encode(keys.get(i).clone()))
+                    b.push_byte(':')
+                    firestore_value_to_json(values.get(i), mut b)
+                }
+            }
+        }
+        b.push_byte('}')
+        return
+    }
+    b.push_str("null")
+}
+
+priv fn doc_name_to_table(name: str) -> str {
+    if rfind_byte(name, '/') is .Some(idx) {
+        let tail: view str = name[idx + 1..name.len()]
+        return tail.to_owned()
+    }
+    name.clone()
+}
+
+priv fn parse_hidden_clips_array(items_json: str) -> Option<Vec<str>> {
+    let parsed = std.json.decode_value_bytes(items_json, 16) catch { _ => return .None }
+    let .List { items } = parsed else { return .None }
+    let out: Vec<str> = []
+    for i in 0..items.len() {
+        let it = items.get(i)
+        if it is .Str(cid) {
+            if !cid.is_empty() { out.push(cid.clone()) }
+        } else {
+            let cid = j_str(it, "clipId")
+            if !cid.is_empty() { out.push(cid) }
+        }
+    }
+    .Some(out)
+}
+
+priv fn parse_srs_from_obj(obj: std.json.Value) -> domain.SrsState {
+    let interval = match obj.get_view("intervalDays") {
+        .Some(.Number(n)) => domain.round_f64_to_i64(std.num.parse_f64(n.text) ?? 0.0)
+        _ => j_i64(obj, "interval")
+    }
+    let hist: Vec<domain.SrsHistoryEntry> = []
+    if obj.get_view("history") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let h = items.get(i)
+            hist.push(domain.SrsHistoryEntry {
+                at: j_i64(h, "at")
+                rating: domain.rating_from_str(j_str(h, "rating"))
+            })
+        }
+    }
+    domain.SrsState {
+        interval
+        ease: j_f64(obj, "ease", 2.5)
+        repetitions: j_i64(obj, "repetitions")
+        due_at: j_i64(obj, "dueAt")
+        history: hist
+    }
+}
+
+priv fn parse_clip_srs_array(items_json: str) -> Option<Vec<domain.ClipSrsRecord>> {
+    let parsed = std.json.decode_value_bytes(items_json, 24) catch { _ => return .None }
+    let .List { items } = parsed else { return .None }
+    let out: Vec<domain.ClipSrsRecord> = []
+    for i in 0..items.len() {
+        let it = items.get(i)
+        let cid = j_str(it, "clipId")
+        if cid.is_empty() { continue }
+        let srs = match it.get_view("srs") {
+            .Some(sv) => parse_srs_from_obj(sv.to_owned())
+            .None => parse_srs_from_obj(it)
+        }
+        out.push(domain.ClipSrsRecord {
+            clip_id: cid
+            interval: srs.interval
+            ease: srs.ease
+            repetitions: srs.repetitions
+            due_at: srs.due_at
+            history: srs.history
+            updated_at: j_i64(it, "updatedAt")
+        })
+    }
+    .Some(out)
+}
+
+priv fn apply_table_items_to_snap(table_name: str, items_json: str, mut out: storage.AppSnapshot) {
+    if table_name == "clipReferenceMaps" {
+        return
+    }
+    if table_name == "hiddenClips" {
+        if parse_hidden_clips_array(items_json) is .Some(ids) {
+            out.hidden_clip_ids = ids
+        }
+        return
+    }
+    if table_name == "clipSrs" {
+        if parse_clip_srs_array(items_json) is .Some(recs) {
+            for ri in 0..recs.len() {
+                let rec = recs[ri].clone()
+                for ci in 0..out.clips.len() {
+                    if out.clips[ci].id == rec.clip_id {
+                        out.clips[ci].srs = domain.SrsState {
+                            interval: rec.interval
+                            ease: rec.ease
+                            repetitions: rec.repetitions
+                            due_at: rec.due_at
+                            history: rec.history.clone()
+                        }
+                        if rec.updated_at > 0 { out.clips[ci].updated_at = rec.updated_at }
+                        break
+                    }
+                }
+            }
+            out.clip_srs = recs
+        }
+        return
+    }
+    let wrapped = "{\"$table_name\":$items_json}"
+    let parsed = storage.import_snapshot_json(wrapped) catch { _ => return }
+    if table_name == "videoClips" {
+        let next_clips: Vec<domain.VideoClip> = []
+        for c in out.clips {
+            if !(c.source is .Custom) { next_clips.push(c.clone()) }
+        }
+        for pc in parsed.clips {
+            if pc.source is .Custom { next_clips.push(pc.clone()) }
+        }
+        out.clips = next_clips
+    } else if table_name == "clipTextOverrides" {
+        out.clip_text_overrides = parsed.clip_text_overrides
+    } else if table_name == "loggedSlips" {
+        out.slips = parsed.slips
+    } else if table_name == "ratingEvents" {
+        out.rating_events = parsed.rating_events
+    } else if table_name == "dailyActivity" {
+        out.daily_activity = parsed.daily_activity
+    } else if table_name == "clipAnalyses" {
+        out.clip_analyses = parsed.clip_analyses
+    } else if table_name == "clipBestScores" {
+        out.clip_best_scores = parsed.clip_best_scores
+    } else if table_name == "freeSpeechAnalyses" {
+        out.free_speech_analyses = parsed.free_speech_analyses
+    }
+}
+
+/// Parse a Firestore REST `GET .../users/{uid}/tables` list response into an `AppSnapshot`.
+/// Supports both native JSON-encoded `payload` string fields and legacy web `items.arrayValue` fields.
+pub fn parse_tables_list_response(raw_json: str, base_snap: storage.AppSnapshot) -> storage.AppSnapshot {
+    let out = base_snap.clone()
+    let parsed = std.json.decode_value_bytes(raw_json, 64) catch { _ => return out }
+    let .Some(.List { items: docs }) = parsed.get_view("documents") else { return out }
+    for i in 0..docs.len() {
+        let doc = docs.get(i)
+        let doc_name = j_str(doc, "name")
+        if doc_name.is_empty() { continue }
+        let table_name = doc_name_to_table(doc_name)
+        let .Some(fields_v) = doc.get_view("fields") else { continue }
+        let fobj = fields_v.to_owned()
+        let tbl_ts = fs_int(fobj, "updatedAt")
+        if tbl_ts > out.updated_at { out.updated_at = tbl_ts }
+        let payload = fs_str(fobj, "payload")
+        if !payload.is_empty() {
+            apply_table_items_to_snap(table_name, payload, mut out)
+        } else if fobj.get_view("items") is .Some(items_v) {
+            let buf = std.bytes.Bytes.with_capacity(256)
+            firestore_value_to_json(items_v.to_owned(), mut buf)
+            let converted = buf.to_str() ?? "[]"
+            apply_table_items_to_snap(table_name, converted, mut out)
+        }
+    }
+    out
+}
+
 /// Apply Firestore root document JSON (`users/{uid}`) onto an `AppSnapshot`.
 pub fn apply_firestore_root_json(raw_json: str, mut snap: storage.AppSnapshot) -> bool {
     let parsed = std.json.decode_value_bytes(raw_json, 32) catch { _ => return false }
     let .Some(fields) = parsed.get_view("fields") else { return false }
-    let sc_root = fs_int(fields.to_owned(), "updatedAt")
+    let fobj = fields.to_owned()
+    let sc_root = fs_int(fobj, "updatedAt")
     if sc_root > snap.updated_at { snap.updated_at = sc_root }
     if fields.get_view("userProgress") is .Some(up) {
         if up.get_view("mapValue") is .Some(mv) {
@@ -155,7 +792,541 @@ pub fn apply_firestore_root_json(raw_json: str, mut snap: storage.AppSnapshot) -
             }
         }
     }
+    if fields.get_view("preferences") is .Some(pr) {
+        if pr.get_view("mapValue") is .Some(mv) {
+            if mv.get_view("fields") is .Some(pf) {
+                let pfo = pf.to_owned()
+                let th = fs_str(pfo, "theme")
+                if !th.is_empty() { snap.preferences.theme = th }
+                snap.preferences.loop_enabled = fs_bool(pfo, "loopEnabled", snap.preferences.loop_enabled)
+                snap.preferences.playback_rate = fs_f64(pfo, "playbackRate", snap.preferences.playback_rate)
+                let mode = fs_str(pfo, "defaultSpeechTabMode")
+                if !mode.is_empty() { snap.preferences.default_speech_tab_mode = mode }
+            }
+        }
+    }
     true
+}
+
+priv fn str_less(a: str, b: str) -> bool {
+    let min_len = if a.len() < b.len() { a.len() } else { b.len() }
+    for i in 0..min_len {
+        let ca = a.byte(i)
+        let cb = b.byte(i)
+        if ca != cb { return ca < cb }
+    }
+    a.len() < b.len()
+}
+
+priv fn sort_strs(mut xs: Vec<str>) {
+    let i: u64 = 1
+    while i < xs.len() {
+        let j = i
+        loop {
+            if j == 0 { break }
+            if !str_less(xs[j], xs[j - 1]) { break }
+            let tmp = xs[j - 1].clone()
+            xs[j - 1] = xs[j].clone()
+            xs[j] = tmp
+            j -= 1
+        }
+        i += 1
+    }
+}
+
+priv fn push_sorted_section(mut b: std.bytes.Bytes, label: str, mut rows: Vec<str>) {
+    sort_strs(mut rows)
+    b.push_str(label)
+    b.push_byte('[')
+    for i in 0..rows.len() {
+        if i > 0 { b.push_byte('|') }
+        b.push_str(rows[i])
+    }
+    b.push_str("];")
+}
+
+priv fn has_custom_or_practiced_clips(snap: storage.AppSnapshot) -> bool {
+    for c in snap.clips {
+        if c.source is .Custom || has_non_default_srs(c.srs) { return true }
+    }
+    false
+}
+
+priv fn is_empty_snapshot(snap: storage.AppSnapshot) -> bool {
+    if has_custom_or_practiced_clips(snap)
+        || snap.clip_srs.len() > 0
+        || snap.hidden_clip_ids.len() > 0
+        || snap.clip_text_overrides.len() > 0
+        || snap.slips.len() > 0
+        || snap.rating_events.len() > 0
+        || snap.daily_activity.len() > 0
+        || snap.clip_analyses.len() > 0
+        || snap.clip_best_scores.len() > 0
+        || snap.free_speech_analyses.len() > 0
+    {
+        return false
+    }
+    let has_progress = snap.progress.session_counter > 0
+        || snap.progress.streak_count > 0
+        || snap.progress.last_active_date.is_some()
+    !has_progress
+}
+
+priv fn canonical_fingerprint(snap: storage.AppSnapshot) -> str {
+    let b = std.bytes.Bytes.with_capacity(512)
+    b.push_str("v=${snap.schema_version};")
+    b.push_str("prog=${snap.progress.session_counter}|${snap.progress.streak_count}|${snap.progress.last_active_date ?? ""};")
+    b.push_str("prefs=${snap.preferences.theme}|${if snap.preferences.loop_enabled { "1" } else { "0" }}|${snap.preferences.playback_rate}|${snap.preferences.default_speech_tab_mode};")
+
+    let clip_rows: Vec<str> = []
+    for c in snap.clips {
+        if c.source is .Custom {
+            clip_rows.push("${c.id}:${c.video_url}:${c.start_sec}:${c.end_sec}:${c.transcript ?? ""}:${c.primary_feat.slug()}:${c.updated_at}")
+        }
+    }
+    push_sorted_section(mut b, "clips", mut clip_rows)
+
+    let srs_rows: Vec<str> = []
+    for r in snap.clip_srs {
+        srs_rows.push("${r.clip_id}:${r.interval}:${r.ease}:${r.repetitions}:${r.due_at}:${r.history.len()}:${r.updated_at}")
+    }
+    push_sorted_section(mut b, "srs", mut srs_rows)
+
+    let hidden_rows: Vec<str> = []
+    for cid in snap.hidden_clip_ids { hidden_rows.push(cid.clone()) }
+    push_sorted_section(mut b, "hidden", mut hidden_rows)
+
+    let ov_rows: Vec<str> = []
+    for ov in snap.clip_text_overrides {
+        ov_rows.push("${ov.clip_id}:${ov.transcript}:${ov.updated_at}")
+    }
+    push_sorted_section(mut b, "ov", mut ov_rows)
+
+    let slip_rows: Vec<str> = []
+    for s in snap.slips {
+        slip_rows.push("${s.id}:${s.word_or_phrase}:${s.status.as_str()}:${s.count}:${s.created_at}:${s.updated_at}")
+    }
+    push_sorted_section(mut b, "slips", mut slip_rows)
+
+    let ev_rows: Vec<str> = []
+    for ev in snap.rating_events {
+        ev_rows.push("${ev.created_at}:${ev.feature.slug()}:${ev.mode.as_str()}:${ev.rating.as_str()}:${ev.clip_id ?? ""}:${ev.duration_sec}")
+    }
+    push_sorted_section(mut b, "events", mut ev_rows)
+
+    let day_rows: Vec<str> = []
+    for d in snap.daily_activity {
+        day_rows.push("${d.date}:${d.sessions_completed}:${d.sprints_completed}:${d.active_seconds}")
+    }
+    push_sorted_section(mut b, "days", mut day_rows)
+
+    let ca_rows: Vec<str> = []
+    for a in snap.clip_analyses {
+        ca_rows.push("${a.id}:${a.clip_id}:${a.overall_score}:${a.created_at}")
+    }
+    push_sorted_section(mut b, "ca", mut ca_rows)
+
+    let bs_rows: Vec<str> = []
+    for bs in snap.clip_best_scores {
+        bs_rows.push("${bs.clip_id}:${bs.best_score}:${bs.best_analysis_id}:${bs.attempts_count}:${bs.updated_at}")
+    }
+    push_sorted_section(mut b, "bs", mut bs_rows)
+
+    let fa_rows: Vec<str> = []
+    for fa in snap.free_speech_analyses {
+        fa_rows.push("${fa.id}:${fa.overall_score}:${fa.created_at}")
+    }
+    push_sorted_section(mut b, "fa", mut fa_rows)
+
+    b.to_str() ?? ""
+}
+
+/// Returns true when both local and cloud snapshots contain user data and differ meaningfully.
+pub fn snapshots_have_conflict(local: storage.AppSnapshot, cloud: storage.AppSnapshot) -> bool {
+    if is_empty_snapshot(local) || is_empty_snapshot(cloud) {
+        return false
+    }
+    canonical_fingerprint(local) != canonical_fingerprint(cloud)
+}
+
+priv fn merge_snapshots_internal(local: storage.AppSnapshot, cloud: storage.AppSnapshot) -> storage.AppSnapshot {
+    // 1. Custom clips (preserve non-custom corpus clips from local)
+    let clips: Vec<domain.VideoClip> = []
+    for c in local.clips {
+        if !(c.source is .Custom) { clips.push(c.clone()) }
+    }
+    let custom_clips: Vec<domain.VideoClip> = []
+    for cc in cloud.clips {
+        if cc.source is .Custom { custom_clips.push(cc.clone()) }
+    }
+    for lc in local.clips {
+        if !(lc.source is .Custom) { continue }
+        let found = false
+        for i in 0..custom_clips.len() {
+            if custom_clips[i].id == lc.id {
+                if lc.updated_at >= custom_clips[i].updated_at {
+                    custom_clips[i] = lc.clone()
+                }
+                found = true
+                break
+            }
+        }
+        if !found { custom_clips.push(lc.clone()) }
+    }
+    for cc in custom_clips { clips.push(cc.clone()) }
+
+    // 2. Clip SRS records (newer updated_at wins; tie-break by history length)
+    let clip_srs: Vec<domain.ClipSrsRecord> = []
+    for r in cloud.clip_srs { clip_srs.push(r.clone()) }
+    for lr in local.clip_srs {
+        let found = false
+        for i in 0..clip_srs.len() {
+            if clip_srs[i].clip_id == lr.clip_id {
+                let take_local = if lr.updated_at != clip_srs[i].updated_at {
+                    lr.updated_at > clip_srs[i].updated_at
+                } else {
+                    lr.history.len() >= clip_srs[i].history.len()
+                }
+                if take_local { clip_srs[i] = lr.clone() }
+                found = true
+                break
+            }
+        }
+        if !found { clip_srs.push(lr.clone()) }
+    }
+    for ri in 0..clip_srs.len() {
+        let rec = clip_srs[ri].clone()
+        for ci in 0..clips.len() {
+            if clips[ci].id == rec.clip_id {
+                clips[ci].srs = domain.SrsState {
+                    interval: rec.interval
+                    ease: rec.ease
+                    repetitions: rec.repetitions
+                    due_at: rec.due_at
+                    history: rec.history.clone()
+                }
+                if rec.updated_at > clips[ci].updated_at { clips[ci].updated_at = rec.updated_at }
+                break
+            }
+        }
+    }
+
+    // 3. Hidden clips (deduped union)
+    let hidden_seen: Set<str> = []
+    let hidden_clip_ids: Vec<str> = []
+    for cid in cloud.hidden_clip_ids {
+        if hidden_seen.insert(cid.clone()) { hidden_clip_ids.push(cid.clone()) }
+    }
+    for cid in local.hidden_clip_ids {
+        if hidden_seen.insert(cid.clone()) { hidden_clip_ids.push(cid.clone()) }
+    }
+
+    // 4. Clip text overrides (newer updated_at wins)
+    let clip_text_overrides: Vec<domain.ClipTextOverrideRecord> = []
+    for ov in cloud.clip_text_overrides { clip_text_overrides.push(ov.clone()) }
+    for lov in local.clip_text_overrides {
+        let found = false
+        for i in 0..clip_text_overrides.len() {
+            if clip_text_overrides[i].clip_id == lov.clip_id {
+                if lov.updated_at >= clip_text_overrides[i].updated_at {
+                    clip_text_overrides[i] = lov.clone()
+                }
+                found = true
+                break
+            }
+        }
+        if !found { clip_text_overrides.push(lov.clone()) }
+    }
+
+    // 5. Logged slips (count = max, mastered wins, else newer timestamp)
+    let slips: Vec<domain.LoggedSlip> = []
+    for s in cloud.slips { slips.push(s.clone()) }
+    for ls in local.slips {
+        let found = false
+        for i in 0..slips.len() {
+            if slips[i].id == ls.id {
+                let prev = slips[i].clone()
+                let max_count = if ls.count > prev.count { ls.count } else { prev.count }
+                let chosen = if ls.status != prev.status {
+                    if ls.status is .Mastered { ls.clone() } else { prev }
+                } else {
+                    let lt = if ls.updated_at > 0 { ls.updated_at } else { ls.created_at }
+                    let rt = if prev.updated_at > 0 { prev.updated_at } else { prev.created_at }
+                    if lt >= rt { ls.clone() } else { prev }
+                }
+                chosen.count = if max_count < 1 { 1 } else { max_count }
+                slips[i] = chosen
+                found = true
+                break
+            }
+        }
+        if !found { slips.push(ls.clone()) }
+    }
+
+    // 6. Rating events (dedupe by composite key, sort by created_at asc, re-index id)
+    let ev_seen: Set<str> = []
+    let rating_events: Vec<domain.RatingEvent> = []
+    for ev in cloud.rating_events {
+        let key = "${ev.created_at}|${ev.feature.slug()}|${ev.mode.as_str()}|${ev.rating.as_str()}|${ev.clip_id ?? ""}"
+        if ev_seen.insert(key) { rating_events.push(ev.clone()) }
+    }
+    for ev in local.rating_events {
+        let key = "${ev.created_at}|${ev.feature.slug()}|${ev.mode.as_str()}|${ev.rating.as_str()}|${ev.clip_id ?? ""}"
+        if ev_seen.insert(key) { rating_events.push(ev.clone()) }
+    }
+    let ei: u64 = 1
+    while ei < rating_events.len() {
+        let j = ei
+        loop {
+            if j == 0 { break }
+            if rating_events[j].created_at >= rating_events[j - 1].created_at { break }
+            let tmp = rating_events[j - 1].clone()
+            rating_events[j - 1] = rating_events[j].clone()
+            rating_events[j] = tmp
+            j -= 1
+        }
+        ei += 1
+    }
+    for idx in 0..rating_events.len() {
+        rating_events[idx].id = idx.to_i64() + 1
+    }
+
+    // 7. Daily activity (max counts per date, sorted asc)
+    let daily_activity: Vec<domain.DailyActivity> = []
+    for d in cloud.daily_activity { daily_activity.push(d.clone()) }
+    for ld in local.daily_activity {
+        let found = false
+        for i in 0..daily_activity.len() {
+            if daily_activity[i].date == ld.date {
+                if ld.sessions_completed > daily_activity[i].sessions_completed {
+                    daily_activity[i].sessions_completed = ld.sessions_completed
+                }
+                if ld.sprints_completed > daily_activity[i].sprints_completed {
+                    daily_activity[i].sprints_completed = ld.sprints_completed
+                }
+                if ld.active_seconds > daily_activity[i].active_seconds {
+                    daily_activity[i].active_seconds = ld.active_seconds
+                }
+                found = true
+                break
+            }
+        }
+        if !found { daily_activity.push(ld.clone()) }
+    }
+    let di: u64 = 1
+    while di < daily_activity.len() {
+        let j = di
+        loop {
+            if j == 0 { break }
+            if !str_less(daily_activity[j].date, daily_activity[j - 1].date) { break }
+            let tmp = daily_activity[j - 1].clone()
+            daily_activity[j - 1] = daily_activity[j].clone()
+            daily_activity[j] = tmp
+            j -= 1
+        }
+        di += 1
+    }
+
+    // 8. Progress
+    let max_sessions = if local.progress.session_counter > cloud.progress.session_counter {
+        local.progress.session_counter
+    } else {
+        cloud.progress.session_counter
+    }
+    let max_streak = if local.progress.streak_count > cloud.progress.streak_count {
+        local.progress.streak_count
+    } else {
+        cloud.progress.streak_count
+    }
+    let last_active_date: Option<str> = match (local.progress.last_active_date, cloud.progress.last_active_date) {
+        (.Some(a), .Some(b)) => if str_less(a, b) { .Some(b.clone()) } else { .Some(a.clone()) }
+        (.Some(a), .None) => .Some(a.clone())
+        (.None, .Some(b)) => .Some(b.clone())
+        (.None, .None) => .None
+    }
+    let progress = domain.UserProgress {
+        session_counter: max_sessions
+        streak_count: max_streak
+        last_active_date
+    }
+
+    // 9. Preferences (newer snapshot wins, always preserving local gemini_api_key if present)
+    let preferences = if local.updated_at >= cloud.updated_at {
+        local.preferences.clone()
+    } else {
+        let p = cloud.preferences.clone()
+        if p.gemini_api_key.is_empty() && !local.preferences.gemini_api_key.is_empty() {
+            p.gemini_api_key = local.preferences.gemini_api_key.clone()
+        }
+        p
+    }
+
+    // 10. Clip analyses (merge by id, sort by created_at asc)
+    let clip_analyses: Vec<domain.ClipAnalysisRecord> = []
+    for a in cloud.clip_analyses { clip_analyses.push(a.clone()) }
+    for la in local.clip_analyses {
+        let found = false
+        for i in 0..clip_analyses.len() {
+            if clip_analyses[i].id == la.id {
+                if la.created_at >= clip_analyses[i].created_at { clip_analyses[i] = la.clone() }
+                found = true
+                break
+            }
+        }
+        if !found { clip_analyses.push(la.clone()) }
+    }
+    let cai: u64 = 1
+    while cai < clip_analyses.len() {
+        let j = cai
+        loop {
+            if j == 0 { break }
+            if clip_analyses[j].created_at >= clip_analyses[j - 1].created_at { break }
+            let tmp = clip_analyses[j - 1].clone()
+            clip_analyses[j - 1] = clip_analyses[j].clone()
+            clip_analyses[j] = tmp
+            j -= 1
+        }
+        cai += 1
+    }
+
+    // 11. Clip best scores (merge by clip_id, then reconcile with merged clip_analyses)
+    let clip_best_scores: Vec<domain.ClipBestScoreRecord> = []
+    for bs in cloud.clip_best_scores { clip_best_scores.push(bs.clone()) }
+    for lbs in local.clip_best_scores {
+        let found = false
+        for i in 0..clip_best_scores.len() {
+            if clip_best_scores[i].clip_id == lbs.clip_id {
+                let prev = clip_best_scores[i].clone()
+                let take_local = if lbs.best_score != prev.best_score {
+                    lbs.best_score > prev.best_score
+                } else {
+                    lbs.updated_at >= prev.updated_at
+                }
+                let max_attempts = if lbs.attempts_count > prev.attempts_count { lbs.attempts_count } else { prev.attempts_count }
+                let max_ts = if lbs.updated_at > prev.updated_at { lbs.updated_at } else { prev.updated_at }
+                clip_best_scores[i] = domain.ClipBestScoreRecord {
+                    clip_id: prev.clip_id
+                    best_score: if take_local { lbs.best_score } else { prev.best_score }
+                    best_analysis_id: if take_local { lbs.best_analysis_id.clone() } else { prev.best_analysis_id }
+                    attempts_count: max_attempts
+                    updated_at: max_ts
+                }
+                found = true
+                break
+            }
+        }
+        if !found { clip_best_scores.push(lbs.clone()) }
+    }
+    for ai in 0..clip_analyses.len() {
+        let a = clip_analyses[ai].clone()
+        let count_for_clip: i64 = 0
+        for aj in 0..clip_analyses.len() {
+            if clip_analyses[aj].clip_id == a.clip_id { count_for_clip += 1 }
+        }
+        let found = false
+        for bi in 0..clip_best_scores.len() {
+            if clip_best_scores[bi].clip_id == a.clip_id {
+                if a.overall_score > clip_best_scores[bi].best_score {
+                    clip_best_scores[bi].best_score = a.overall_score
+                    clip_best_scores[bi].best_analysis_id = a.id.clone()
+                }
+                if count_for_clip > clip_best_scores[bi].attempts_count {
+                    clip_best_scores[bi].attempts_count = count_for_clip
+                }
+                if a.created_at > clip_best_scores[bi].updated_at {
+                    clip_best_scores[bi].updated_at = a.created_at
+                }
+                found = true
+                break
+            }
+        }
+        if !found {
+            clip_best_scores.push(domain.ClipBestScoreRecord {
+                clip_id: a.clip_id.clone()
+                best_score: a.overall_score
+                best_analysis_id: a.id.clone()
+                attempts_count: count_for_clip
+                updated_at: a.created_at
+            })
+        }
+    }
+
+    // 12. Free speech analyses (merge by id, sort by created_at asc)
+    let free_speech_analyses: Vec<domain.FreeSpeechAnalysisRecord> = []
+    for fa in cloud.free_speech_analyses { free_speech_analyses.push(fa.clone()) }
+    for lfa in local.free_speech_analyses {
+        let found = false
+        for i in 0..free_speech_analyses.len() {
+            if free_speech_analyses[i].id == lfa.id {
+                if lfa.created_at >= free_speech_analyses[i].created_at {
+                    free_speech_analyses[i] = lfa.clone()
+                }
+                found = true
+                break
+            }
+        }
+        if !found { free_speech_analyses.push(lfa.clone()) }
+    }
+    let fai: u64 = 1
+    while fai < free_speech_analyses.len() {
+        let j = fai
+        loop {
+            if j == 0 { break }
+            if free_speech_analyses[j].created_at >= free_speech_analyses[j - 1].created_at { break }
+            let tmp = free_speech_analyses[j - 1].clone()
+            free_speech_analyses[j - 1] = free_speech_analyses[j].clone()
+            free_speech_analyses[j] = tmp
+            j -= 1
+        }
+        fai += 1
+    }
+
+    // 13. Audio recordings (preserve local recordings; union cloud recordings by id)
+    let audio_recordings: Vec<domain.AudioRecording> = []
+    for r in local.audio_recordings { audio_recordings.push(r.clone()) }
+    for cr in cloud.audio_recordings {
+        let found = false
+        for i in 0..audio_recordings.len() {
+            if audio_recordings[i].id == cr.id {
+                found = true
+                break
+            }
+        }
+        if !found { audio_recordings.push(cr.clone()) }
+    }
+
+    let max_schema = if local.schema_version > cloud.schema_version { local.schema_version } else { cloud.schema_version }
+    let max_ts = if local.updated_at > cloud.updated_at { local.updated_at } else { cloud.updated_at }
+    storage.AppSnapshot {
+        schema_version: if max_schema < 1 { 1 } else { max_schema }
+        updated_at: max_ts
+        progress
+        preferences
+        clips
+        slips
+        rating_events
+        daily_activity
+        clip_analyses
+        clip_best_scores
+        free_speech_analyses
+        hidden_clip_ids
+        clip_text_overrides
+        clip_srs
+        audio_recordings
+    }
+}
+
+/// Resolve a conflict between local and cloud snapshots using the selected strategy.
+pub fn resolve_snapshot_conflict(
+    local: storage.AppSnapshot,
+    cloud: storage.AppSnapshot,
+    choice: ConflictResolution,
+) -> storage.AppSnapshot {
+    match choice {
+        .KeepLocal => local.clone()
+        .KeepCloud => cloud.clone()
+        .Merge => merge_snapshots_internal(local, cloud)
+    }
 }
 
 /// Pull user root document from Firestore REST API using a Firebase ID token.
@@ -193,12 +1364,11 @@ pub fn push_firestore_root(uid: str, id_token: str, snap: storage.AppSnapshot) n
         .Windows => "ssb-firestore-root.json"
         _ => "/tmp/ssb-firestore-root.json"
     }
-    let last_date = snap.progress.last_active_date ?? ""
-    let body = "{\"fields\":{\"schemaVersion\":{\"integerValue\":\"${snap.schema_version}\"},\"updatedAt\":{\"integerValue\":\"${snap.updated_at}\"},\"userProgress\":{\"mapValue\":{\"fields\":{\"sessionCounter\":{\"integerValue\":\"${snap.progress.session_counter}\"},\"streakCount\":{\"integerValue\":\"${snap.progress.streak_count}\"},\"lastActiveDate\":{\"stringValue\":\"$last_date\"}}}}}}"
+    let body = build_user_doc_payload(snap, snap.updated_at)
     std.sys.write_text(tmp_path, body) catch {
         _ => fail SyncError { message: "Could not stage Firestore payload." }
     }
-    let url = "${firestore_user_doc_url(uid.trim())}?updateMask.fieldPaths=schemaVersion&updateMask.fieldPaths=updatedAt&updateMask.fieldPaths=userProgress"
+    let url = "${firestore_user_doc_url(uid.trim())}?updateMask.fieldPaths=schemaVersion&updateMask.fieldPaths=updatedAt&updateMask.fieldPaths=userProgress&updateMask.fieldPaths=preferences"
     let argv: Vec<str> = [
         "curl", "-sS", "--max-time", "20",
         "-X", "PATCH",

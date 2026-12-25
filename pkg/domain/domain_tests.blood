@@ -155,3 +155,374 @@ test "queue prioritizes slip matches and respects hidden" {
     assert q[0].from_slip is .Some(_)
     assert q[1].clip.id == "c3"
 }
+
+test "chart domain and sparkline y-axis helpers" {
+    let pd = compute_proficiency_chart_domain()
+    assert pd.min_y == 0
+    assert pd.max_y == 100
+    assert pd.ticks.len() == 3
+    assert pd.ticks[0] == 0
+    assert pd.ticks[1] == 50
+    assert pd.ticks[2] == 100
+
+    let no_acts: Vec<DailyActivity> = []
+    let no_events: Vec<RatingEvent> = []
+    let empty_dur = compute_duration_analytics(no_acts, no_events, "2026-12-23")
+    let ed = compute_duration_chart_domain(empty_dur.daily)
+    assert ed.min_y == 0
+    assert ed.max_y == 1
+    assert ed.ticks.len() == 3
+    assert ed.ticks[0] == 0
+    assert ed.ticks[2] == 1
+
+    let acts: Vec<DailyActivity> = [
+        DailyActivity { date: "2026-12-23", active_seconds: 120 },
+    ]
+    let dur = compute_duration_analytics(acts, no_events, "2026-12-23")
+    let dd = compute_duration_chart_domain(dur.daily)
+    assert dd.min_y == 0
+    assert dd.max_y == 120
+    assert dd.ticks[0] == 0
+    assert dd.ticks[1] == 60
+    assert dd.ticks[2] == 120
+
+    let s_empty: Vec<i64> = []
+    let empty_sp = compute_sparkline_y_domain(s_empty)
+    assert empty_sp.min_y == 0
+    assert empty_sp.max_y == 100
+
+    let s_pair: Vec<i64> = [71, 84]
+    let sp = compute_sparkline_y_domain(s_pair)
+    assert sp.min_y == 61
+    assert sp.max_y == 100
+    assert sp.ticks.len() == 2
+    assert sp.ticks[0] == 61
+    assert sp.ticks[1] == 100
+
+    let s_mid: Vec<i64> = [40, 60]
+    let sp_mid = compute_sparkline_y_domain(s_mid)
+    assert sp_mid.min_y == 30
+    assert sp_mid.max_y == 80
+
+    let s_low: Vec<i64> = [0]
+    let sp_low = compute_sparkline_y_domain(s_low)
+    assert sp_low.min_y == 0
+    assert sp_low.max_y == 20
+
+    let s_high: Vec<i64> = [100]
+    let sp_high = compute_sparkline_y_domain(s_high)
+    assert sp_high.min_y == 90
+    assert sp_high.max_y == 100
+
+    let s_clamp: Vec<i64> = [-10, 150]
+    let sp_clamp = compute_sparkline_y_domain(s_clamp)
+    assert sp_clamp.min_y == 0
+    assert sp_clamp.max_y == 100
+}
+
+test "proficiency analytics reference averages and tooltips" {
+    let day_ms: i64 = 86_400_000
+    let today_ms = days_from_civil(2026, 12, 23) * day_ms + 10_000
+    let yest_ms = days_from_civil(2026, 12, 22) * day_ms + 10_000
+    let analyses: Vec<ClipAnalysisRecord> = [
+        ClipAnalysisRecord {
+            id: "a1"
+            clip_id: "c1"
+            transcript: "water"
+            model_id: "m"
+            overall_score: 70
+            created_at: today_ms
+        },
+        ClipAnalysisRecord {
+            id: "a2"
+            clip_id: "c1"
+            transcript: "water"
+            model_id: "m"
+            overall_score: 90
+            created_at: today_ms + 1000
+        },
+        ClipAnalysisRecord {
+            id: "a3"
+            clip_id: "c2"
+            transcript: "feel"
+            model_id: "m"
+            overall_score: 60
+            created_at: yest_ms
+        },
+    ]
+    let prof = compute_proficiency_analytics(analyses, "2026-12-23")
+    assert prof.series.len() == 30
+    assert prof.today_score == .Some(80)
+    assert prof.yesterday_score == .Some(60)
+    assert prof.week_avg_score == .Some(70)
+    assert prof.month_avg_score == .Some(70)
+    assert prof.series[29].tooltip == "2026-12-23: avg 80/100 across 1 card (2 analyses)"
+    assert prof.series[28].tooltip == "2026-12-22: avg 60/100 across 1 card (1 analysis)"
+    assert prof.series[0].tooltip.contains("no AI-scored cards")
+}
+
+test "clip score trend sorts chronologically and computes delta" {
+    let empty: Vec<ClipAnalysisRecord> = []
+    assert compute_clip_score_trend(empty, "c1") is .None
+
+    let analyses: Vec<ClipAnalysisRecord> = [
+        ClipAnalysisRecord {
+            id: "a3"
+            clip_id: "c1"
+            transcript: "t"
+            model_id: "m"
+            overall_score: 84
+            created_at: 300
+        },
+        ClipAnalysisRecord {
+            id: "a1"
+            clip_id: "c1"
+            transcript: "t"
+            model_id: "m"
+            overall_score: 71
+            created_at: 100
+        },
+        ClipAnalysisRecord {
+            id: "a_other"
+            clip_id: "c2"
+            transcript: "t"
+            model_id: "m"
+            overall_score: 99
+            created_at: 150
+        },
+        ClipAnalysisRecord {
+            id: "a2"
+            clip_id: "c1"
+            transcript: "t"
+            model_id: "m"
+            overall_score: 90
+            created_at: 200
+        },
+    ]
+    assert compute_clip_score_trend(analyses, "missing") is .None
+
+    let .Some(t1) = compute_clip_score_trend(analyses, "c1") else {
+        assert false
+        return
+    }
+    assert t1.count == 3
+    assert t1.scores.len() == 3
+    assert t1.scores[0] == 71
+    assert t1.scores[1] == 90
+    assert t1.scores[2] == 84
+    assert t1.timestamps[0] == 100
+    assert t1.timestamps[1] == 200
+    assert t1.timestamps[2] == 300
+    assert t1.latest == 84
+    assert t1.best == 90
+    assert t1.delta == -6
+
+    let .Some(t_single) = compute_clip_score_trend(analyses, "c2") else {
+        assert false
+        return
+    }
+    assert t_single.count == 1
+    assert t_single.latest == 99
+    assert t_single.best == 99
+    assert t_single.delta == 0
+
+    let two: Vec<ClipAnalysisRecord> = [
+        ClipAnalysisRecord {
+            id: "b2"
+            clip_id: "c3"
+            transcript: "t"
+            model_id: "m"
+            overall_score: 84
+            created_at: 2000
+        },
+        ClipAnalysisRecord {
+            id: "b1"
+            clip_id: "c3"
+            transcript: "t"
+            model_id: "m"
+            overall_score: 71
+            created_at: 1000
+        },
+    ]
+    let .Some(t_two) = compute_clip_score_trend(two, "c3") else {
+        assert false
+        return
+    }
+    assert t_two.delta == 13
+    assert t_two.best == 84
+    assert t_two.latest == 84
+}
+
+test "feature score trend filters by primary feature" {
+    let clips: Vec<VideoClip> = [
+        VideoClip {
+            id: "c1"
+            video_url: "https://youtube.com/watch?v=1"
+            primary_feat: .GlottalT
+        },
+        VideoClip {
+            id: "c2"
+            video_url: "https://youtube.com/watch?v=2"
+            primary_feat: .DarkL
+        },
+        VideoClip {
+            id: "c3"
+            video_url: "https://youtube.com/watch?v=3"
+            primary_feat: .GlottalT
+        },
+    ]
+    let analyses: Vec<ClipAnalysisRecord> = [
+        ClipAnalysisRecord {
+            id: "a1"
+            clip_id: "c3"
+            transcript: "later"
+            model_id: "m"
+            overall_score: 85
+            created_at: 300
+        },
+        ClipAnalysisRecord {
+            id: "a2"
+            clip_id: "c2"
+            transcript: "feel"
+            model_id: "m"
+            overall_score: 50
+            created_at: 200
+        },
+        ClipAnalysisRecord {
+            id: "a3"
+            clip_id: "c1"
+            transcript: "water"
+            model_id: "m"
+            overall_score: 70
+            created_at: 100
+        },
+    ]
+    assert compute_feature_score_trend(analyses, clips, .WeakForms) is .None
+
+    let .Some(gt) = compute_feature_score_trend(analyses, clips, .GlottalT) else {
+        assert false
+        return
+    }
+    assert gt.count == 2
+    assert gt.scores[0] == 70
+    assert gt.scores[1] == 85
+    assert gt.latest == 85
+    assert gt.best == 85
+    assert gt.delta == 15
+
+    let no_analyses: Vec<ClipAnalysisRecord> = []
+    assert compute_feature_score_trend(no_analyses, clips, .GlottalT) is .None
+}
+
+test "free speech axis deltas handles ordering and bounds" {
+    let newest_first: Vec<FreeSpeechAnalysisRecord> = [
+        FreeSpeechAnalysisRecord {
+            id: "f3"
+            transcript: "c"
+            model_id: "m"
+            overall_score: 82
+            rubric: SpeechRubricScores {
+                vowels: 17
+                consonants_and_non_rhoticity: 16
+                stress_and_weak_forms: 15
+                linking_and_rhythm: 18
+                intonation: 16
+            }
+            created_at: 300
+        },
+        FreeSpeechAnalysisRecord {
+            id: "f2"
+            transcript: "b"
+            model_id: "m"
+            overall_score: 70
+            rubric: SpeechRubricScores {
+                vowels: 14
+                consonants_and_non_rhoticity: 15
+                stress_and_weak_forms: 16
+                linking_and_rhythm: 13
+                intonation: 12
+            }
+            created_at: 200
+        },
+        FreeSpeechAnalysisRecord {
+            id: "f1"
+            transcript: "a"
+            model_id: "m"
+            overall_score: 65
+            rubric: SpeechRubricScores {
+                vowels: 13
+                consonants_and_non_rhoticity: 14
+                stress_and_weak_forms: 13
+                linking_and_rhythm: 13
+                intonation: 12
+            }
+            created_at: 100
+        },
+    ]
+    assert compute_free_speech_deltas(newest_first, 3) is .None
+    assert compute_free_speech_deltas(newest_first, 2) is .None
+
+    let .Some(d0) = compute_free_speech_deltas(newest_first, 0) else {
+        assert false
+        return
+    }
+    assert d0.vowels == 3
+    assert d0.consonants_and_non_rhoticity == 1
+    assert d0.stress_and_weak_forms == -1
+    assert d0.linking_and_rhythm == 5
+    assert d0.intonation == 4
+    assert d0.overall == 12
+
+    let .Some(d1) = compute_free_speech_deltas(newest_first, 1) else {
+        assert false
+        return
+    }
+    assert d1.overall == 5
+    assert d1.stress_and_weak_forms == 3
+
+    let oldest_first: Vec<FreeSpeechAnalysisRecord> = [
+        FreeSpeechAnalysisRecord {
+            id: "o1"
+            transcript: "a"
+            model_id: "m"
+            overall_score: 60
+            rubric: SpeechRubricScores { vowels: 12 }
+            created_at: 100
+        },
+        FreeSpeechAnalysisRecord {
+            id: "o2"
+            transcript: "b"
+            model_id: "m"
+            overall_score: 75
+            rubric: SpeechRubricScores { vowels: 16 }
+            created_at: 200
+        },
+    ]
+    assert compute_free_speech_deltas(oldest_first, 0) is .None
+    let .Some(do1) = compute_free_speech_deltas(oldest_first, 1) else {
+        assert false
+        return
+    }
+    assert do1.vowels == 4
+    assert do1.overall == 15
+
+    let single: Vec<FreeSpeechAnalysisRecord> = [
+        FreeSpeechAnalysisRecord {
+            id: "s1"
+            transcript: "only"
+            model_id: "m"
+            overall_score: 70
+            created_at: 100
+        },
+    ]
+    assert compute_free_speech_deltas(single, 0) is .None
+}
+
+test "format_timestamp_short formats utc dates and edge cases" {
+    assert format_timestamp_short(0) == "Jan 1, 00:00"
+    assert format_timestamp_short(-1) == "Dec 31, 23:59"
+    let ts = days_from_civil(2026, 12, 23) * 86_400_000 + 14 * 3_600_000 + 5 * 60_000
+    assert format_timestamp_short(ts) == "Dec 23, 14:05"
+    let leap = days_from_civil(2024, 2, 29) * 86_400_000 + 9 * 3_600_000 + 30 * 60_000
+    assert format_timestamp_short(leap) == "Feb 29, 09:30"
+}

@@ -1,0 +1,761 @@
+namespace ssb_studio
+
+/// Parsed CLI configuration for headless offscreen screenshot runs.
+priv struct HeadlessConfig {
+    active: bool = false
+    script_path: Option<str> = .None
+    inline_cmd: Option<str> = .None
+    data_path: Option<str> = .None
+    fresh: bool = false
+    width: f32 = 1160.0
+    height: f32 = 820.0
+    scale_2x: bool = false
+    error: str = ""
+}
+
+/// One action in a headless UI capture script.
+priv enum HeadlessStep {
+    Shot(str)
+    Click { x: f32, y: f32 }
+    Hover { x: f32, y: f32 }
+    ClickId(str)
+    ClickText { nth: u64, query: str }
+    FocusId(str)
+    Type(str)
+    Key { key: ui.KeyIn, mods: ui.Mods }
+    Scroll { has_pos: bool, x: f32, y: f32, dy: f32 }
+    Resize { w: f32, h: f32 }
+    Wait(u64)
+    Nav(Route)
+    Theme(bool)
+    DumpUi(Option<str>)
+    Invalid(str)
+}
+
+priv fn parse_f32_finite(raw: str) -> Option<f32> {
+    let t = raw.trim()
+    if t.is_empty() { return .None }
+    let .Ok(v64) = (try std.num.parse_f64(t)) else { return .None }
+    let v = v64.to_f32()
+    if !std.f32.is_finite(v) { return .None }
+    .Some(v)
+}
+
+priv fn parse_size_pair(raw: str) -> Option<(f32, f32)> {
+    let lower = domain.ascii_lower(raw.trim())
+    let parts = lower.split("x")
+    if parts.len() != 2 { return .None }
+    let .Some(w) = parse_f32_finite(parts[0]) else { return .None }
+    let .Some(h) = parse_f32_finite(parts[1]) else { return .None }
+    if w < 100.0 || h < 100.0 || w > 8192.0 || h > 8192.0 { return .None }
+    .Some((w, h))
+}
+
+priv fn parse_headless_args(args: [str]) -> HeadlessConfig {
+    let cfg = HeadlessConfig {}
+    let i: u64 = 0
+    while i < args.len() {
+        if args[i] == "--headless-script" {
+            if i + 1 >= args.len() {
+                cfg.error = "--headless-script requires a file path"
+                return cfg
+            }
+            cfg.script_path = .Some(args[i + 1].clone())
+            cfg.active = true
+            i += 2
+        } else if args[i] == "--headless-cmd" {
+            if i + 1 >= args.len() {
+                cfg.error = "--headless-cmd requires a command string"
+                return cfg
+            }
+            cfg.inline_cmd = .Some(args[i + 1].clone())
+            cfg.active = true
+            i += 2
+        } else if args[i] == "--data" {
+            if i + 1 >= args.len() {
+                cfg.error = "--data requires a snapshot JSON path"
+                return cfg
+            }
+            cfg.data_path = .Some(args[i + 1].clone())
+            i += 2
+        } else if args[i] == "--fresh" {
+            cfg.fresh = true
+            i += 1
+        } else if args[i] == "--size" {
+            if i + 1 >= args.len() {
+                cfg.error = "--size requires WxH (e.g. 1160x820)"
+                return cfg
+            }
+            let .Some((w, h)) = parse_size_pair(args[i + 1]) else {
+                cfg.error = "invalid --size value '${args[i + 1]}' (expected WxH between 100 and 8192)"
+                return cfg
+            }
+            cfg.width = w
+            cfg.height = h
+            i += 2
+        } else if args[i] == "--scale" {
+            if i + 1 >= args.len() {
+                cfg.error = "--scale requires 1x or 2x"
+                return cfg
+            }
+            let sc = domain.ascii_lower(args[i + 1].trim())
+            if sc == "2x" || sc == "2" {
+                cfg.scale_2x = true
+            } else if sc == "1x" || sc == "1" {
+                cfg.scale_2x = false
+            } else {
+                cfg.error = "invalid --scale value '${args[i + 1]}' (expected 1x or 2x)"
+                return cfg
+            }
+            i += 2
+        } else {
+            i += 1
+        }
+    }
+    cfg
+}
+
+priv fn is_ascii_ws(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\r' || b == '\n'
+}
+
+priv fn split_ws(line: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let n = line.len()
+    let i: u64 = 0
+    while i < n {
+        while i < n && is_ascii_ws(line.byte(i)) { i += 1 }
+        let start = i
+        while i < n && !is_ascii_ws(line.byte(i)) { i += 1 }
+        if i > start {
+            out.push(line[start..i].clone())
+        }
+    }
+    out
+}
+
+/// Returns the text following the first whitespace-delimited token.
+/// If `trim_end` is true, trims leading/trailing whitespace; otherwise skips exactly one separator byte.
+priv fn rest_after_token(line: str, skip_tokens: u64, trim_result: bool) -> str {
+    let n = line.len()
+    let i: u64 = 0
+    let seen: u64 = 0
+    while i < n && seen < skip_tokens {
+        while i < n && is_ascii_ws(line.byte(i)) { i += 1 }
+        while i < n && !is_ascii_ws(line.byte(i)) { i += 1 }
+        seen += 1
+    }
+    if i >= n { return "" }
+    if trim_result {
+        return line[i..n].trim()
+    }
+    // Skip a single space/tab separator after the verb so `type  foo` keeps extra spaces.
+    if is_ascii_ws(line.byte(i)) { i += 1 }
+    let end = n
+    while end > i && (line.byte(end - 1) == '\r' || line.byte(end - 1) == '\n') {
+        end -= 1
+    }
+    if end <= i { "" } else { line[i..end].clone() }
+}
+
+priv fn parse_route_name(raw: str) -> Option<Route> {
+    let r = domain.ascii_lower(raw.trim())
+    if r == "home" { return .Some(.Home) }
+    if r == "session" { return .Some(.Session) }
+    if r == "library" || r == "lib" { return .Some(.Library) }
+    if r == "clipper" { return .Some(.Clipper) }
+    if r == "dictionary" || r == "dict" { return .Some(.Dictionary) }
+    if r == "freespeech" || r == "free-speech" || r == "free_speech" { return .Some(.FreeSpeech) }
+    .None
+}
+
+priv fn parse_key_spec(raw: str) -> Option<(ui.KeyIn, ui.Mods)> {
+    let trimmed = raw.trim()
+    if trimmed.is_empty() { return .None }
+    let parts = trimmed.split("+")
+    if parts.len() == 0 { return .None }
+    let mods = ui.Mods {}
+    let last_idx = parts.len() - 1
+    for i in 0..last_idx {
+        let m = domain.ascii_lower(parts[i].trim())
+        // Blood's cross-platform keybinding table maps Ctrl on Windows/Linux to `mods.cmd`.
+        if m == "ctrl" || m == "cmd" || m == "meta" {
+            mods.cmd = true
+        } else if m == "shift" {
+            mods.shift = true
+        } else if m == "alt" || m == "opt" || m == "option" {
+            mods.opt = true
+        } else if m == "super" || m == "win" {
+            mods.ctrl = true
+        } else {
+            return .None
+        }
+    }
+    let key_raw = parts[last_idx].trim()
+    let k = domain.ascii_lower(key_raw)
+    if k == "enter" || k == "return" { return .Some((ui.KeyIn.Enter, mods)) }
+    if k == "esc" || k == "escape" { return .Some((ui.KeyIn.Escape, mods)) }
+    if k == "tab" { return .Some((ui.KeyIn.Tab, mods)) }
+    if k == "space" { return .Some((ui.KeyIn.Space, mods)) }
+    if k == "backspace" || k == "bksp" { return .Some((ui.KeyIn.Backspace, mods)) }
+    if k == "delete" || k == "del" { return .Some((ui.KeyIn.Delete, mods)) }
+    if k == "up" { return .Some((ui.KeyIn.Up, mods)) }
+    if k == "down" { return .Some((ui.KeyIn.Down, mods)) }
+    if k == "left" { return .Some((ui.KeyIn.Left, mods)) }
+    if k == "right" { return .Some((ui.KeyIn.Right, mods)) }
+    if k == "home" { return .Some((ui.KeyIn.Home, mods)) }
+    if k == "end" { return .Some((ui.KeyIn.End, mods)) }
+    if k == "pageup" || k == "pgup" { return .Some((ui.KeyIn.PageUp, mods)) }
+    if k == "pagedown" || k == "pgdn" { return .Some((ui.KeyIn.PageDown, mods)) }
+    if k == "f1" { return .Some((ui.KeyIn.F { n: 1u8 }, mods)) }
+    if k == "f2" { return .Some((ui.KeyIn.F { n: 2u8 }, mods)) }
+    if k == "f3" { return .Some((ui.KeyIn.F { n: 3u8 }, mods)) }
+    if k == "f4" { return .Some((ui.KeyIn.F { n: 4u8 }, mods)) }
+    if k == "f5" { return .Some((ui.KeyIn.F { n: 5u8 }, mods)) }
+    if k == "f6" { return .Some((ui.KeyIn.F { n: 6u8 }, mods)) }
+    if k == "f7" { return .Some((ui.KeyIn.F { n: 7u8 }, mods)) }
+    if k == "f8" { return .Some((ui.KeyIn.F { n: 8u8 }, mods)) }
+    if k == "f9" { return .Some((ui.KeyIn.F { n: 9u8 }, mods)) }
+    if k == "f10" { return .Some((ui.KeyIn.F { n: 10u8 }, mods)) }
+    if k == "f11" { return .Some((ui.KeyIn.F { n: 11u8 }, mods)) }
+    if k == "f12" { return .Some((ui.KeyIn.F { n: 12u8 }, mods)) }
+    let first_ch: u32 = 0u32
+    let ch_count: u64 = 0
+    for ch in key_raw.chars() {
+        if ch_count == 0 { first_ch = ch + 0u32 }
+        ch_count += 1
+    }
+    if ch_count == 1 && first_ch > 0u32 {
+        return .Some((ui.KeyIn.Char { ch: first_ch }, mods))
+    }
+    .None
+}
+
+priv fn parse_headless_line(raw_line: str) -> Option<HeadlessStep> {
+    let trimmed = raw_line.trim()
+    if trimmed.is_empty() || trimmed.starts_with("#") { return .None }
+    let toks = split_ws(trimmed)
+    if toks.len() == 0 { return .None }
+    let cmd = domain.ascii_lower(toks[0])
+
+    if cmd == "shot" || cmd == "screenshot" {
+        let path = rest_after_token(trimmed, 1, true)
+        if path.is_empty() { return .Some(.Invalid("shot requires an output PNG path")) }
+        return .Some(.Shot(path))
+    }
+    if cmd == "click" {
+        if toks.len() != 3 { return .Some(.Invalid("click requires <x> <y>")) }
+        let .Some(x) = parse_f32_finite(toks[1]) else { return .Some(.Invalid("invalid click x: '${toks[1]}'")) }
+        let .Some(y) = parse_f32_finite(toks[2]) else { return .Some(.Invalid("invalid click y: '${toks[2]}'")) }
+        return .Some(.Click { x, y })
+    }
+    if cmd == "hover" || cmd == "move" {
+        if toks.len() != 3 { return .Some(.Invalid("hover requires <x> <y>")) }
+        let .Some(x) = parse_f32_finite(toks[1]) else { return .Some(.Invalid("invalid hover x: '${toks[1]}'")) }
+        let .Some(y) = parse_f32_finite(toks[2]) else { return .Some(.Invalid("invalid hover y: '${toks[2]}'")) }
+        return .Some(.Hover { x, y })
+    }
+    if cmd == "click_id" {
+        let id_path = rest_after_token(trimmed, 1, true)
+        if id_path.is_empty() { return .Some(.Invalid("click_id requires a slash-separated ui.Id path")) }
+        return .Some(.ClickId(id_path))
+    }
+    if cmd == "focus_id" {
+        let id_path = rest_after_token(trimmed, 1, true)
+        if id_path.is_empty() { return .Some(.Invalid("focus_id requires a slash-separated ui.Id path")) }
+        return .Some(.FocusId(id_path))
+    }
+    if cmd == "click_text" {
+        let q = rest_after_token(trimmed, 1, true)
+        if q.is_empty() { return .Some(.Invalid("click_text requires a label substring")) }
+        return .Some(.ClickText { nth: 0, query: q })
+    }
+    if cmd == "click_text_nth" {
+        if toks.len() < 3 { return .Some(.Invalid("click_text_nth requires <index> <label>")) }
+        let nth_opt: Option<u64> = try std.num.parse_u64(toks[1])
+        let .Some(nth) = nth_opt else {
+            return .Some(.Invalid("invalid click_text_nth index: '${toks[1]}'"))
+        }
+        let q = rest_after_token(trimmed, 2, true)
+        if q.is_empty() { return .Some(.Invalid("click_text_nth requires a label substring")) }
+        return .Some(.ClickText { nth, query: q })
+    }
+    if cmd == "type" {
+        let txt = rest_after_token(raw_line, 1, false)
+        return .Some(.Type(txt))
+    }
+    if cmd == "key" {
+        if toks.len() != 2 { return .Some(.Invalid("key requires a key spec (e.g. enter, escape, ctrl+a)")) }
+        let .Some((key, mods)) = parse_key_spec(toks[1]) else {
+            return .Some(.Invalid("unknown key spec: '${toks[1]}'"))
+        }
+        return .Some(.Key { key, mods })
+    }
+    if cmd == "scroll" {
+        if toks.len() == 2 {
+            let .Some(dy) = parse_f32_finite(toks[1]) else { return .Some(.Invalid("invalid scroll dy: '${toks[1]}'")) }
+            return .Some(.Scroll { has_pos: false, x: 0.0, y: 0.0, dy })
+        }
+        if toks.len() == 4 {
+            let .Some(x) = parse_f32_finite(toks[1]) else { return .Some(.Invalid("invalid scroll x: '${toks[1]}'")) }
+            let .Some(y) = parse_f32_finite(toks[2]) else { return .Some(.Invalid("invalid scroll y: '${toks[2]}'")) }
+            let .Some(dy) = parse_f32_finite(toks[3]) else { return .Some(.Invalid("invalid scroll dy: '${toks[3]}'")) }
+            return .Some(.Scroll { has_pos: true, x, y, dy })
+        }
+        return .Some(.Invalid("scroll requires <dy> or <x> <y> <dy>"))
+    }
+    if cmd == "resize" {
+        if toks.len() != 3 { return .Some(.Invalid("resize requires <w> <h>")) }
+        let .Some(w) = parse_f32_finite(toks[1]) else { return .Some(.Invalid("invalid resize width: '${toks[1]}'")) }
+        let .Some(h) = parse_f32_finite(toks[2]) else { return .Some(.Invalid("invalid resize height: '${toks[2]}'")) }
+        if w < 100.0 || h < 100.0 || w > 8192.0 || h > 8192.0 {
+            return .Some(.Invalid("resize dimensions must be between 100 and 8192"))
+        }
+        return .Some(.Resize { w, h })
+    }
+    if cmd == "wait" || cmd == "tick" {
+        if toks.len() != 2 { return .Some(.Invalid("wait requires a frame count")) }
+        let n_opt: Option<u64> = try std.num.parse_u64(toks[1])
+        let .Some(n) = n_opt else {
+            return .Some(.Invalid("invalid wait count: '${toks[1]}'"))
+        }
+        let capped = if n > 1000 { 1000 } else { n }
+        return .Some(.Wait(capped))
+    }
+    if cmd == "nav" {
+        if toks.len() != 2 { return .Some(.Invalid("nav requires a route (home|session|library|clipper|dictionary|freespeech)")) }
+        let .Some(r) = parse_route_name(toks[1]) else {
+            return .Some(.Invalid("unknown route: '${toks[1]}'"))
+        }
+        return .Some(.Nav(r))
+    }
+    if cmd == "theme" {
+        if toks.len() != 2 { return .Some(.Invalid("theme requires dark or light")) }
+        let t = domain.ascii_lower(toks[1])
+        if t == "dark" { return .Some(.Theme(true)) }
+        if t == "light" { return .Some(.Theme(false)) }
+        return .Some(.Invalid("unknown theme: '${toks[1]}' (expected dark or light)"))
+    }
+    if cmd == "dump_ui" {
+        let out_path = rest_after_token(trimmed, 1, true)
+        if out_path.is_empty() { return .Some(.DumpUi(.None)) }
+        return .Some(.DumpUi(.Some(out_path)))
+    }
+    .Some(.Invalid("unknown headless command: '$trimmed'"))
+}
+
+priv fn parse_headless_script(src: str) -> Vec<HeadlessStep> {
+    let steps: Vec<HeadlessStep> = []
+    for line in src.lines() {
+        if parse_headless_line(line) is .Some(st) {
+            steps.push(move st)
+        }
+    }
+    steps
+}
+
+priv fn parse_headless_inline(src: str) -> Vec<HeadlessStep> {
+    let steps: Vec<HeadlessStep> = []
+    for line in src.lines() {
+        for piece in line.split(";") {
+            if parse_headless_line(piece) is .Some(st) {
+                steps.push(move st)
+            }
+        }
+    }
+    steps
+}
+
+priv fn resolve_ui_id(path: str) -> ui.Id {
+    let id = ui.Id.root()
+    for seg in path.split("/") {
+        let s = seg.trim()
+        if !s.is_empty() {
+            id = id.child(s)
+        }
+    }
+    id
+}
+
+priv fn a11y_role_name(role: u8) -> str {
+    match role {
+        0u8 => "group"
+        1u8 => "grid"
+        2u8 => "scroll"
+        3u8 => "list"
+        4u8 => "item"
+        5u8 => "heading"
+        6u8 => "label"
+        7u8 => "button"
+        8u8 => "field"
+        9u8 => "switch"
+        10u8 => "dialog"
+        11u8 => "embed"
+        _ => "node"
+    }
+}
+
+priv fn a11y_slice_str(bv: [u8], at: u32, len: u32) -> str {
+    if len == 0u32 { return "" }
+    let lo = at.to_u64()
+    let hi = lo + len.to_u64()
+    if hi > bv.len() { return "" }
+    std.text.from_utf8_lossy(bv[lo..hi])
+}
+
+priv fn is_interactive_parent_role(role: u8) -> bool {
+    role == 7u8 || role == 8u8 || role == 9u8 || role == 4u8
+}
+
+priv fn find_parent_role(nodes: [ui.engine.A11yNode], parent_id: u64) -> Option<u8> {
+    if parent_id == 0u64 { return .None }
+    for n in nodes {
+        if n.id == parent_id { return .Some(n.role) }
+    }
+    .None
+}
+
+/// Finds the `nth` (0-indexed) visible UI element whose label or value matches `query`
+/// (case-insensitive). Exact matches take priority over substring matches.
+priv fn find_text_target(w: ui.Scene<Msg>, query: str, nth: u64) -> Option<ui.Rect> {
+    let needle = domain.ascii_lower(query.trim())
+    if needle.is_empty() { return .None }
+
+    let nodes: Vec<ui.engine.A11yNode> = []
+    let removed: Vec<u64> = []
+    let bytes: Vec<u8> = []
+    let _ = w.a11y.pack_full(mut nodes, mut removed, mut bytes)
+    let nv = nodes.view_of()
+    let bv = bytes.view_of()
+
+    let exact_ids: Vec<u64> = []
+    let exact_rects: Vec<ui.Rect> = []
+    let sub_ids: Vec<u64> = []
+    let sub_rects: Vec<ui.Rect> = []
+
+    for n in nv {
+        let lbl = domain.ascii_lower(a11y_slice_str(bv, n.label_at, n.label_len).trim())
+        let val = domain.ascii_lower(a11y_slice_str(bv, n.value_at, n.value_len).trim())
+        if lbl.is_empty() && val.is_empty() { continue }
+
+        let is_exact = (!lbl.is_empty() && lbl == needle) || (!val.is_empty() && val == needle)
+        let is_sub = is_exact || (!lbl.is_empty() && lbl.contains(needle)) || (!val.is_empty() && val.contains(needle))
+        if !is_sub { continue }
+
+        // Prefer enclosing Button/Field/Switch/ListItem rect when matching a child Label.
+        let target_id = n.id
+        let target_rect: Option<ui.Rect> = .None
+        if n.role == 6u8 && n.parent != 0u64 {
+            if find_parent_role(nv, n.parent) is .Some(pr) && is_interactive_parent_role(pr) {
+                if w.rect_of(ui.Id { bits: n.parent }) is .Some(r) && r.w > 0.0 && r.h > 0.0 {
+                    target_id = n.parent
+                    target_rect = .Some(r)
+                }
+            }
+        }
+        if target_rect.is_none() {
+            if w.rect_of(ui.Id { bits: n.id }) is .Some(r) && r.w > 0.0 && r.h > 0.0 {
+                target_rect = .Some(r)
+            }
+        }
+        let .Some(rect) = target_rect else { continue }
+
+        if is_exact {
+            if !exact_ids.contains(target_id) {
+                exact_ids.push(target_id)
+                exact_rects.push(rect)
+            }
+        }
+        if !sub_ids.contains(target_id) {
+            sub_ids.push(target_id)
+            sub_rects.push(rect)
+        }
+    }
+
+    if nth < exact_rects.len() { return .Some(exact_rects[nth]) }
+    if nth < sub_rects.len() { return .Some(sub_rects[nth]) }
+    .None
+}
+
+/// Formats visible semantic UI nodes with absolute coordinates and centers for agent discovery.
+priv fn format_ui_dump(w: ui.Scene<Msg>) -> str {
+    let nodes: Vec<ui.engine.A11yNode> = []
+    let removed: Vec<u64> = []
+    let bytes: Vec<u8> = []
+    let _ = w.a11y.pack_full(mut nodes, mut removed, mut bytes)
+    let nv = nodes.view_of()
+    let bv = bytes.view_of()
+
+    let out = std.bytes.Bytes.new()
+    for n in nv {
+        let .Some(r) = w.rect_of(ui.Id { bits: n.id }) else { continue }
+        if r.w <= 0.0 || r.h <= 0.0 { continue }
+        let lbl = a11y_slice_str(bv, n.label_at, n.label_len).trim()
+        let val = a11y_slice_str(bv, n.value_at, n.value_len).trim()
+        let is_ctrl = n.role == 7u8 || n.role == 8u8 || n.role == 9u8
+        if lbl.is_empty() && val.is_empty() && !is_ctrl { continue }
+
+        let rx = (r.x + 0.5).to_i64()
+        let ry = (r.y + 0.5).to_i64()
+        let rw = (r.w + 0.5).to_i64()
+        let rh = (r.h + 0.5).to_i64()
+        let cx = (r.x + r.w * 0.5 + 0.5).to_i64()
+        let cy = (r.y + r.h * 0.5 + 0.5).to_i64()
+
+        out.push_str(a11y_role_name(n.role))
+        out.push_str(" (")
+        out.push_i64(rx)
+        out.push_str(",")
+        out.push_i64(ry)
+        out.push_str(" ")
+        out.push_i64(rw)
+        out.push_str("x")
+        out.push_i64(rh)
+        out.push_str(") center=(")
+        out.push_i64(cx)
+        out.push_str(",")
+        out.push_i64(cy)
+        out.push_str(")")
+        if !lbl.is_empty() {
+            out.push_str(" \"")
+            out.push_str(lbl)
+            out.push_str("\"")
+        }
+        if !val.is_empty() {
+            out.push_str(" value=\"")
+            out.push_str(val)
+            out.push_str("\"")
+        }
+        out.push_str("\n")
+    }
+    out.to_str() ?? ""
+}
+
+priv fn click_point(mut app: AppState, mut w: ui.Scene<Msg>, x: f32, y: f32) {
+    w.input(mut app, ui.Input.Move { x, y })
+    w.input(mut app, ui.Input.Down { x, y })
+    w.input(mut app, ui.Input.Up { x, y })
+    app.pending_effects.clear()
+}
+
+/// Applies one pure scene/state step (everything except GPU `Shot`, host `Resize`, and `DumpUi` I/O).
+priv fn apply_headless_step_to_scene(
+    mut app: AppState,
+    mut w: ui.Scene<Msg>,
+    step: HeadlessStep,
+    mut tick_ns: u64,
+) -> Result<str, str> {
+    match step {
+        .Click { x, y } => {
+            click_point(mut app, mut w, x, y)
+            .Ok("")
+        }
+        .Hover { x, y } => {
+            w.input(mut app, ui.Input.Move { x, y })
+            app.pending_effects.clear()
+            .Ok("")
+        }
+        .ClickId(id_path) => {
+            let id = resolve_ui_id(id_path)
+            let .Some(r) = w.rect_of(id) else {
+                return .Err("click_id target not found: '$id_path'")
+            }
+            click_point(mut app, mut w, r.x + r.w * 0.5, r.y + r.h * 0.5)
+            .Ok("")
+        }
+        .ClickText { nth, query } => {
+            let .Some(r) = find_text_target(w, query, nth) else {
+                return .Err("click_text target not found: '$query' (index $nth)")
+            }
+            click_point(mut app, mut w, r.x + r.w * 0.5, r.y + r.h * 0.5)
+            .Ok("")
+        }
+        .FocusId(id_path) => {
+            let id = resolve_ui_id(id_path)
+            let .Some(_) = w.rect_of(id) else {
+                return .Err("focus_id target not found: '$id_path'")
+            }
+            w.input(mut app, ui.Input.Focus { id })
+            app.pending_effects.clear()
+            .Ok("")
+        }
+        .Type(text) => {
+            w.input(mut app, ui.Input.Commit { text: text.clone(), composed: false })
+            app.pending_effects.clear()
+            .Ok("")
+        }
+        .Key { key, mods } => {
+            w.input(mut app, ui.Input.Key { key, mods })
+            app.pending_effects.clear()
+            .Ok("")
+        }
+        .Scroll { has_pos, x, y, dy } => {
+            let vp = w.vp()
+            let sx = if has_pos { x } else { vp.w * 0.5 }
+            let sy = if has_pos { y } else { vp.h * 0.5 }
+            w.input(mut app, ui.Input.Move { x: sx, y: sy })
+            w.input(mut app, ui.Input.Wheel { x: sx, y: sy, dy })
+            app.pending_effects.clear()
+            .Ok("")
+        }
+        .Resize { w: rw, h: rh } => {
+            w.input(mut app, ui.Input.Resize { width: rw, height: rh })
+            w.invalidate()
+            app.pending_effects.clear()
+            .Ok("")
+        }
+        .Wait(frames) => {
+            for _ in 0..frames {
+                tick_ns += 16_666_667u64
+                w.input(mut app, ui.Input.Tick { now_ns: tick_ns })
+            }
+            app.pending_effects.clear()
+            .Ok("")
+        }
+        .Nav(route) => {
+            apply_msg(mut app, .Nav(route))
+            app.pending_effects.clear()
+            w.invalidate()
+            .Ok("")
+        }
+        .Theme(dark) => {
+            if app.dark_mode != dark {
+                apply_msg(mut app, .ToggleTheme)
+                app.pending_effects.clear()
+                w.invalidate()
+            }
+            .Ok("")
+        }
+        .Shot(_) | .DumpUi(_) => .Ok("")
+        .Invalid(msg) => .Err(msg.clone())
+    }
+}
+
+priv fn step_and_present_headless(
+    mut app: AppState,
+    mut w: ui.Scene<Msg>,
+    mut sh: ui.Window,
+) needs { ui.WindowHost } {
+    app.pending_effects.clear()
+    let kind = w.step_host(app, mut sh)
+    if !(kind is ui.engine.FrameKind.Idle) {
+        let _ = sh.present(mut w, kind, false)
+    }
+    if w.wants_frame() {
+        let kind2 = w.step_host(app, mut sh)
+        if !(kind2 is ui.engine.FrameKind.Idle) {
+            let _ = sh.present(mut w, kind2, false)
+        }
+    }
+}
+
+priv fn ensure_parent_dir(path: str) needs { std.sys.Fs } {
+    let parent_dir = std.path.parent(path) ?? ""
+    if !parent_dir.is_empty() {
+        let _ = (try std.sys.Fs.make_dir_all(parent_dir))
+    }
+}
+
+/// Runs headless offscreen screenshot script without creating any OS window or saving user data.
+priv fn run_headless_mode(
+    mut app: AppState,
+    cfg: HeadlessConfig,
+) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
+    let steps: Vec<HeadlessStep> = []
+    if cfg.script_path is .Some(sp) {
+        let src = std.sys.Fs.read_text(sp) catch {
+            std.sys.IoError { .. } => {
+                std.sys.Stdio.eprintln("headless: failed to read script '$sp'")
+                return 2u8
+            }
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln("headless: script '$sp' is not valid UTF-8")
+                return 2u8
+            }
+        }
+        let parsed = parse_headless_script(src)
+        for st in move parsed {
+            steps.push(move st)
+        }
+    }
+    if cfg.inline_cmd is .Some(cmd_src) {
+        let parsed = parse_headless_inline(cmd_src)
+        for st in move parsed {
+            steps.push(move st)
+        }
+    }
+    if steps.len() == 0 {
+        std.sys.Stdio.eprintln("headless: no commands to execute")
+        return 2u8
+    }
+
+    let scale = if cfg.scale_2x { ui.BackingScale.Retina2x } else { ui.BackingScale.Scale1x }
+    let init_theme = if app.dark_mode { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light }
+    let sh = ui.Window.open(
+        cfg.width,
+        cfg.height,
+        "Cent - Accent Trainer (Headless)",
+        init_theme,
+        ui.SurfaceMode.Headless { scale },
+    )
+    if !sh.is_open() {
+        std.sys.Stdio.eprintln("headless: failed to open offscreen GPU surface")
+        return 2u8
+    }
+    defer sh.close()
+
+    let w = ui.Scene.new<Msg>(cfg.width, cfg.height)
+    w.prefer(.Instant)
+    let tick_ns: u64 = 1_000_000_000u64
+
+    // Initial full render so hit targets and a11y rects are ready before step 1.
+    step_and_present_headless(mut app, mut w, mut sh)
+    let prev_dark = app.dark_mode
+
+    let step_num: u64 = 0
+    for step in steps {
+        step_num += 1
+        match step {
+            .Shot(path) => {
+                ensure_parent_dir(path)
+                step_and_present_headless(mut app, mut w, mut sh)
+                if !sh.screenshot(path) {
+                    std.sys.Stdio.eprintln("headless step $step_num: screenshot failed for '$path'")
+                    return 1u8
+                }
+            }
+            .DumpUi(opt_path) => {
+                step_and_present_headless(mut app, mut w, mut sh)
+                let dump = format_ui_dump(w)
+                if opt_path is .Some(out_path) {
+                    ensure_parent_dir(out_path)
+                    let wr = (try std.sys.write_text(out_path, dump))
+                    if wr.is_err() {
+                        std.sys.Stdio.eprintln("headless step $step_num: failed to write dump_ui to '$out_path'")
+                        return 1u8
+                    }
+                } else {
+                    let _ = (try std.sys.Stdio.write_out(dump))
+                }
+            }
+            .Resize { w: rw, h: rh } => {
+                sh.set_logical_size(rw.to_u32(), rh.to_u32())
+                let _ = apply_headless_step_to_scene(mut app, mut w, step, mut tick_ns)
+                step_and_present_headless(mut app, mut w, mut sh)
+            }
+            _ => {
+                let res = apply_headless_step_to_scene(mut app, mut w, step, mut tick_ns)
+                if res is .Err(err) {
+                    std.sys.Stdio.eprintln("headless step $step_num: $err")
+                    return 1u8
+                }
+                if app.dark_mode != prev_dark {
+                    prev_dark = app.dark_mode
+                    let _ = sh.set_theme(if app.dark_mode { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light })
+                }
+                step_and_present_headless(mut app, mut w, mut sh)
+            }
+        }
+    }
+    0u8
+}

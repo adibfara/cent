@@ -1,0 +1,714 @@
+namespace transcript_cli
+
+@derive(Copy, Eq)
+pub enum IpaSource {
+    Custom
+    EnUk
+    CoreFallback
+    Inflection
+}
+
+pub struct PhonemeAnalysis {
+    pub ipa: str
+    pub phonemes: Vec<str>
+    pub primary_stressed_vowel_indices: Vec<u64>
+    pub primary_stressed_onsets: Map<u64, Vec<str>>
+    pub starts_with_vowel: bool
+    pub ends_with_vowel: bool
+}
+
+pub struct DictionaryLookupResult {
+    pub word: str
+    pub variants: Vec<str>
+    pub primary: str
+    pub analysis: PhonemeAnalysis
+    pub source: IpaSource
+}
+
+pub struct BritishIpaDictionary {
+    pub custom_map: Map<str, Vec<str>>
+    pub en_uk_map: Map<str, Vec<str>>
+    pub core_fallback_map: Map<str, Vec<str>>
+    pub analysis_cache: Map<str, PhonemeAnalysis>
+    pub lookup_cache: Map<str, Option<DictionaryLookupResult>>
+}
+
+pub fn is_vowel_phoneme(p: str) -> bool {
+    phonetics.is_multi_vowel(p) || phonetics.is_single_vowel(p)
+}
+
+pub fn is_consonant_phoneme(p: str) -> bool {
+    !is_vowel_phoneme(p) && p != "ˈ" && p != "ˌ"
+}
+
+pub fn is_legal_english_onset(consonants: [str]) -> bool {
+    if consonants.len() == 0 { return true }
+    if consonants.len() == 1 { return consonants[0] != "ŋ" }
+    if consonants.len() == 2 {
+        let pair = "${consonants[0]}${consonants[1]}"
+        return match pair {
+            "sp" | "st" | "sk" | "sf" | "sm" | "sn" | "sl" | "sw" | "sj"
+            | "pr" | "pl" | "pj" | "tr" | "tw" | "tj" | "kr" | "kl" | "kw" | "kj"
+            | "br" | "bl" | "bj" | "dr" | "dw" | "dj" | "ɡr" | "ɡl" | "ɡw" | "ɡj"
+            | "fr" | "fl" | "fj" | "vj" | "θr" | "θw" | "θj" | "ʃr" | "ʃw"
+            | "mj" | "nj" | "hj" | "lj" | "hw" => true
+            _ => false
+        }
+    }
+    if consonants.len() == 3 {
+        let tri = "${consonants[0]}${cons_at(consonants, 1)}${cons_at(consonants, 2)}"
+        return match tri {
+            "spl" | "spr" | "spj" | "str" | "stj" | "skr" | "skl" | "skw" | "skj" => true
+            _ => false
+        }
+    }
+    false
+}
+
+priv fn cons_at(consonants: [str], idx: u64) -> str {
+    if idx < consonants.len() { consonants[idx].clone() } else { "" }
+}
+
+priv fn is_ascii_alnum(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+}
+
+pub fn is_ascii_alpha(s: str) -> bool {
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b >= 'a' && b <= 'z' { return true }
+    }
+    false
+}
+
+/// Normalize raw token string for dictionary lookup:
+/// - lowercase
+/// - curly apostrophes (’ ‘ ʼ `) -> '
+/// - strip surrounding punctuation while preserving internal contractions & hyphens
+pub fn normalize_lookup_token(raw: str) -> str {
+    let lowered = domain.ascii_lower(raw)
+    let buf = ""
+    for ch in lowered.chars() {
+        if ch == 0x2019 || ch == 0x2018 || ch == 0x02BC || ch == '`' {
+            buf.push("'")
+        } else {
+            buf.push(domain.encode_cp(ch))
+        }
+    }
+    let start: u64 = 0
+    let end = buf.len()
+    loop {
+        if start >= end { break }
+        let b = buf.byte(start)
+        if is_ascii_alnum(b) || b == '\'' { break }
+        start += 1
+    }
+    loop {
+        if end <= start { break }
+        let b = buf.byte(end - 1)
+        if is_ascii_alnum(b) || b == '\'' { break }
+        end -= 1
+    }
+    // Strip leading/trailing apostrophes as well
+    loop {
+        if start >= end || buf.byte(start) != '\'' { break }
+        start += 1
+    }
+    loop {
+        if end <= start || buf.byte(end - 1) != '\'' { break }
+        end -= 1
+    }
+    if start >= end { "" } else { buf[start..end].clone() }
+}
+
+priv fn trim_slashes(raw: str) -> str {
+    let t = raw.trim()
+    let start: u64 = 0
+    let end = t.len()
+    loop {
+        if start >= end || t.byte(start) != '/' { break }
+        start += 1
+    }
+    loop {
+        if end <= start || t.byte(end - 1) != '/' { break }
+        end -= 1
+    }
+    if start >= end { "" } else { t[start..end].trim() }
+}
+
+/// Clean and normalize a single IPA pronunciation string:
+/// - strip slashes & whitespace
+/// - strip tie bars (͡ U+0361, ͜ U+035C)
+/// - normalize rhotics (ɹ -> r) and ASCII g -> ɡ
+/// - strip optional nasalization/palatalization diacritics
+pub fn normalize_ipa_string(raw: str) -> str {
+    let trimmed = trim_slashes(raw)
+    let out = ""
+    for ch in trimmed.chars() {
+        if ch == 0x0361 || ch == 0x035C || ch == 0x02B2 || ch == 0x0303 { continue }
+        if ch == 0x0279 { out.push("r") }
+        else if ch == 'g' { out.push("ɡ") }
+        else { out.push(domain.encode_cp(ch)) }
+    }
+    out
+}
+
+/// Parse comma-separated IPA entries cleanly.
+pub fn parse_ipa_variants(raw_field: str) -> Vec<str> {
+    let variants: Vec<str> = []
+    for part in raw_field.split(",") {
+        let cleaned = normalize_ipa_string(part)
+        if cleaned.is_empty() { continue }
+        if !variants.contains(cleaned) {
+            variants.push(cleaned)
+        }
+    }
+    variants
+}
+
+priv fn is_affricate(s: str) -> bool {
+    s == "tʃ" || s == "dʒ"
+}
+
+priv fn is_known_consonant(s: str) -> bool {
+    match s {
+        "p" | "b" | "t" | "d" | "k" | "ɡ" | "f" | "v" | "θ" | "ð" | "s" | "z"
+        | "ʃ" | "ʒ" | "h" | "m" | "n" | "ŋ" | "l" | "ɫ" | "r" | "w" | "j" | "x" | "ɬ" => true
+        _ => false
+    }
+}
+
+priv fn tokenize_ipa_stream(normalized_ipa: str) -> Vec<str> {
+    let cps: Vec<str> = []
+    for ch in normalized_ipa.chars() {
+        if ch == ' ' || ch == '.' || ch == '-' { continue }
+        cps.push(domain.encode_cp(ch))
+    }
+
+    let tokens: Vec<str> = []
+    let i: u64 = 0
+    loop {
+        if i >= cps.len() { break }
+        let cur = cps[i].clone()
+        if cur == "ˈ" || cur == "ˌ" {
+            tokens.push(cur)
+            i += 1
+            continue
+        }
+        if i + 1 < cps.len() {
+            let pair = "${cur}${cps[i + 1]}"
+            if is_affricate(pair) || phonetics.is_syllabic(pair) || phonetics.is_multi_vowel(pair) {
+                tokens.push(pair)
+                i += 2
+                continue
+            }
+        }
+        if phonetics.is_single_vowel(cur) || is_known_consonant(cur) {
+            tokens.push(cur)
+        }
+        i += 1
+    }
+    tokens
+}
+
+/// Analyze a normalized IPA string into phonemes, primary-stressed vowel positions,
+/// and maximal onsets for each primary-stressed syllable.
+/// Handles BOTH eSpeak (`ˈ` before vowel) and traditional IPA (`ˈ` before onset).
+pub fn analyze_ipa(normalized_ipa: str) -> PhonemeAnalysis {
+    let tokens = tokenize_ipa_stream(normalized_ipa)
+    let phonemes: Vec<str> = []
+    let stress_marks: Vec<u64> = []
+
+    for tok in tokens {
+        if tok == "ˈ" {
+            stress_marks.push(phonemes.len())
+        } else if tok == "ˌ" {
+            // Secondary stress marker ignored for primary stress
+        } else {
+            phonemes.push(tok.clone())
+        }
+    }
+
+    let stressed_vowels: Vec<u64> = []
+    let stressed_onsets: Map<u64, Vec<str>> = Map.new()
+
+    for mark_pos in stress_marks {
+        if mark_pos >= phonemes.len() { continue }
+        if is_vowel_phoneme(phonemes[mark_pos]) {
+            // Convention 1 (en_UK.txt): ˈ immediately precedes the stressed vowel
+            let v_idx = mark_pos
+            if !stressed_vowels.contains(v_idx) {
+                stressed_vowels.push(v_idx)
+            }
+            let rev_cons: Vec<str> = []
+            let k = v_idx
+            loop {
+                if k == 0 { break }
+                k -= 1
+                if is_vowel_phoneme(phonemes[k]) { break }
+                rev_cons.push(phonemes[k].clone())
+            }
+            let preceding_cons: Vec<str> = []
+            let r = rev_cons.len()
+            loop {
+                if r == 0 { break }
+                r -= 1
+                preceding_cons.push(rev_cons[r].clone())
+            }
+            let onset: Vec<str> = []
+            for start in 0..preceding_cons.len() {
+                let candidate = preceding_cons.slice(start, preceding_cons.len())
+                if is_legal_english_onset(candidate) {
+                    onset = candidate
+                    break
+                }
+            }
+            stressed_onsets.insert(v_idx, onset)
+        } else {
+            // Convention 2 (traditional IPA): ˈ precedes the syllable onset consonants
+            let onset: Vec<str> = []
+            let k = mark_pos
+            loop {
+                if k >= phonemes.len() || is_vowel_phoneme(phonemes[k]) { break }
+                onset.push(phonemes[k].clone())
+                k += 1
+            }
+            if k < phonemes.len() && is_vowel_phoneme(phonemes[k]) {
+                if !stressed_vowels.contains(k) {
+                    stressed_vowels.push(k)
+                }
+                stressed_onsets.insert(k, onset)
+            }
+        }
+    }
+
+    let starts_with_vowel = phonemes.len() > 0 && is_vowel_phoneme(phonemes[0])
+    let ends_with_vowel = phonemes.len() > 0 && is_vowel_phoneme(phonemes[phonemes.len() - 1])
+
+    PhonemeAnalysis {
+        ipa: normalized_ipa.clone()
+        phonemes
+        primary_stressed_vowel_indices: stressed_vowels
+        primary_stressed_onsets: stressed_onsets
+        starts_with_vowel
+        ends_with_vowel
+    }
+}
+
+priv fn is_sibilant_final(p: str) -> bool {
+    match p {
+        "s" | "z" | "ʃ" | "ʒ" | "tʃ" | "dʒ" => true
+        _ => false
+    }
+}
+
+priv fn is_voiceless_non_sibilant_final(p: str) -> bool {
+    match p {
+        "p" | "t" | "k" | "f" | "θ" => true
+        _ => false
+    }
+}
+
+priv fn is_voiceless_past_final(p: str) -> bool {
+    match p {
+        "p" | "k" | "f" | "θ" | "s" | "ʃ" | "tʃ" => true
+        _ => false
+    }
+}
+
+priv fn last_phoneme(analysis: PhonemeAnalysis) -> str {
+    if analysis.phonemes.len() == 0 { "" } else { analysis.phonemes[analysis.phonemes.len() - 1].clone() }
+}
+
+priv fn append_s_inflection(base_ipa: str, base_analysis: PhonemeAnalysis) -> str {
+    let last = last_phoneme(base_analysis)
+    if is_sibilant_final(last) { return "${base_ipa}ɪz" }
+    if is_voiceless_non_sibilant_final(last) { return "${base_ipa}s" }
+    "${base_ipa}z"
+}
+
+priv fn append_ed_inflection(base_ipa: str, base_analysis: PhonemeAnalysis) -> str {
+    let last = last_phoneme(base_analysis)
+    if last == "t" || last == "d" { return "${base_ipa}ɪd" }
+    if is_voiceless_past_final(last) { return "${base_ipa}t" }
+    "${base_ipa}d"
+}
+
+priv fn ends_with_r_or_re(word: str) -> bool {
+    word.ends_with("r") || word.ends_with("re")
+}
+
+priv fn append_ing_inflection(base_word: str, base_ipa: str, base_analysis: PhonemeAnalysis) -> str {
+    let last = last_phoneme(base_analysis)
+    if ends_with_r_or_re(base_word) && is_vowel_phoneme(last) {
+        return "${base_ipa}rɪŋ"
+    }
+    "${base_ipa}ɪŋ"
+}
+
+priv fn add_fallback(mut m: Map<str, Vec<str>>, word: str, raw_ipa: str) {
+    let variants = parse_ipa_variants(raw_ipa)
+    if variants.len() > 0 {
+        m.insert(word.clone(), variants)
+    }
+}
+
+priv fn build_core_uk_fallback() -> Map<str, Vec<str>> {
+    let m: Map<str, Vec<str>> = Map.new()
+    // Core function & high-frequency words missing from en_UK.txt
+    add_fallback(mut m, "a", "/ə/")
+    add_fallback(mut m, "am", "/ˈæm/")
+    add_fallback(mut m, "are", "/ˈɑː/")
+    add_fallback(mut m, "as", "/ˈæz/")
+    add_fallback(mut m, "do", "/dˈuː/")
+    add_fallback(mut m, "does", "/dˈʌz/")
+    add_fallback(mut m, "have", "/hˈæv/")
+    add_fallback(mut m, "he", "/hˈiː/")
+    add_fallback(mut m, "no", "/nˈəʊ/")
+    add_fallback(mut m, "ok", "/əʊkˈeɪ/")
+    add_fallback(mut m, "okay", "/əʊkˈeɪ/")
+    // Common UK content words & homographs missing from en_UK.txt
+    add_fallback(mut m, "bow", "/bˈaʊ/")
+    add_fallback(mut m, "close", "/klˈəʊs/")
+    add_fallback(mut m, "combat", "/kˈɒmbæt/")
+    add_fallback(mut m, "content", "/kˈɒntɛnt/")
+    add_fallback(mut m, "fine", "/fˈaɪn/")
+    add_fallback(mut m, "finish", "/fˈɪnɪʃ/")
+    add_fallback(mut m, "house", "/hˈaʊs/")
+    add_fallback(mut m, "impact", "/ˈɪmpækt/")
+    add_fallback(mut m, "job", "/dʒˈɒb/")
+    add_fallback(mut m, "lead", "/lˈiːd/")
+    add_fallback(mut m, "live", "/lˈɪv/")
+    add_fallback(mut m, "minute", "/mˈɪnɪt/")
+    add_fallback(mut m, "mother", "/mˈʌðə/")
+    add_fallback(mut m, "mouse", "/mˈaʊs/")
+    add_fallback(mut m, "nice", "/nˈaɪs/")
+    add_fallback(mut m, "number", "/nˈʌmbə/")
+    add_fallback(mut m, "object", "/ˈɒbdʒɛkt/")
+    add_fallback(mut m, "path", "/pˈɑːθ/")
+    add_fallback(mut m, "perfect", "/pˈɜːfɪkt/")
+    add_fallback(mut m, "present", "/prˈɛzənt/")
+    add_fallback(mut m, "process", "/prˈəʊsɛs/")
+    add_fallback(mut m, "project", "/prˈɒdʒɛkt/")
+    add_fallback(mut m, "put", "/pˈʊt/")
+    add_fallback(mut m, "puts", "/pˈʊts/")
+    add_fallback(mut m, "putting", "/pˈʊtɪŋ/")
+    add_fallback(mut m, "quite", "/kwˈaɪt/")
+    add_fallback(mut m, "read", "/rˈiːd/")
+    add_fallback(mut m, "real", "/rˈiəl/")
+    add_fallback(mut m, "record", "/rˈɛkɔːd/")
+    add_fallback(mut m, "release", "/rɪlˈiːs/")
+    add_fallback(mut m, "research", "/rɪsˈɜːtʃ/")
+    add_fallback(mut m, "row", "/rˈəʊ/")
+    add_fallback(mut m, "second", "/sˈɛkənd/")
+    add_fallback(mut m, "separate", "/sˈɛprət/")
+    add_fallback(mut m, "tear", "/tˈeə/")
+    add_fallback(mut m, "use", "/jˈuːz/")
+    add_fallback(mut m, "used", "/jˈuːzd/")
+    add_fallback(mut m, "wind", "/wˈɪnd/")
+    // Standard British English contractions
+    add_fallback(mut m, "ain't", "/ˈeɪnt/")
+    add_fallback(mut m, "aren't", "/ˈɑːnt/")
+    add_fallback(mut m, "can't", "/kˈɑːnt/")
+    add_fallback(mut m, "couldn't", "/kˈʊdənt/")
+    add_fallback(mut m, "didn't", "/dˈɪdənt/")
+    add_fallback(mut m, "doesn't", "/dˈʌzənt/")
+    add_fallback(mut m, "don't", "/dˈəʊnt/")
+    add_fallback(mut m, "hadn't", "/hˈædənt/")
+    add_fallback(mut m, "hasn't", "/hˈæzənt/")
+    add_fallback(mut m, "haven't", "/hˈævənt/")
+    add_fallback(mut m, "he'd", "/hˈiːd/")
+    add_fallback(mut m, "he'll", "/hˈiːl/")
+    add_fallback(mut m, "he's", "/hˈiːz/")
+    add_fallback(mut m, "here's", "/hˈiəz/")
+    add_fallback(mut m, "how's", "/hˈaʊz/")
+    add_fallback(mut m, "i'd", "/ˈaɪd/")
+    add_fallback(mut m, "i'll", "/ˈaɪl/")
+    add_fallback(mut m, "i'm", "/ˈaɪm/")
+    add_fallback(mut m, "i've", "/ˈaɪv/")
+    add_fallback(mut m, "isn't", "/ˈɪzənt/")
+    add_fallback(mut m, "it'd", "/ˈɪtəd/")
+    add_fallback(mut m, "it'll", "/ˈɪtəl/")
+    add_fallback(mut m, "it's", "/ˈɪts/")
+    add_fallback(mut m, "let's", "/lˈɛts/")
+    add_fallback(mut m, "mustn't", "/mˈʌsənt/")
+    add_fallback(mut m, "shan't", "/ʃˈɑːnt/")
+    add_fallback(mut m, "she'd", "/ʃˈiːd/")
+    add_fallback(mut m, "she'll", "/ʃˈiːl/")
+    add_fallback(mut m, "she's", "/ʃˈiːz/")
+    add_fallback(mut m, "shouldn't", "/ʃˈʊdənt/")
+    add_fallback(mut m, "that'll", "/ðˈætəl/")
+    add_fallback(mut m, "that's", "/ðˈæts/")
+    add_fallback(mut m, "there'll", "/ðˈeəl/")
+    add_fallback(mut m, "there's", "/ðˈeəz/")
+    add_fallback(mut m, "they'd", "/ðˈeɪd/")
+    add_fallback(mut m, "they'll", "/ðˈeɪl/")
+    add_fallback(mut m, "they're", "/ðˈeə/")
+    add_fallback(mut m, "they've", "/ðˈeɪv/")
+    add_fallback(mut m, "wasn't", "/wˈɒzənt/")
+    add_fallback(mut m, "we'd", "/wˈiːd/")
+    add_fallback(mut m, "we'll", "/wˈiːl/")
+    add_fallback(mut m, "we're", "/wˈiə/")
+    add_fallback(mut m, "we've", "/wˈiːv/")
+    add_fallback(mut m, "weren't", "/wˈɜːnt/")
+    add_fallback(mut m, "what's", "/wˈɒts/")
+    add_fallback(mut m, "when's", "/wˈɛnz/")
+    add_fallback(mut m, "where's", "/wˈeəz/")
+    add_fallback(mut m, "who's", "/hˈuːz/")
+    add_fallback(mut m, "why's", "/wˈaɪz/")
+    add_fallback(mut m, "won't", "/wˈəʊnt/")
+    add_fallback(mut m, "wouldn't", "/wˈʊdənt/")
+    add_fallback(mut m, "you'd", "/jˈuːd/")
+    add_fallback(mut m, "you'll", "/jˈuːl/")
+    add_fallback(mut m, "you're", "/jˈɔː/")
+    add_fallback(mut m, "you've", "/jˈuːv/")
+    m
+}
+
+pub fn BritishIpaDictionary.new() -> BritishIpaDictionary {
+    BritishIpaDictionary {
+        custom_map: Map.new()
+        en_uk_map: Map.new()
+        core_fallback_map: build_core_uk_fallback()
+        analysis_cache: Map.new()
+        lookup_cache: Map.new()
+    }
+}
+
+priv fn populate_en_uk(mut m: Map<str, Vec<str>>, raw_dict: str) {
+    for line in raw_dict.lines() {
+        let trimmed = line.trim()
+        if trimmed.is_empty() { continue }
+        let tab_idx = trimmed.find("\t") catch { NotFound { .. } => continue }
+        let raw_word = trimmed[0..tab_idx].trim()
+        let ipa_field = trimmed[tab_idx + 1..trimmed.len()]
+        if raw_word.is_empty() || ipa_field.is_empty() { continue }
+        let word = normalize_lookup_token(raw_word)
+        if word.is_empty() || m.contains(word) { continue }
+        let variants = parse_ipa_variants(ipa_field)
+        if variants.len() > 0 {
+            m.insert(word.clone(), variants)
+        }
+    }
+}
+
+priv fn populate_custom_json(mut m: Map<str, Vec<str>>, raw_custom: str) {
+    let trimmed = raw_custom.trim()
+    if trimmed.is_empty() { return }
+    let root = std.json.decode_value_bytes(trimmed, 8) catch { std.json.Bad { .. } => return }
+    if root is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if values.get(i) is .Str(ipa_raw) {
+                let key = normalize_lookup_token(keys.get(i))
+                let variants = parse_ipa_variants(ipa_raw)
+                if !key.is_empty() && variants.len() > 0 {
+                    m.insert(key, variants)
+                }
+            }
+        }
+    }
+}
+
+pub fn BritishIpaDictionary.from_text(en_uk_text: str, custom_json: str) -> BritishIpaDictionary {
+    let dict = BritishIpaDictionary.new()
+    populate_custom_json(mut dict.custom_map, custom_json)
+    populate_en_uk(mut dict.en_uk_map, en_uk_text)
+    dict
+}
+
+pub fn BritishIpaDictionary.load_files(
+    en_uk_path: str,
+    custom_ipa_path: str,
+    ensure_custom_file: bool,
+) -> BritishIpaDictionary needs { std.sys.Fs } fails { std.sys.IoError, Malformed } {
+    let custom_text = ""
+    if std.sys.Fs.exists(custom_ipa_path)? {
+        custom_text = std.sys.Fs.read_text(custom_ipa_path)?
+    } else if ensure_custom_file {
+        let parent = std.path.parent(custom_ipa_path) catch { NotFound { .. } => "." }
+        if parent != "." {
+            std.sys.Fs.make_dir_all(parent)?
+        }
+        std.sys.write_text(custom_ipa_path, "{}\n")?
+    }
+    let en_uk_text = std.sys.Fs.read_text(en_uk_path)?
+    BritishIpaDictionary.from_text(en_uk_text, custom_text)
+}
+
+pub fn BritishIpaDictionary.en_uk_size(dict: BritishIpaDictionary) -> u64 {
+    dict.en_uk_map.len()
+}
+
+pub fn BritishIpaDictionary.custom_size(dict: BritishIpaDictionary) -> u64 {
+    dict.custom_map.len()
+}
+
+priv fn get_analysis(mut dict: BritishIpaDictionary, ipa: str) -> PhonemeAnalysis {
+    if dict.analysis_cache.get_cloned(ipa) is .Some(cached) {
+        return cached
+    }
+    let computed = analyze_ipa(ipa)
+    dict.analysis_cache.insert(ipa.clone(), computed.clone())
+    computed
+}
+
+priv fn build_result(
+    mut dict: BritishIpaDictionary,
+    word: str,
+    variants: Vec<str>,
+    source: IpaSource,
+) -> DictionaryLookupResult {
+    let primary = variants[0].clone()
+    let analysis = get_analysis(mut dict, primary)
+    DictionaryLookupResult {
+        word: word.clone()
+        variants: variants.clone()
+        primary
+        analysis
+        source
+    }
+}
+
+priv fn lookup_direct(mut dict: BritishIpaDictionary, key: str) -> Option<DictionaryLookupResult> {
+    if dict.custom_map.get_cloned(key) is .Some(custom) {
+        return .Some(build_result(mut dict, key, custom, .Custom))
+    }
+    if dict.en_uk_map.get_cloned(key) is .Some(en_uk) {
+        return .Some(build_result(mut dict, key, en_uk, .EnUk))
+    }
+    if dict.core_fallback_map.get_cloned(key) is .Some(core) {
+        return .Some(build_result(mut dict, key, core, .CoreFallback))
+    }
+    .None
+}
+
+priv fn lookup_inflection_simple(mut dict: BritishIpaDictionary, key: str) -> Option<DictionaryLookupResult> {
+    // Plural / 3rd-person -ies -> -y
+    if key.ends_with("ies") && key.len() > 4 {
+        let base_key = "${key[0..key.len() - 3]}y"
+        if lookup_direct(mut dict, base_key) is .Some(base) {
+            let inflected = append_s_inflection(base.primary, base.analysis)
+            return .Some(build_result(mut dict, key, [inflected], .Inflection))
+        }
+    }
+
+    // Plural / 3rd-person -es
+    if key.ends_with("es") && key.len() > 3 {
+        let base_key = key[0..key.len() - 2].clone()
+        if lookup_direct(mut dict, base_key) is .Some(base) {
+            let inflected = append_s_inflection(base.primary, base.analysis)
+            return .Some(build_result(mut dict, key, [inflected], .Inflection))
+        }
+    }
+
+    // Regular -s (exclude -ss)
+    if key.ends_with("s") && !key.ends_with("ss") && key.len() > 2 {
+        let base_key = key[0..key.len() - 1].clone()
+        if lookup_direct(mut dict, base_key) is .Some(base) {
+            let inflected = append_s_inflection(base.primary, base.analysis)
+            return .Some(build_result(mut dict, key, [inflected], .Inflection))
+        }
+    }
+
+    // Regular -ied -> -y
+    if key.ends_with("ied") && key.len() > 4 {
+        let base_key = "${key[0..key.len() - 3]}y"
+        if lookup_direct(mut dict, base_key) is .Some(base) {
+            let inflected = append_ed_inflection(base.primary, base.analysis)
+            return .Some(build_result(mut dict, key, [inflected], .Inflection))
+        }
+    }
+
+    // Regular -ed (direct stem, stem + e, or undoubled final consonant)
+    if key.ends_with("ed") && key.len() > 3 {
+        let stem = key[0..key.len() - 2].clone()
+        let candidates: Vec<str> = [stem.clone(), "${stem}e"]
+        if stem.len() >= 2 && stem.byte(stem.len() - 1) == stem.byte(stem.len() - 2) {
+            candidates.push(stem[0..stem.len() - 1].clone())
+        }
+        for cand in candidates {
+            if lookup_direct(mut dict, cand) is .Some(base) {
+                let inflected = append_ed_inflection(base.primary, base.analysis)
+                return .Some(build_result(mut dict, key, [inflected], .Inflection))
+            }
+        }
+    }
+
+    // Regular -ing (direct stem, stem + e, or undoubled final consonant)
+    if key.ends_with("ing") && key.len() > 4 {
+        let stem = key[0..key.len() - 3].clone()
+        let candidates: Vec<str> = [stem.clone(), "${stem}e"]
+        if stem.len() >= 2 && stem.byte(stem.len() - 1) == stem.byte(stem.len() - 2) {
+            candidates.push(stem[0..stem.len() - 1].clone())
+        }
+        for cand in candidates {
+            if lookup_direct(mut dict, cand) is .Some(base) {
+                let inflected = append_ing_inflection(cand, base.primary, base.analysis)
+                return .Some(build_result(mut dict, key, [inflected], .Inflection))
+            }
+        }
+    }
+
+    .None
+}
+
+priv fn resolve_with_fallbacks(mut dict: BritishIpaDictionary, key: str) -> Option<DictionaryLookupResult> {
+    if lookup_direct(mut dict, key) is .Some(direct) {
+        return .Some(direct)
+    }
+
+    // 1. Possessive 's
+    if key.ends_with("'s") && key.len() > 2 {
+        let base_key = key[0..key.len() - 2].clone()
+        let base_opt = lookup_direct(mut dict, base_key)
+        let resolved = if base_opt.is_some() { base_opt } else { lookup_inflection_simple(mut dict, base_key) }
+        if resolved is .Some(base) {
+            let inflected = append_s_inflection(base.primary, base.analysis)
+            return .Some(build_result(mut dict, key, [inflected], .Inflection))
+        }
+    }
+
+    // 2. Simple unindexed inflections
+    if lookup_inflection_simple(mut dict, key) is .Some(infl) {
+        return .Some(infl)
+    }
+
+    // 3. Hyphenated compounds
+    if key.contains("-") {
+        let parts = key.split("-")
+        let non_empty: Vec<str> = []
+        for p in parts {
+            if !p.is_empty() { non_empty.push(p.clone()) }
+        }
+        if non_empty.len() >= 2 {
+            let combined = ""
+            let all_found = for p in non_empty {
+                let direct_p = lookup_direct(mut dict, p)
+                let found = if direct_p.is_some() { direct_p } else { lookup_inflection_simple(mut dict, p) }
+                if found is .Some(r) {
+                    combined.push(r.primary)
+                } else {
+                    break false
+                }
+            } else { true }
+            if all_found {
+                return .Some(build_result(mut dict, key, [combined], .Inflection))
+            }
+        }
+    }
+
+    .None
+}
+
+/// Look up a word token with priority:
+/// custom-ipa.json -> en_UK.txt -> core UK fallback -> inflection/compound fallback.
+pub fn BritishIpaDictionary.lookup(mut dict: BritishIpaDictionary, raw_token: str) -> Option<DictionaryLookupResult> {
+    let key = normalize_lookup_token(raw_token)
+    if key.is_empty() { return .None }
+    if dict.lookup_cache.get_cloned(key) is .Some(cached) {
+        return cached
+    }
+    let result = resolve_with_fallbacks(mut dict, key)
+    dict.lookup_cache.insert(key, result.clone())
+    result
+}

@@ -41,3 +41,56 @@ test "memory audio host records round-trip wav" {
         assert AudioHost.open_url("https://youglish.com/english/uk")?
     }
 }
+
+test "export_wav_copy copies wav bytes and rejects invalid inputs" {
+    provide { std.sys.MemFs } {
+        assert !export_wav_copy("", "exports/out.wav")
+        assert !export_wav_copy("missing.wav", "exports/out.wav")
+        assert !export_wav_copy("take.wav", "   ")
+        let pcm: Vec<u8> = [0, 0, 0x10, 0x20, 0x30, 0x40]
+        let wav = encode_wav_mono16(pcm, 16000)
+        let expected_len = wav.len()
+        std.sys.Fs.write("take.wav", wav)?
+        assert export_wav_copy("take.wav", "exports/my-take.wav")
+        let copied = std.sys.Fs.read("exports/my-take.wav")?
+        assert copied.len() == expected_len
+        assert copied[0] == 'R'
+        assert copied[1] == 'I'
+        assert copied[2] == 'F'
+        assert copied[3] == 'F'
+        assert export_wav_copy("take.wav", "take.wav")
+        let self_copied = std.sys.Fs.read("take.wav")?
+        assert self_copied.len() == expected_len
+    }
+}
+
+test "url safety validator allows http/https and rejects unsafe urls" {
+    assert is_safe_http_url("https://youglish.com/pronounce/schedule/english/uk")
+    assert is_safe_http_url("http://127.0.0.1:8080/player.html?v=abc")
+    assert is_safe_http_url("HTTPS://EXAMPLE.COM/path?a=1#frag")
+    assert is_safe_http_url(youglish_uk_url("give up"))
+    assert is_safe_https_url("https://youglish.com/english/uk")
+    assert !is_safe_https_url("http://example.com/")
+
+    assert !is_safe_http_url("")
+    assert !is_safe_http_url("file:///C:/Windows/System32/cmd.exe")
+    assert !is_safe_http_url("javascript:alert(1)")
+    assert !is_safe_http_url("data:text/html,<script>")
+    assert !is_safe_http_url("ftp://example.com/file")
+    assert !is_safe_http_url("//evil.com/path")
+    assert !is_safe_http_url("-X POST https://example.com")
+    assert !is_safe_http_url(" https://example.com")
+    assert !is_safe_http_url("https://")
+    assert !is_safe_http_url("https:///only-path")
+    assert !is_safe_http_url("https://?query=1")
+    assert !is_safe_http_url("https://:443/path")
+    assert !is_safe_http_url("https://@example.com/path")
+    assert !is_safe_http_url("https://evil host.com/path")
+    assert !is_safe_http_url("https://evil\"host.com/path")
+    assert !is_safe_http_url("https://evil\\host.com/path")
+    assert !is_safe_http_url("https://example.com/a\r\nb")
+    assert !is_safe_http_url("https://example.com/a\nb")
+    assert !is_safe_http_url("https://example.com/a\tb")
+    assert !is_safe_http_url("https://example.com/a\0b")
+    assert !is_safe_http_url("https://example.com/a\x7fb")
+}

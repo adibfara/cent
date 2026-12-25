@@ -1,0 +1,387 @@
+namespace ssb_studio
+
+/// Fixed-dimension button helper local to delivery_map_view.blood.
+priv fn dm_btn(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    w: ui.Sizing,
+    h: ui.Sizing,
+    box_style: ui.StyleId,
+    txt_style: ui.StyleId,
+    move msg: Msg,
+) {
+    v.row(key, ui.Box { w, h, align: .Center, justify: .Center, style: box_style }) { mut v =>
+        v.on_click(move msg)
+        v.text("lbl", label, txt_style)
+    }
+}
+
+/// Compact rounded pill badge local to delivery_map_view.blood.
+priv fn dm_pill(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    bg: ui.Color,
+    fg: ui.Color,
+) {
+    let box_st = v.style(ui.Style {
+        bg: .Some(bg)
+        radius: 999.0
+        pad: ui.Insets.xy(8.0, 2.0)
+    })
+    let txt_st = v.style(ui.Style {
+        color: .Some(fg)
+        font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD)
+    })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(20.0), align: .Center, justify: .Center, style: box_st }) { mut v =>
+        v.text("t", label, txt_st)
+    }
+}
+
+/// Chunks item indices into multi-row wrapped lines by estimated character width.
+priv fn dm_wrap_indices(widths: [u64], max_chars: u64) -> Vec<Vec<u64>> {
+    let rows: Vec<Vec<u64>> = []
+    let cur: Vec<u64> = []
+    let cur_w: u64 = 0
+    for i in 0..widths.len() {
+        let iw = widths[i] + 3
+        if cur.len() > 0 && cur_w + iw > max_chars {
+            rows.push(cur)
+            cur = []
+            cur_w = 0
+        }
+        cur.push(i)
+        cur_w += iw
+    }
+    if cur.len() > 0 { rows.push(cur) }
+    rows
+}
+
+/// Draws a single color-coded Function Word pill (`word`, `form`: weak vs strong, `heard_as`).
+priv fn dm_draw_func_word_pill(
+    mut v: ui.View<Msg>,
+    key: str,
+    fw: domain.ReferenceFunctionWord,
+    p: Palette,
+) {
+    let f_low = domain.ascii_lower(fw.form.trim())
+    let is_weak = f_low.contains("weak")
+    let is_strong = f_low.contains("strong")
+    let (bg, fg) = if is_weak {
+        (p.accent_soft, p.accent_primary)
+    } else if is_strong {
+        (p.accent_warm_soft, p.accent_warm)
+    } else {
+        (p.bg_subtle, p.ink_secondary)
+    }
+    let pill_st = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 8.0
+        pad: ui.Insets.xy(8.0, 5.0)
+    })
+    let word_st = v.style(ui.Style {
+        color: .Some(p.ink_primary)
+        font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD)
+    })
+    let form_st = v.style(ui.Style {
+        color: .Some(fg)
+        font: ui.Font.sized(9.5, ui.FACE_BOLD)
+    })
+    let form_box = v.style(ui.Style {
+        bg: .Some(bg)
+        radius: 4.0
+        pad: ui.Insets.xy(5.0, 1.0)
+    })
+    let heard_st = v.style(ui.Style {
+        color: .Some(p.ink_muted)
+        font: ui.Font.sized(11.0, ui.FACE_MONO)
+    })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(28.0), align: .Center, gap: 6.0, style: pill_st }) { mut v =>
+        v.text("w", fw.word, word_st)
+        v.row("fm", ui.Box { w: .Hug, h: .Fixed(17.0), align: .Center, style: form_box }) { mut v =>
+            v.text("ft", fw.form, form_st)
+        }
+        if !fw.heard_as.trim().is_empty() {
+            v.text("ha", fw.heard_as, heard_st)
+        }
+    }
+}
+
+/// Draws a single color-coded Linking Boundary pill (`pair`, `status`: linked/paused/broken_no_link, `heard_as`).
+priv fn dm_draw_linking_pill(
+    mut v: ui.View<Msg>,
+    key: str,
+    lb: domain.ReferenceLinkingBoundary,
+    p: Palette,
+) {
+    let s_low = domain.ascii_lower(lb.status.trim())
+    let (bg, fg, lbl) = if s_low.contains("broken") {
+        (p.grade_slipped_bg, p.grade_slipped_ink, "broken")
+    } else if s_low.contains("pause") {
+        (p.grade_shaky_bg, p.grade_shaky_ink, "paused")
+    } else if s_low.contains("link") {
+        (p.grade_clean_bg, p.grade_clean_ink, "linked")
+    } else {
+        (p.bg_subtle, p.ink_secondary, lb.status.clone())
+    }
+    let pill_st = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 8.0
+        pad: ui.Insets.xy(8.0, 5.0)
+    })
+    let pair_st = v.style(ui.Style {
+        color: .Some(p.ink_primary)
+        font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD)
+    })
+    let st_box = v.style(ui.Style {
+        bg: .Some(bg)
+        radius: 4.0
+        pad: ui.Insets.xy(5.0, 1.0)
+    })
+    let st_txt = v.style(ui.Style {
+        color: .Some(fg)
+        font: ui.Font.sized(9.5, ui.FACE_BOLD)
+    })
+    let heard_st = v.style(ui.Style {
+        color: .Some(p.ink_muted)
+        font: ui.Font.sized(11.0, ui.FACE_MONO)
+    })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(28.0), align: .Center, gap: 6.0, style: pill_st }) { mut v =>
+        v.text("pr", lb.pair, pair_st)
+        v.row("st", ui.Box { w: .Hug, h: .Fixed(17.0), align: .Center, style: st_box }) { mut v =>
+            v.text("stt", lbl, st_txt)
+        }
+        if !lb.heard_as.trim().is_empty() {
+            v.text("ha", lb.heard_as, heard_st)
+        }
+    }
+}
+
+/// Draws a single Notable Feature pill (`word`, `feature`, `heard_as`).
+priv fn dm_draw_notable_pill(
+    mut v: ui.View<Msg>,
+    key: str,
+    nf: domain.ReferenceNotableFeature,
+    p: Palette,
+) {
+    let pill_st = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 8.0
+        pad: ui.Insets.xy(8.0, 5.0)
+    })
+    let word_st = v.style(ui.Style {
+        color: .Some(p.ink_primary)
+        font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD)
+    })
+    let ft_box = v.style(ui.Style {
+        bg: .Some(p.rate_excellent_soft)
+        radius: 4.0
+        pad: ui.Insets.xy(5.0, 1.0)
+    })
+    let ft_txt = v.style(ui.Style {
+        color: .Some(p.rate_excellent)
+        font: ui.Font.sized(9.5, ui.FACE_BOLD)
+    })
+    let heard_st = v.style(ui.Style {
+        color: .Some(p.ink_muted)
+        font: ui.Font.sized(11.0, ui.FACE_MONO)
+    })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(28.0), align: .Center, gap: 6.0, style: pill_st }) { mut v =>
+        v.text("w", nf.word, word_st)
+        v.row("ft", ui.Box { w: .Hug, h: .Fixed(17.0), align: .Center, style: ft_box }) { mut v =>
+            v.text("ftt", nf.feature, ft_txt)
+        }
+        if !nf.heard_as.trim().is_empty() {
+            v.text("ha", nf.heard_as, heard_st)
+        }
+    }
+}
+
+/// Reference Delivery Map panel shown alongside/inside the Session card.
+pub fn draw_video_delivery_map_view(
+    mut v: ui.View<Msg>,
+    p: Palette,
+    s: AppState,
+    clip: domain.VideoClip,
+) {
+    let cached = current_clip_delivery_map(s)
+    let model_badge: Option<str> = match current_clip_delivery_map(s) {
+        .Some(rm) => .Some(if rm.model_id.trim().is_empty() { "Cached" } else { rm.model_id.clone() })
+        .None => .None
+    }
+    let card_st = v.style(subcard_style(p))
+    let tx_box_st = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 10.0
+        pad: ui.Insets.all(12.0)
+    })
+    let err_box_st = v.style(ui.Style {
+        bg: .Some(p.grade_slipped_bg)
+        border: .Some(p.grade_slipped_border)
+        border_w: 1.0
+        radius: 10.0
+        pad: ui.Insets.xy(12.0, 10.0)
+    })
+    let title_st = v.style(ui.Style {
+        color: .Some(p.ink_primary)
+        font: ui.Font.sized(13.5, ui.FACE_BOLD)
+    })
+    let sec_hdr_st = v.style(ui.Style {
+        color: .Some(p.ink_muted)
+        font: ui.Font.sized(10.5, ui.FACE_BOLD)
+    })
+    let tx_st = v.style(ui.Style {
+        color: .Some(p.ink_primary)
+        font: ui.Font.sized(13.0, ui.FACE_MEDIUM)
+    })
+    let body_st = v.style(ui.Style {
+        color: .Some(p.ink_secondary)
+        font: ui.Font.sized(12.0, ui.FACE_REGULAR)
+    })
+    let err_st = v.style(ui.Style {
+        color: .Some(p.grade_slipped_ink)
+        font: ui.Font.sized(12.0, ui.FACE_MEDIUM)
+    })
+    let pri_box = v.style(btn_primary_style(p))
+    let pri_txt = v.style(ui.Style {
+        color: .Some(p.accent_ink)
+        font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD)
+    })
+    let sec_box = v.style(btn_secondary_style(p))
+    let sec_txt = v.style(ui.Style {
+        color: .Some(p.ink_primary)
+        font: ui.Font.sized(12.0, ui.FACE_MEDIUM)
+    })
+    let ghost_box = v.style(btn_ghost_style(p))
+    let ghost_txt = v.style(ui.Style {
+        color: .Some(p.ink_muted)
+        hover_color: .Some(p.ink_primary)
+        font: ui.Font.sized(12.0, ui.FACE_MEDIUM)
+    })
+
+    v.col("dm_view", ui.Box { w: .Fill, gap: 12.0, style: card_st }) { mut v =>
+        // Fixed-height single-line header row (zero CLS)
+        v.row("dm_hdr", ui.Box { w: .Fill, h: .Fixed(36.0), align: .Center, gap: 8.0 }) { mut v =>
+            v.text("dm_ttl", "Reference Delivery Map", title_st)
+            if model_badge is .Some(model_lbl) {
+                dm_pill(mut v, "dm_mdl", model_lbl, p.accent_soft, p.accent_primary)
+            }
+            v.space()
+            dm_btn(mut v, "dm_reg", "Regenerate", .Fixed(92.0), .Fixed(28.0), sec_box, sec_txt, Msg.RegenerateDeliveryMap)
+            dm_btn(mut v, "dm_cls", "Close", .Fixed(58.0), .Fixed(28.0), ghost_box, ghost_txt, Msg.ToggleDeliveryMap)
+        }
+
+        if s.delivery_map_busy {
+            // Fixed-height loading state
+            v.row("dm_busy", ui.Box { w: .Fill, h: .Fixed(88.0), align: .Center, justify: .SpaceBetween, gap: 12.0, style: tx_box_st }) { mut v =>
+                v.col("dm_bl", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+                    v.text("dm_bt", "Analyzing reference delivery...", title_st)
+                    v.text("dm_bs", "Mapping weak forms, linking boundaries, and notable SSB features.", body_st)
+                }
+                dm_btn(mut v, "dm_cnl", "Cancel", .Fixed(78.0), .Fixed(32.0), sec_box, sec_txt, Msg.CancelHttpJob)
+            }
+        } else if !s.delivery_map_error.is_empty() {
+            // Error banner + Retry
+            v.row("dm_err", ui.Box { w: .Fill, h: .Fixed(64.0), align: .Center, justify: .SpaceBetween, gap: 12.0, style: err_box_st }) { mut v =>
+                v.text("dm_et", s.delivery_map_error, err_st)
+                dm_btn(mut v, "dm_rty", "Retry", .Fixed(72.0), .Fixed(30.0), sec_box, sec_txt, Msg.GenerateDeliveryMap)
+            }
+        } else if cached is .Some(rec) {
+            let map = rec.reference_map
+            // 1. Annotated transcript box
+            v.col("dm_tx_sec", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                v.text("dm_tx_h", "ANNOTATED TRANSCRIPT", sec_hdr_st)
+                v.col("dm_tx_box", ui.Box { w: .Fill, style: tx_box_st }) { mut v =>
+                    let ann = if map.annotated_transcript.trim().is_empty() {
+                        match clip.transcript {
+                            .Some(ct) => ct.clone()
+                            .None => "(no transcript)"
+                        }
+                    } else {
+                        map.annotated_transcript.clone()
+                    }
+                    v.text("dm_tx_b", ann, tx_st)
+                }
+            }
+
+            // 2. Function Words section
+            if map.function_words.len() > 0 {
+                let fw_w: Vec<u64> = []
+                for fw in map.function_words {
+                    fw_w.push(fw.word.len() + fw.form.len() + fw.heard_as.len() + 4)
+                }
+                let fw_rows = dm_wrap_indices(fw_w, 64)
+                v.col("dm_fw_sec", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                    v.text("dm_fw_h", "FUNCTION WORDS (${map.function_words.len()})", sec_hdr_st)
+                    for ri in 0..fw_rows.len() {
+                        let r = fw_rows[ri]
+                        v.row_ix(ri, ui.Box { w: .Fill, h: .Fixed(28.0), align: .Center, gap: 6.0 }) { mut v =>
+                            for ci in 0..r.len() {
+                                let idx = r[ci]
+                                dm_draw_func_word_pill(mut v, "fw_$idx", map.function_words[idx], p)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Linking Boundaries section
+            if map.linking_boundaries.len() > 0 {
+                let lb_w: Vec<u64> = []
+                for lb in map.linking_boundaries {
+                    lb_w.push(lb.pair.len() + lb.status.len() + lb.heard_as.len() + 4)
+                }
+                let lb_rows = dm_wrap_indices(lb_w, 64)
+                v.col("dm_lb_sec", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                    v.text("dm_lb_h", "LINKING BOUNDARIES (${map.linking_boundaries.len()})", sec_hdr_st)
+                    for ri in 0..lb_rows.len() {
+                        let r = lb_rows[ri]
+                        v.row_ix(ri, ui.Box { w: .Fill, h: .Fixed(28.0), align: .Center, gap: 6.0 }) { mut v =>
+                            for ci in 0..r.len() {
+                                let idx = r[ci]
+                                dm_draw_linking_pill(mut v, "lb_$idx", map.linking_boundaries[idx], p)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Notable Features section
+            if map.notable_features.len() > 0 {
+                let nf_w: Vec<u64> = []
+                for nf in map.notable_features {
+                    nf_w.push(nf.word.len() + nf.feature.len() + nf.heard_as.len() + 4)
+                }
+                let nf_rows = dm_wrap_indices(nf_w, 64)
+                v.col("dm_nf_sec", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                    v.text("dm_nf_h", "NOTABLE FEATURES (${map.notable_features.len()})", sec_hdr_st)
+                    for ri in 0..nf_rows.len() {
+                        let r = nf_rows[ri]
+                        v.row_ix(ri, ui.Box { w: .Fill, h: .Fixed(28.0), align: .Center, gap: 6.0 }) { mut v =>
+                            for ci in 0..r.len() {
+                                let idx = r[ci]
+                                dm_draw_notable_pill(mut v, "nf_$idx", map.notable_features[idx], p)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // Empty prompt + Generate CTA
+            v.col("dm_empty", ui.Box { w: .Fill, h: .Fixed(116.0), align: .Center, justify: .Center, gap: 8.0, style: tx_box_st }) { mut v =>
+                v.text("dm_et", "Map the speaker's actual connected speech", title_st)
+                v.text("dm_es", "Inspect weak vs. strong function words, linking boundaries, and standout Modern RP features in this clip.", body_st)
+                dm_btn(mut v, "dm_gen", "Generate Delivery Map", .Fixed(186.0), .Fixed(34.0), pri_box, pri_txt, Msg.GenerateDeliveryMap)
+            }
+        }
+    }
+}

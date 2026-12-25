@@ -8,7 +8,7 @@ Package {
         value: Ffi {
             symbols: ["ssb_win_*"]
             common: Link { c_sources: ["win_media.c"], include_dirs: ["include"] }
-            windows: Link { libs: ["winmm", "shell32", "ole32", "user32", "gdi32", "ws2_32"] }
+            windows: Link { libs: ["winmm", "shell32", "comdlg32", "ole32", "user32", "gdi32", "ws2_32"] }
         }
     }
     deps: [Dep { name: "domain" }]

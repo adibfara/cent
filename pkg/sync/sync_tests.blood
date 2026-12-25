@@ -7,11 +7,424 @@ test "firestore urls target accent-11ce1 project" {
     assert SyncStatus.Synced.label() == "Synced"
 }
 
-test "apply_firestore_root_json merges progress" {
-    let snap = storage.AppSnapshot {}
-    let doc = r#"{"fields":{"updatedAt":{"integerValue":"99999"},"userProgress":{"mapValue":{"fields":{"sessionCounter":{"integerValue":"7"},"streakCount":{"integerValue":"4"},"lastActiveDate":{"stringValue":"2026-12-23"}}}}}}"#
+test "sync tables match all 11 firestore table docs" {
+    assert SYNC_TABLES.len() == 11
+    assert SYNC_TABLES[0] == "videoClips"
+    assert SYNC_TABLES[1] == "clipSrs"
+    assert SYNC_TABLES[2] == "hiddenClips"
+    assert SYNC_TABLES[3] == "clipTextOverrides"
+    assert SYNC_TABLES[4] == "loggedSlips"
+    assert SYNC_TABLES[5] == "ratingEvents"
+    assert SYNC_TABLES[6] == "dailyActivity"
+    assert SYNC_TABLES[7] == "clipAnalyses"
+    assert SYNC_TABLES[8] == "clipBestScores"
+    assert SYNC_TABLES[9] == "freeSpeechAnalyses"
+    assert SYNC_TABLES[10] == "clipReferenceMaps"
+}
+
+test "apply_firestore_root_json merges progress and preferences" {
+    let snap = storage.AppSnapshot {
+        preferences: domain.UserPreferences {
+            gemini_api_key: "keep-local-secret"
+        }
+    }
+    let doc = r#"{"fields":{"updatedAt":{"integerValue":"99999"},"userProgress":{"mapValue":{"fields":{"sessionCounter":{"integerValue":"7"},"streakCount":{"integerValue":"4"},"lastActiveDate":{"stringValue":"2026-12-23"}}}},"preferences":{"mapValue":{"fields":{"theme":{"stringValue":"light"},"loopEnabled":{"booleanValue":false},"playbackRate":{"doubleValue":1.25},"defaultSpeechTabMode":{"stringValue":"connected"}}}}}}"#
     assert apply_firestore_root_json(doc, mut snap)
+    assert snap.updated_at == 99999
     assert snap.progress.session_counter == 7
     assert snap.progress.streak_count == 4
     assert snap.progress.last_active_date is .Some("2026-12-23")
+    assert snap.preferences.theme == "light"
+    assert !snap.preferences.loop_enabled
+    assert snap.preferences.default_speech_tab_mode == "connected"
+    assert snap.preferences.gemini_api_key == "keep-local-secret"
+}
+
+test "build_user_doc_payload excludes api key and round-trips" {
+    let snap = storage.AppSnapshot {
+        schema_version: 1
+        updated_at: 5000
+        progress: domain.UserProgress {
+            session_counter: 12
+            streak_count: 5
+            last_active_date: .Some("2026-12-24")
+        }
+        preferences: domain.UserPreferences {
+            theme: "light"
+            loop_enabled: false
+            playback_rate: 1.5
+            default_speech_tab_mode: "features"
+            gemini_api_key: "secret-never-sync"
+        }
+    }
+    let payload = build_user_doc_payload(snap, 6000)
+    assert !payload.contains("secret-never-sync")
+    assert payload.contains("\"updatedAt\":{\"integerValue\":\"6000\"}")
+    let dst = storage.AppSnapshot {}
+    assert apply_firestore_root_json(payload, mut dst)
+    assert dst.updated_at == 6000
+    assert dst.progress.session_counter == 12
+    assert dst.progress.streak_count == 5
+    assert dst.progress.last_active_date is .Some("2026-12-24")
+    assert dst.preferences.theme == "light"
+    assert !dst.preferences.loop_enabled
+    assert dst.preferences.default_speech_tab_mode == "features"
+}
+
+test "all 11 table doc payloads round-trip through parse_tables_list_response" {
+    let snap = storage.AppSnapshot {
+        updated_at: 1000
+        clips: [
+            domain.VideoClip {
+                id: "custom-1"
+                source: .Custom
+                video_url: "https://www.youtube.com/watch?v=0m60QbT85Tc"
+                video_id: .Some("0m60QbT85Tc")
+                start_sec: 12.0
+                end_sec: 18.5
+                transcript: .Some("A bottle of water")
+                primary_feat: .GlottalT
+                created_at: 100
+                updated_at: 200
+            }
+        ]
+        clip_srs: [
+            domain.ClipSrsRecord {
+                clip_id: "custom-1"
+                interval: 3
+                ease: 2.6
+                repetitions: 2
+                due_at: 99999
+                history: [domain.SrsHistoryEntry { at: 500, rating: .Clean }]
+                updated_at: 500
+            }
+        ]
+        hidden_clip_ids: ["clip-hidden-1"]
+        clip_text_overrides: [
+            domain.ClipTextOverrideRecord {
+                clip_id: "corpus-1"
+                transcript: "Updated transcript"
+                updated_at: 600
+            }
+        ]
+        slips: [
+            domain.LoggedSlip {
+                id: "slip-1"
+                word_or_phrase: "water"
+                features: [.GlottalT]
+                status: .Queued
+                count: 3
+                created_at: 700
+            }
+        ]
+        rating_events: [
+            domain.RatingEvent {
+                id: 1
+                clip_id: .Some("custom-1")
+                feature: .GlottalT
+                mode: .Drill
+                rating: .Clean
+                duration_sec: 15
+                created_at: 800
+            }
+        ]
+        daily_activity: [
+            domain.DailyActivity {
+                date: "2026-12-24"
+                sessions_completed: 2
+                sprints_completed: 1
+                active_seconds: 420
+            }
+        ]
+        clip_analyses: [
+            domain.ClipAnalysisRecord {
+                id: "ca-1"
+                clip_id: "custom-1"
+                transcript: "A bottle of water"
+                model_id: "gemini-helium"
+                overall_score: 84
+                verdict: "Solid rhythm"
+                tips: [
+                    domain.SpeechAnalysisTip {
+                        word: "water"
+                        speaker_did: "glottal"
+                        you_did: "flap"
+                        fix: "Use glottal stop"
+                        severity: .Some(.Major)
+                    }
+                ]
+                created_at: 900
+            }
+        ]
+        clip_best_scores: [
+            domain.ClipBestScoreRecord {
+                clip_id: "custom-1"
+                best_score: 84
+                best_analysis_id: "ca-1"
+                attempts_count: 1
+                updated_at: 900
+            }
+        ]
+        free_speech_analyses: [
+            domain.FreeSpeechAnalysisRecord {
+                id: "fa-1"
+                transcript: "Hello world"
+                model_id: "gemini-helium"
+                overall_score: 79
+                verdict: "Good dark L"
+                tips: [
+                    domain.FreeSpeechAnalysisTip {
+                        word: "world"
+                        you_did: "light L"
+                        fix: "Retract tongue back"
+                    }
+                ]
+                created_at: 950
+            }
+        ]
+    }
+
+    let docs_json = std.bytes.Bytes.with_capacity(4096)
+    docs_json.push_str("{\"documents\":[")
+    for i in 0..SYNC_TABLES.len() {
+        if i > 0 { docs_json.push_byte(',') }
+        let name = SYNC_TABLES[i]
+        let doc_body = build_table_doc_payload(snap, name, 2000 + i.to_i64())
+        let inner: view str = doc_body[1..doc_body.len() - 1]
+        docs_json.push_str("{\"name\":\"projects/accent-11ce1/databases/(default)/documents/users/u1/tables/$name\",$inner}")
+    }
+    docs_json.push_str("]}")
+    let list_resp = docs_json.to_str() ?? "{}"
+
+    let restored = parse_tables_list_response(list_resp, storage.AppSnapshot {})
+    assert restored.updated_at >= 2010
+    assert restored.clips.len() == 1
+    assert restored.clips[0].id == "custom-1"
+    assert restored.clip_srs.len() == 1
+    assert restored.clip_srs[0].repetitions == 2
+    assert restored.hidden_clip_ids.len() == 1
+    assert restored.hidden_clip_ids[0] == "clip-hidden-1"
+    assert restored.clip_text_overrides.len() == 1
+    assert restored.clip_text_overrides[0].transcript == "Updated transcript"
+    assert restored.slips.len() == 1
+    assert restored.slips[0].word_or_phrase == "water"
+    assert restored.rating_events.len() == 1
+    assert restored.rating_events[0].duration_sec == 15
+    assert restored.daily_activity.len() == 1
+    assert restored.daily_activity[0].active_seconds == 420
+    assert restored.clip_analyses.len() == 1
+    assert restored.clip_analyses[0].overall_score == 84
+    assert restored.clip_analyses[0].tips.len() == 1
+    assert restored.clip_best_scores.len() == 1
+    assert restored.clip_best_scores[0].best_score == 84
+    assert restored.free_speech_analyses.len() == 1
+    assert restored.free_speech_analyses[0].overall_score == 79
+}
+
+test "parse_tables_list_response accepts legacy web items arrayValue format" {
+    let raw = r#"{"documents":[{"name":"projects/accent-11ce1/databases/(default)/documents/users/u1/tables/hiddenClips","fields":{"updatedAt":{"integerValue":"5555"},"items":{"arrayValue":{"values":[{"mapValue":{"fields":{"clipId":{"stringValue":"legacy-h1"},"hiddenAt":{"integerValue":"100"}}}}]}}}},{"name":"projects/accent-11ce1/databases/(default)/documents/users/u1/tables/clipSrs","fields":{"updatedAt":{"integerValue":"6666"},"items":{"arrayValue":{"values":[{"mapValue":{"fields":{"clipId":{"stringValue":"legacy-c1"},"updatedAt":{"integerValue":"400"},"srs":{"mapValue":{"fields":{"interval":{"integerValue":"4"},"ease":{"doubleValue":2.7},"repetitions":{"integerValue":"3"},"dueAt":{"integerValue":"88888"},"history":{"arrayValue":{"values":[]}}}}}}}}]}}}},{"name":"projects/accent-11ce1/databases/(default)/documents/users/u1/tables/loggedSlips","fields":{"updatedAt":{"integerValue":"7777"},"items":{"arrayValue":{"values":[{"mapValue":{"fields":{"id":{"stringValue":"ls-1"},"wordOrPhrase":{"stringValue":"better"},"status":{"stringValue":"mastered"},"count":{"integerValue":"2"},"createdAt":{"integerValue":"300"}}}}]}}}}]}"#
+    let out = parse_tables_list_response(raw, storage.AppSnapshot {})
+    assert out.updated_at == 7777
+    assert out.hidden_clip_ids.len() == 1
+    assert out.hidden_clip_ids[0] == "legacy-h1"
+    assert out.clip_srs.len() == 1
+    assert out.clip_srs[0].clip_id == "legacy-c1"
+    assert out.clip_srs[0].interval == 4
+    assert out.clip_srs[0].repetitions == 3
+    assert out.slips.len() == 1
+    assert out.slips[0].word_or_phrase == "better"
+    assert out.slips[0].status is .Mastered
+}
+
+test "conflict detection and resolution strategies" {
+    let empty = storage.AppSnapshot {}
+    let local = storage.AppSnapshot {
+        updated_at: 1000
+        progress: domain.UserProgress {
+            session_counter: 5
+            streak_count: 3
+            last_active_date: .Some("2026-12-23")
+        }
+        slips: [
+            domain.LoggedSlip { id: "s1", word_or_phrase: "water", status: .Queued, count: 2, created_at: 100 }
+            domain.LoggedSlip { id: "s2", word_or_phrase: "bottle", status: .Queued, count: 1, created_at: 200 }
+        ]
+        daily_activity: [
+            domain.DailyActivity { date: "2026-12-23", sessions_completed: 1, active_seconds: 120 }
+        ]
+        hidden_clip_ids: ["h1"]
+        clip_analyses: [
+            domain.ClipAnalysisRecord { id: "a1", clip_id: "c1", transcript: "t", model_id: "m", overall_score: 72, created_at: 100 }
+        ]
+    }
+    let cloud = storage.AppSnapshot {
+        updated_at: 2000
+        progress: domain.UserProgress {
+            session_counter: 8
+            streak_count: 2
+            last_active_date: .Some("2026-12-24")
+        }
+        slips: [
+            domain.LoggedSlip { id: "s1", word_or_phrase: "water", status: .Mastered, count: 4, created_at: 100, updated_at: 500 }
+            domain.LoggedSlip { id: "s3", word_or_phrase: "world", status: .Queued, count: 1, created_at: 300 }
+        ]
+        daily_activity: [
+            domain.DailyActivity { date: "2026-12-23", sessions_completed: 2, active_seconds: 90 }
+            domain.DailyActivity { date: "2026-12-24", sessions_completed: 1, active_seconds: 180 }
+        ]
+        hidden_clip_ids: ["h1", "h2"]
+        clip_analyses: [
+            domain.ClipAnalysisRecord { id: "a2", clip_id: "c1", transcript: "t", model_id: "m", overall_score: 91, created_at: 200 }
+        ]
+    }
+
+    assert !snapshots_have_conflict(empty, cloud)
+    assert !snapshots_have_conflict(local, empty)
+    assert !snapshots_have_conflict(local, local)
+    assert snapshots_have_conflict(local, cloud)
+
+    let kept_local = resolve_snapshot_conflict(local, cloud, .KeepLocal)
+    assert kept_local.progress.session_counter == 5
+    assert kept_local.slips.len() == 2
+
+    let kept_cloud = resolve_snapshot_conflict(local, cloud, .KeepCloud)
+    assert kept_cloud.progress.session_counter == 8
+    assert kept_cloud.hidden_clip_ids.len() == 2
+
+    let merged = resolve_snapshot_conflict(local, cloud, .Merge)
+    assert merged.progress.session_counter == 8
+    assert merged.progress.streak_count == 3
+    assert merged.progress.last_active_date is .Some("2026-12-24")
+    assert merged.slips.len() == 3
+    assert merged.hidden_clip_ids.len() == 2
+    assert merged.daily_activity.len() == 2
+    assert merged.daily_activity[0].sessions_completed == 2
+    assert merged.daily_activity[0].active_seconds == 120
+    assert merged.clip_analyses.len() == 2
+    assert merged.clip_best_scores.len() == 1
+    assert merged.clip_best_scores[0].best_score == 91
+    assert merged.clip_best_scores[0].attempts_count == 2
+}
+
+test "google oauth url, idp body, and callback query parsing" {
+    let url = build_google_oauth_url("http://127.0.0.1:8765/callback", "st 1")
+    assert url.starts_with("https://accounts.google.com/o/oauth2/v2/auth?")
+    assert url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8765%2Fcallback")
+    assert url.contains("state=st%201")
+    assert url.contains("scope=openid%20email%20profile")
+
+    let jwt_body = build_idp_signin_body("eyJ.payload.sig", "http://127.0.0.1:8765/callback")
+    assert jwt_body.contains("id_token=eyJ.payload.sig&providerId=google.com")
+    assert jwt_body.contains("\"returnSecureToken\":true")
+
+    let at_body = build_idp_signin_body("ya29.opaque", "http://127.0.0.1:8765/callback")
+    assert at_body.contains("access_token=ya29.opaque&providerId=google.com")
+
+    assert parse_oauth_callback_query("GET /callback?id_token=tok_id&state=xyz HTTP/1.1") is .Some("tok_id")
+    assert parse_oauth_callback_query("GET /callback?access_token=tok_acc&state=xyz HTTP/1.1") is .Some("tok_acc")
+    assert parse_oauth_callback_query("GET /callback?code=4%2F0AfJoh&state=xyz HTTP/1.1") is .Some("4/0AfJoh")
+    assert parse_oauth_callback_query("http://127.0.0.1:8765/callback#id_token=frag_tok&state=xyz") is .Some("frag_tok")
+    assert parse_oauth_callback_query("GET /callback?error=access_denied HTTP/1.1") is .None
+    assert parse_oauth_callback_query("") is .None
+}
+
+test "SyncPoller scheduling, suppression, backoff, and reset" {
+    let p = SyncPoller.new()
+    assert p.enabled
+    assert p.base_interval_ms == 15_000
+    assert p.max_interval_ms == 120_000
+    assert p.last_poll_ms == 0
+    assert p.consecutive_errors == 0
+    assert p.last_remote_fingerprint == ""
+    assert p.current_interval_ms() == 15_000
+
+    // Suppression checks
+    assert !p.should_poll(1_000, false, false)
+    assert !p.should_poll(1_000, true, true)
+    assert p.should_poll(1_000, true, false)
+
+    p.enabled = false
+    assert !p.should_poll(1_000, true, false)
+    p.enabled = true
+
+    // mark_started suppresses until base interval elapses
+    p.mark_started(10_000)
+    assert p.last_poll_ms == 10_000
+    assert !p.should_poll(24_999, true, false)
+    assert p.should_poll(25_000, true, false)
+
+    // Backoff on consecutive errors, capped at max_interval_ms
+    p.mark_error(25_000)
+    assert p.consecutive_errors == 1
+    assert p.current_interval_ms() == 30_000
+    assert !p.should_poll(54_999, true, false)
+    assert p.should_poll(55_000, true, false)
+
+    p.mark_error(55_000)
+    assert p.consecutive_errors == 2
+    assert p.current_interval_ms() == 60_000
+
+    p.mark_error(115_000)
+    assert p.consecutive_errors == 3
+    assert p.current_interval_ms() == 120_000
+
+    p.mark_error(235_000)
+    assert p.consecutive_errors == 4
+    assert p.current_interval_ms() == 120_000
+
+    // Large error count does not overflow
+    p.consecutive_errors = 100
+    assert p.current_interval_ms() == 120_000
+
+    // Clock skew backward does not trigger poll
+    assert !p.should_poll(100_000, true, false)
+
+    // Success resets backoff and tracks fingerprint change
+    assert p.mark_success(355_000, "fp-v1")
+    assert p.consecutive_errors == 0
+    assert p.current_interval_ms() == 15_000
+    assert p.last_poll_ms == 355_000
+    assert p.last_remote_fingerprint == "fp-v1"
+
+    // Unchanged fingerprint returns false
+    assert !p.mark_success(370_000, "fp-v1")
+    assert p.last_poll_ms == 370_000
+
+    // Changed fingerprint returns true
+    assert p.mark_success(385_000, "fp-v2")
+    assert p.last_remote_fingerprint == "fp-v2"
+}
+
+test "SyncPoller empty initial fingerprint stays unchanged" {
+    let p = SyncPoller.new()
+    assert !p.mark_success(1_000, "")
+    assert p.mark_success(16_000, "tables[loggedSlips@2026-12-25T00:00:00Z#0];")
+}
+
+test "extract_tables_fingerprint is order-independent and detects changes" {
+    assert extract_tables_fingerprint("") == ""
+    assert extract_tables_fingerprint("not-json") == ""
+    assert extract_tables_fingerprint("{}") == ""
+    assert extract_tables_fingerprint(r#"{"documents":[]}"#) == ""
+    assert extract_tables_fingerprint(r#"{"documents":[{"name":""}]}"#) == ""
+
+    let a = r#"{"documents":[{"name":"projects/accent-11ce1/databases/(default)/documents/users/u1/tables/loggedSlips","updateTime":"2026-12-25T10:00:00Z","fields":{"updatedAt":{"integerValue":"100"}}},{"name":"projects/accent-11ce1/databases/(default)/documents/users/u1/tables/clipSrs","updateTime":"2026-12-25T09:00:00Z","fields":{"updatedAt":{"integerValue":"90"}}}]}"#
+    let b = r#"{"documents":[{"name":"projects/accent-11ce1/databases/(default)/documents/users/u1/tables/clipSrs","updateTime":"2026-12-25T09:00:00Z","fields":{"updatedAt":{"integerValue":"90"}}},{"name":"projects/accent-11ce1/databases/(default)/documents/users/u1/tables/loggedSlips","updateTime":"2026-12-25T10:00:00Z","fields":{"updatedAt":{"integerValue":"100"}}}]}"#
+    let fp_a = extract_tables_fingerprint(a)
+    let fp_b = extract_tables_fingerprint(b)
+    assert !fp_a.is_empty()
+    assert fp_a == fp_b
+
+    // Different updateTime changes fingerprint
+    let changed_time = r#"{"documents":[{"name":"projects/accent-11ce1/databases/(default)/documents/users/u1/tables/clipSrs","updateTime":"2026-12-25T09:00:00Z","fields":{"updatedAt":{"integerValue":"90"}}},{"name":"projects/accent-11ce1/databases/(default)/documents/users/u1/tables/loggedSlips","updateTime":"2026-12-25T10:00:01Z","fields":{"updatedAt":{"integerValue":"100"}}}]}"#
+    assert extract_tables_fingerprint(changed_time) != fp_a
+
+    // Different fields.updatedAt changes fingerprint even without updateTime
+    let ts1 = r#"{"documents":[{"name":"projects/accent-11ce1/databases/(default)/documents/users/u1/tables/loggedSlips","fields":{"updatedAt":{"integerValue":"100"}}}]}"#
+    let ts2 = r#"{"documents":[{"name":"projects/accent-11ce1/databases/(default)/documents/users/u1/tables/loggedSlips","fields":{"updatedAt":{"integerValue":"101"}}}]}"#
+    assert extract_tables_fingerprint(ts1) != extract_tables_fingerprint(ts2)
+
+    // Added or removed table changes fingerprint
+    let subset = r#"{"documents":[{"name":"projects/accent-11ce1/databases/(default)/documents/users/u1/tables/clipSrs","updateTime":"2026-12-25T09:00:00Z","fields":{"updatedAt":{"integerValue":"90"}}}]}"#
+    assert extract_tables_fingerprint(subset) != fp_a
 }

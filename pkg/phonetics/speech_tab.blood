@@ -183,10 +183,23 @@ priv fn build_word_cues(surface: str, breakdown: WordSsbBreakdown, include_all: 
 }
 
 priv fn word_in_list(norm: str, words: [str]) -> bool {
+    if norm.is_empty() { return false }
     for w in words {
         if normalize_word_key(w) == norm { return true }
     }
     false
+}
+
+pub fn active_words_for_clip(clip: domain.VideoClip, feat: domain.FeatureTag) -> Vec<str> {
+    let out: Vec<str> = []
+    for g in clip.matches {
+        if g.feature == feat {
+            for w in g.words {
+                out.push(w.clone())
+            }
+        }
+    }
+    out
 }
 
 priv fn flush_sep_seg(mut segs: Vec<SpeechTabSegment>, mut s: str) {

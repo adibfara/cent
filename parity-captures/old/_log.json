@@ -1,0 +1,356 @@
+[
+  {
+    "slug": "01-home-default-fresh",
+    "app": "old",
+    "status": "ok",
+    "note": "Fresh profile (defaults to Light theme)"
+  },
+  {
+    "slug": "40-freespeech-empty",
+    "app": "old",
+    "status": "ok",
+    "note": "Empty Free Speech history"
+  },
+  {
+    "slug": "30-dictionary-default",
+    "app": "old",
+    "status": "ok",
+    "note": "Default Dictionary landing (frequent words)"
+  },
+  {
+    "slug": "60-clipper-empty",
+    "app": "old",
+    "status": "ok",
+    "note": "Empty Quick Clipper"
+  },
+  {
+    "slug": "02-home-seeded-dark",
+    "app": "old",
+    "status": "ok",
+    "note": "Seeded Home (Dark mode)"
+  },
+  {
+    "slug": "04-home-5m-express",
+    "app": "old",
+    "status": "ok",
+    "note": "Switched to 5m Express mode"
+  },
+  {
+    "slug": "05-home-dropdown-feature",
+    "app": "old",
+    "status": "ok",
+    "note": "Quick Focused Practice filter controls (native <select>)"
+  },
+  {
+    "slug": "06-home-dropdown-speaker",
+    "app": "old",
+    "status": "ok",
+    "note": "Speaker filter <select> (alphabetical sort)"
+  },
+  {
+    "slug": "07-home-duration-by-card",
+    "app": "old",
+    "status": "ok",
+    "note": "Practice Duration toggled to By Card"
+  },
+  {
+    "slug": "08-home-chart-hover-tooltip",
+    "app": "old",
+    "status": "ok",
+    "note": "Hover tooltip on SVG chart"
+  },
+  {
+    "slug": "03-home-seeded-light",
+    "app": "old",
+    "status": "ok",
+    "note": "Seeded Home (Light mode)"
+  },
+  {
+    "slug": "09-shell-mobile-viewport",
+    "app": "old",
+    "status": "ok",
+    "note": "Mobile responsive layout with bottom nav"
+  },
+  {
+    "slug": "10-session-card-default",
+    "app": "old",
+    "status": "ok",
+    "note": "Default Practice Card (Video tabMode default in main)"
+  },
+  {
+    "slug": "11-session-card-mode-video",
+    "app": "old",
+    "status": "ok",
+    "note": "Video tab mode"
+  },
+  {
+    "slug": "12-session-card-mode-plain",
+    "app": "old",
+    "status": "ok",
+    "note": "Plain tab mode"
+  },
+  {
+    "slug": "13-session-card-mode-cues",
+    "app": "old",
+    "status": "ok",
+    "note": "Cues tab mode"
+  },
+  {
+    "slug": "14-session-card-mode-rhythm",
+    "app": "old",
+    "status": "ok",
+    "note": "Rhythm tab mode"
+  },
+  {
+    "slug": "15-session-card-transport-state",
+    "app": "old",
+    "status": "ok",
+    "note": "Speed 0.75x + loop toggled"
+  },
+  {
+    "slug": "16-session-card-copy-feedback",
+    "app": "old",
+    "status": "ok",
+    "note": "Copy button pressed state"
+  },
+  {
+    "slug": "17-session-card-guide-open",
+    "app": "old",
+    "status": "ok",
+    "note": "Reading Guide popover open"
+  },
+  {
+    "slug": "18-session-card-edit-transcript",
+    "app": "old",
+    "status": "ok",
+    "note": "Inline transcript editor open"
+  },
+  {
+    "slug": "19-session-card-menu",
+    "app": "old",
+    "status": "ok",
+    "note": "Card actions menu open"
+  },
+  {
+    "slug": "20-session-card-ai-analysis",
+    "app": "old",
+    "status": "ok",
+    "note": "Seeded 4-axis AI analysis panel + sparkline"
+  },
+  {
+    "slug": "22-session-word-popover",
+    "app": "old",
+    "status": "ok",
+    "note": "WordQuickPopover open"
+  },
+  {
+    "slug": "21-session-card-slip-badge",
+    "app": "old",
+    "status": "ok",
+    "note": "Slip Buster queue card with slip badge"
+  },
+  {
+    "slug": "23-session-card-graded-next",
+    "app": "old",
+    "status": "ok",
+    "note": "After rating Clean (advanced to Card 2)"
+  },
+  {
+    "slug": "24-session-live-transfer",
+    "app": "old",
+    "status": "ok",
+    "note": "60s Live Transfer step"
+  },
+  {
+    "slug": "25-session-delayed-audit",
+    "app": "old",
+    "status": "ok",
+    "note": "Delayed Audit with previous-session WAV recording"
+  },
+  {
+    "slug": "26-session-summary-standard",
+    "app": "old",
+    "status": "ok",
+    "note": "Standard session summary"
+  },
+  {
+    "slug": "27-session-summary-single-sprint",
+    "app": "old",
+    "status": "ok",
+    "note": "1-Card Sprint summary with Next Card"
+  },
+  {
+    "slug": "31-dictionary-suggest-dropdown",
+    "app": "old",
+    "status": "ok",
+    "note": "Autocomplete suggestion dropdown for \"wat\""
+  },
+  {
+    "slug": "32-dictionary-lookup-world",
+    "app": "old",
+    "status": "ok",
+    "note": "Dictionary entry for \"world\""
+  },
+  {
+    "slug": "33-dictionary-youglish",
+    "app": "old",
+    "status": "ok",
+    "note": "Embedded YouGlish UK widget section"
+  },
+  {
+    "slug": "34-dictionary-speaker-filter",
+    "app": "old",
+    "status": "ok",
+    "note": "Spoken examples + speaker filter"
+  },
+  {
+    "slug": "35-dictionary-show-all",
+    "app": "old",
+    "status": "ok",
+    "note": "Expanded spoken examples list"
+  },
+  {
+    "slug": "36-dictionary-missing-word",
+    "app": "old",
+    "status": "ok",
+    "note": "Nonexistent word lookup state"
+  },
+  {
+    "slug": "45-freespeech-history-seeded",
+    "app": "old",
+    "status": "ok",
+    "note": "Seeded Free Speech 5-axis history + ScoreTrendChart"
+  },
+  {
+    "slug": "41-freespeech-random-prompt",
+    "app": "old",
+    "status": "ok",
+    "note": "Random sentence prompt loaded"
+  },
+  {
+    "slug": "42-freespeech-mode-cues",
+    "app": "old",
+    "status": "ok",
+    "note": "Free Speech preview in Full Cues mode"
+  },
+  {
+    "slug": "43-freespeech-mode-plain",
+    "app": "old",
+    "status": "ok",
+    "note": "Free Speech preview in Plain mode"
+  },
+  {
+    "slug": "44-freespeech-guide-open",
+    "app": "old",
+    "status": "ok",
+    "note": "Free Speech guide popover"
+  },
+  {
+    "slug": "46-freespeech-history-nav",
+    "app": "old",
+    "status": "ok",
+    "note": "Cycled to older Free Speech attempt"
+  },
+  {
+    "slug": "50-library-clips-all",
+    "app": "old",
+    "status": "ok",
+    "note": "Library default Clips tab (All Clips)"
+  },
+  {
+    "slug": "51-library-clips-search",
+    "app": "old",
+    "status": "ok",
+    "note": "Filtered clips by query \"medium\""
+  },
+  {
+    "slug": "52-library-clips-filter-dropdown",
+    "app": "old",
+    "status": "ok",
+    "note": "Library filter bar (native <select>)"
+  },
+  {
+    "slug": "53-library-clips-custom",
+    "app": "old",
+    "status": "ok",
+    "note": "Custom Clips scope"
+  },
+  {
+    "slug": "54-library-clips-hidden",
+    "app": "old",
+    "status": "ok",
+    "note": "Hidden Clips scope"
+  },
+  {
+    "slug": "55-library-accents-tab",
+    "app": "old",
+    "status": "ok",
+    "note": "Accents tab with ScoreTrendSparkline"
+  },
+  {
+    "slug": "56-library-accents-practice-modal",
+    "app": "old",
+    "status": "ok",
+    "note": "Inline ClipPracticeCard modal in Accents tab"
+  },
+  {
+    "slug": "57-library-slips-tab",
+    "app": "old",
+    "status": "ok",
+    "note": "Slip Log tab (queued + mastered)"
+  },
+  {
+    "slug": "58-library-progress-tab",
+    "app": "old",
+    "status": "ok",
+    "note": "Feature Progress Drill vs Live matrix"
+  },
+  {
+    "slug": "59-library-minimal-pairs-open",
+    "app": "old",
+    "status": "ok",
+    "note": "Expanded Minimal Pairs Quick Reference"
+  },
+  {
+    "slug": "61-clipper-prefilled-from-dict",
+    "app": "old",
+    "status": "ok",
+    "note": "Clipper prefilled from Dictionary example"
+  },
+  {
+    "slug": "62-clipper-edit-custom",
+    "app": "old",
+    "status": "ok",
+    "note": "Clipper editing custom clip"
+  },
+  {
+    "slug": "63-clipper-feature-dropdown",
+    "app": "old",
+    "status": "ok",
+    "note": "Clipper primary & secondary feature controls"
+  },
+  {
+    "slug": "70-modal-log-slip",
+    "app": "old",
+    "status": "ok",
+    "note": "Log Slip modal open"
+  },
+  {
+    "slug": "72-modal-log-slip-submitted",
+    "app": "old",
+    "status": "ok",
+    "note": "Post-submit confirmation with matching clips"
+  },
+  {
+    "slug": "73-modal-account-sync",
+    "app": "old",
+    "status": "ok",
+    "note": "Cloud Sync & Account modal (includes AiSettingsForm)"
+  },
+  {
+    "slug": "74-modal-ai-settings",
+    "app": "old",
+    "status": "ok",
+    "note": "AI Settings form inside Cloud Sync modal"
+  }
+]

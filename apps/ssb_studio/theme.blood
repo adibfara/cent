@@ -48,6 +48,10 @@ pub struct Palette {
     pub heat_empty: ui.Color
     pub heat_floor: ui.Color
     pub heat_target: ui.Color
+    pub scroll_track: ui.Color
+    pub scroll_thumb: ui.Color
+    pub scroll_thumb_hover: ui.Color
+    pub focus_ring: ui.Color
 }
 
 priv fn rgb(r: u8, g: u8, b: u8) -> ui.Color {
@@ -103,6 +107,10 @@ pub fn palette(dark: bool) -> Palette {
             heat_empty: rgb(0x24, 0x27, 0x2C)
             heat_floor: rgb(0x2D, 0x6F, 0x64)
             heat_target: rgb(0x3A, 0x9D, 0x88)
+            scroll_track: rgb(0x16, 0x17, 0x1A)
+            scroll_thumb: rgb(0x45, 0x49, 0x52)
+            scroll_thumb_hover: rgb(0x5E, 0x64, 0x70)
+            focus_ring: rgb(0x4D, 0xB8, 0xA1)
         }
     } else {
         Palette {
@@ -152,6 +160,10 @@ pub fn palette(dark: bool) -> Palette {
             heat_empty: rgb(0xE9, 0xE5, 0xDD)
             heat_floor: rgb(0x9F, 0xD3, 0xC7)
             heat_target: rgb(0x1B, 0x6B, 0x5C)
+            scroll_track: rgb(0xEF, 0xED, 0xE8)
+            scroll_thumb: rgb(0xB8, 0xB4, 0xAC)
+            scroll_thumb_hover: rgb(0x8F, 0x8A, 0x82)
+            focus_ring: rgb(0x1B, 0x6B, 0x5C)
         }
     }
 }
@@ -308,10 +320,76 @@ pub fn input_style(p: Palette) -> ui.Style {
     ui.Style {
         bg: .Some(p.bg_subtle)
         border: .Some(p.border_strong)
+        hover_border: .Some(p.ink_muted)
+        pressed_border: .Some(p.focus_ring)
         border_w: 1.0
         color: .Some(p.ink_primary)
         radius: 10.0
         pad: ui.Insets.xy(12.0, 8.0)
         font: ui.Font.sized(13.5, ui.FACE_REGULAR)
+    }
+}
+
+/// Dimmed, frosted modal overlay backdrop that blocks underlying input without affecting layout.
+pub fn modal_backdrop_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: .Some(if p.dark {
+            ui.Color.srgb(0x09u8, 0x0Au8, 0x0Cu8, 0.58)
+        } else {
+            ui.Color.srgb(0x1Cu8, 0x19u8, 0x17u8, 0.36)
+        })
+        overlay: true
+        blocks_input: true
+        frost: if p.dark { 0.45 } else { 0.32 }
+        fade_enter: true
+    }
+}
+
+/// Standalone keyboard focus ring style with reserved border width to prevent CLS.
+pub fn focus_style(p: Palette, focused: bool) -> ui.Style {
+    ui.Style {
+        border: .Some(if focused { p.focus_ring } else { ui.Color.clear() })
+        pressed_border: .Some(p.focus_ring)
+        border_w: 2.0
+        radius: 10.0
+    }
+}
+
+/// Applies a consistent keyboard focus ring onto an existing style without shifting layout (zero CLS).
+pub fn apply_focus_ring(st: ui.Style, p: Palette, focused: bool) -> ui.Style {
+    let bw = if st.border_w > 0.0 { st.border_w } else { 1.5 }
+    let base_border: Option<ui.Color> = if st.border_w > 0.0 { st.border } else { .Some(ui.Color.clear()) }
+    ui.Style {
+        border: if focused { .Some(p.focus_ring) } else { base_border }
+        pressed_border: .Some(p.focus_ring)
+        border_w: bw
+        ..st
+    }
+}
+
+/// Clean scroll container style (clips children, avoids edge bounce jitter).
+pub fn scroll_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: .Some(p.bg_canvas)
+        clip_children: true
+        overscroll: .None
+    }
+}
+
+/// Crisp scrollbar track style for overlay/custom scrollbar indicators.
+pub fn scroll_track_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: .Some(p.scroll_track)
+        radius: 999.0
+    }
+}
+
+/// Crisp scrollbar thumb style with hover state for overlay/custom scrollbar indicators.
+pub fn scroll_thumb_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: .Some(p.scroll_thumb)
+        hover_bg: .Some(p.scroll_thumb_hover)
+        pressed_bg: .Some(p.scroll_thumb_hover)
+        radius: 999.0
     }
 }

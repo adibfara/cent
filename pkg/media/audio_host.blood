@@ -86,6 +86,63 @@ pub fn youglish_uk_url(word: str) -> str {
     }
 }
 
+priv fn ascii_lower(b: u8) -> u8 {
+    if b >= 'A' && b <= 'Z' { b + 32 } else { b }
+}
+
+priv fn starts_with_ascii_ci(s: str, prefix: str) -> bool {
+    if s.len() < prefix.len() { return false }
+    for i in 0..prefix.len() {
+        if ascii_lower(s.byte(i)) != ascii_lower(prefix.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn check_safe_url(url: str, require_https: bool) -> bool {
+    if url.is_empty() { return false }
+    for i in 0..url.len() {
+        let b = url.byte(i)
+        if b < 0x20 || b == 0x7F { return false }
+    }
+    let scheme_len: u64 = if starts_with_ascii_ci(url, "https://") {
+        8
+    } else if !require_https && starts_with_ascii_ci(url, "http://") {
+        7
+    } else {
+        return false
+    }
+    if url.len() <= scheme_len { return false }
+    let auth_end = url.len()
+    for i in scheme_len..url.len() {
+        let b = url.byte(i)
+        if b == '/' || b == '?' || b == '#' {
+            auth_end = i
+            break
+        }
+        if b == ' ' || b == '\\' || b == '"' || b == '\'' || b == '<' || b == '>' {
+            return false
+        }
+    }
+    if auth_end == scheme_len { return false }
+    let first = url.byte(scheme_len)
+    if first == ':' || first == '@' { return false }
+    true
+}
+
+/// Validate that `url` uses `http://` or `https://`, has a non-empty host without
+/// unsafe authority characters, and contains no ASCII control characters (NUL/CR/LF/etc.).
+pub fn is_safe_http_url(url: str) -> bool {
+    check_safe_url(url, false)
+}
+
+/// Validate that `url` uses `https://`, has a non-empty host without
+/// unsafe authority characters, and contains no ASCII control characters (NUL/CR/LF/etc.).
+pub fn is_safe_https_url(url: str) -> bool {
+    check_safe_url(url, true)
+}
+
 /// Extract YouTube video ID from watch, youtu.be, shorts, or embed URLs.
 pub fn extract_youtube_id(url: str) -> Option<str> {
     let trimmed = url.trim()
@@ -130,9 +187,15 @@ pub extern service WinMedia {
     fn rec_stop(path: [u8]) -> i32 = "ssb_win_rec_stop"
     fn play_start(path: [u8], duration_ms: i64) -> i32 = "ssb_win_play_start"
     fn play_wav(path: [u8]) -> i32 = "ssb_win_play_wav"
+    fn play_seek(progress: f32) -> i32 = "ssb_win_play_seek"
+    fn play_pause() -> i32 = "ssb_win_play_pause"
+    fn play_resume() -> i32 = "ssb_win_play_resume"
     fn play_stop() -> i32 = "ssb_win_play_stop"
     fn play_state() -> i32 = "ssb_win_play_state"
     fn play_progress() -> f32 = "ssb_win_play_progress"
+    fn play_duration_ms() -> i64 = "ssb_win_play_duration_ms"
+    fn file_dialog_save(default_name: [u8], mut out_buf: [u8]) -> i32 = "ssb_win_file_dialog_save"
+    fn file_dialog_open(mut out_buf: [u8]) -> i32 = "ssb_win_file_dialog_open"
     fn now_ms() -> i64 = "ssb_win_now_ms"
     fn open_url(url: [u8]) -> i32 = "ssb_win_open_url"
     fn clipboard_set(utf8: [u8]) -> i32 = "ssb_win_clipboard_set"
@@ -156,6 +219,7 @@ pub extern service WinMedia {
         mode: i32,
     ) -> i32 = "ssb_win_http_start_gemini_audio"
     fn http_poll(job_id: i32) -> i32 = "ssb_win_http_poll"
+    fn http_cancel(job_id: i32) -> i32 = "ssb_win_http_cancel"
     fn http_release(job_id: i32) -> i32 = "ssb_win_http_release"
     fn client_width_pt() -> f32 = "ssb_win_client_width_pt"
     fn webview_sync(
@@ -165,8 +229,173 @@ pub extern service WinMedia {
         start_sec: f64, end_sec: f64,
         loop_on: i32, rate: f64,
     ) -> i32 = "ssb_win_webview_sync"
+    fn webview_sync_url(
+        visible: i32,
+        x_pt: f32, y_pt: f32, w_pt: f32, h_pt: f32,
+        url: [u8],
+    ) -> i32 = "ssb_win_webview_sync_url"
     fn webview_cmd(cmd: i32) -> i32 = "ssb_win_webview_cmd"
+    fn webview_current_time() -> f64 = "ssb_win_webview_current_time"
     fn webview_hide() -> i32 = "ssb_win_webview_hide"
+}
+
+/// Start seekable WAV playback from `path` (0.0..=1.0). Returns `false` on non-Windows or error.
+pub fn play_start(path: str, duration_ms: i64) -> bool needs { WinMedia } {
+    if std.os.target() is .Windows {
+        let path_bytes = std.bytes.of_str(path)
+        WinMedia.play_start(path_bytes, duration_ms) == 0
+    } else {
+        false
+    }
+}
+
+/// Start seekable WAV playback from `path`, deriving duration from the WAV header.
+pub fn play_wav(path: str) -> bool needs { WinMedia } {
+    play_start(path, 0)
+}
+
+/// Seek active or loaded WAV playback to normalized `progress` in `0.0..=1.0`.
+pub fn play_seek(progress: f32) -> bool needs { WinMedia } {
+    if std.os.target() is .Windows {
+        WinMedia.play_seek(progress) == 0
+    } else {
+        false
+    }
+}
+
+/// Pause active WAV playback.
+pub fn play_pause() -> bool needs { WinMedia } {
+    if std.os.target() is .Windows {
+        WinMedia.play_pause() == 0
+    } else {
+        false
+    }
+}
+
+/// Resume paused (or stopped, loaded) WAV playback from the current position.
+pub fn play_resume() -> bool needs { WinMedia } {
+    if std.os.target() is .Windows {
+        WinMedia.play_resume() == 0
+    } else {
+        false
+    }
+}
+
+/// Stop active WAV playback and reset position to 0.
+pub fn play_stop() -> bool needs { WinMedia } {
+    if std.os.target() is .Windows {
+        WinMedia.play_stop() == 0
+    } else {
+        false
+    }
+}
+
+/// Return playback state: `0` = stopped, `1` = playing, `2` = paused.
+pub fn play_state() -> i32 needs { WinMedia } {
+    if std.os.target() is .Windows {
+        WinMedia.play_state()
+    } else {
+        0
+    }
+}
+
+/// Return normalized playback progress (`0.0..=1.0`).
+pub fn play_progress() -> f32 needs { WinMedia } {
+    if std.os.target() is .Windows {
+        WinMedia.play_progress()
+    } else {
+        0.0
+    }
+}
+
+/// Return the duration of the loaded WAV file in milliseconds (0 if none / non-Windows).
+pub fn play_duration_ms() -> i64 needs { WinMedia } {
+    if std.os.target() is .Windows {
+        WinMedia.play_duration_ms()
+    } else {
+        0
+    }
+}
+
+/// Navigate the embedded WebView2 host directly to an `https://` URL (e.g. YouGlish UK widget).
+/// Returns `true` if accepted on Windows, `false` on invalid URL, error, or non-Windows.
+pub fn webview_sync_url(
+    visible: bool,
+    x_pt: f32, y_pt: f32, w_pt: f32, h_pt: f32,
+    url: str,
+) -> bool needs { WinMedia } {
+    if !(std.os.target() is .Windows) { return false }
+    if visible && !is_safe_https_url(url) { return false }
+    let url_bytes = std.bytes.of_str(url)
+    let vis_i32: i32 = if visible { 1 } else { 0 }
+    WinMedia.webview_sync_url(vis_i32, x_pt, y_pt, w_pt, h_pt, url_bytes) >= 0
+}
+
+/// Show a native Windows Save File dialog filtered to JSON files.
+/// Returns `.Some(path)` on selection, or `.None` on cancel, error, or non-Windows.
+pub fn file_dialog_save(default_name: str) -> Option<str> needs { WinMedia } {
+    if !(std.os.target() is .Windows) { return .None }
+    let def_bytes = std.bytes.of_str(default_name)
+    let buf: Vec<u8> = Vec.with_capacity(4096)
+    for _ in 0..4096 { buf.push(0) }
+    let n = WinMedia.file_dialog_save(def_bytes, mut buf)
+    if n <= 0 { return .None }
+    let s = std.text.from_utf8_slice(buf.view_of()[..n.to_u64()]) catch { std.Malformed { .. } => return .None }
+    .Some(s)
+}
+
+/// Show a native Windows Open File dialog filtered to JSON files.
+/// Returns `.Some(path)` on selection, or `.None` on cancel, error, or non-Windows.
+pub fn file_dialog_open() -> Option<str> needs { WinMedia } {
+    if !(std.os.target() is .Windows) { return .None }
+    let buf: Vec<u8> = Vec.with_capacity(4096)
+    for _ in 0..4096 { buf.push(0) }
+    let n = WinMedia.file_dialog_open(mut buf)
+    if n <= 0 { return .None }
+    let s = std.text.from_utf8_slice(buf.view_of()[..n.to_u64()]) catch { std.Malformed { .. } => return .None }
+    .Some(s)
+}
+
+/// Cancel a running background HTTP job started via `WinMedia.http_start*`.
+/// Returns `true` if the job was marked canceled, or `false` on invalid ID / non-Windows.
+pub fn http_cancel(job_id: i32) -> bool needs { WinMedia } {
+    if job_id <= 0 { return false }
+    if std.os.target() is .Windows {
+        WinMedia.http_cancel(job_id) == 0
+    } else {
+        false
+    }
+}
+
+/// Return the most recently reported YouTube player timestamp in seconds (0.0 on non-Windows).
+pub fn webview_current_time() -> f64 needs { WinMedia } {
+    if std.os.target() is .Windows {
+        WinMedia.webview_current_time()
+    } else {
+        0.0
+    }
+}
+
+/// Copy a WAV recording safely from `src_path` to `dest_path`, creating parent directories as needed.
+/// Returns `true` on success, or `false` if paths are empty, the source is missing/empty, or write fails.
+pub fn export_wav_copy(src_path: str, dest_path: str) -> bool needs { std.sys.Fs } {
+    if src_path.trim().is_empty() || dest_path.trim().is_empty() {
+        return false
+    }
+    let data: Vec<u8> = std.sys.Fs.read(src_path) catch { _ => [] }
+    if data.is_empty() {
+        return false
+    }
+    let parent_dir = std.path.parent(dest_path) catch { _ => "" }
+    if !parent_dir.is_empty() {
+        let _ = std.sys.Fs.make_dir_all(parent_dir) catch { _ => () }
+    }
+    try {
+        std.sys.Fs.write(dest_path, data)?
+        true
+    } catch {
+        _ => false
+    }
 }
 
 pub layer AudioHostLive: AudioHost needs { std.sys.Process, std.sys.Fs, WinMedia } {
@@ -246,6 +475,9 @@ pub layer AudioHostLive: AudioHost needs { std.sys.Process, std.sys.Fs, WinMedia
     }
 
     fn open_url(url: str) -> bool fails { AudioError } {
+        if !is_safe_http_url(url) {
+            fail AudioError { message: "Refusing to open unsafe URL." }
+        }
         if std.os.target() is .Windows {
             let url_bytes = std.bytes.of_str(url)
             let rc = WinMedia.open_url(url_bytes)

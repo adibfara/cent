@@ -38,10 +38,10 @@ pub enum ModalKind {
     None
     AiSettings
     AccountSync
-    Backup
     LogSlip
     WordPopover
     Guide
+    AccentClipPreview
 }
 
 @derive(Copy, Eq)
@@ -62,13 +62,29 @@ pub enum DropdownKind {
 pub enum HttpJobKind {
     None
     ClipAnalyze
+    ClipDeliveryMap
     FreeAnalyze
     FreeTranscribe
     FirebaseSignIn
+    FirebaseIdpSignIn
     FirebaseRefresh
     FirestorePull
+    FirestorePullTables
+    FirestorePollTables
     FirestorePush
+    FirestorePushTable
 }
+
+pub const FOCUS_TARGET_COUNT: i64 = 9
+
+pub const LIVE_PROMPTS: [str; 6] = [
+    "Describe what you worked on today and one thing you want to finish tomorrow.",
+    "Explain how you make your morning coffee or tea, step by step, without rushing.",
+    "Give a 60-second review of a book, film, or podcast you enjoyed recently.",
+    "Describe a city or neighbourhood you know well and what makes it feel distinct.",
+    "Talk through a small problem you solved this week and how you approached it.",
+    "Explain a hobby or skill you care about as if telling a friend over coffee.",
+]
 
 pub struct AppState {
     pub route: Route = .Home
@@ -78,6 +94,7 @@ pub struct AppState {
     pub status_msg: str = "Ready"
     pub data_dir: str = "data"
     pub backup_path: str = "ssb-studio-backup.json"
+    pub recordings_dir: str = "recordings"
 
     // Persistent snapshot & loaded assets
     pub snap: storage.AppSnapshot = storage.AppSnapshot {}
@@ -91,15 +108,21 @@ pub struct AppState {
     pub sprint_feat_idx: i64 = -1
     pub sprint_speaker_idx: i64 = -1
     pub duration_by_card: bool = false
+    pub home_prof_hover_idx: i64 = -1
+    pub home_dur_hover_idx: i64 = -1
 
     // Session state
     pub session_mode: domain.SessionMode = .Standard
     pub session_step: SessionStep = .Cards
+    pub active_session_id: str = ""
+    pub session_started_at_ms: i64 = 0
+    pub card_started_at_ms: i64 = 0
     pub session_seed_counter: u64 = 0
     pub is_single_card_sprint: bool = false
     pub queue: Vec<domain.ClipQueueItem> = []
     pub card_index: u64 = 0
     pub speech_tab_mode: phonetics.SpeechTabMode = .Rhythm
+    pub default_tab_mode_pref: phonetics.SpeechTabMode = .Rhythm
     pub active_lens: domain.FeatureTag = .WeakForms
     pub loop_enabled: bool = true
     pub playback_rate: f64 = 1.0
@@ -107,17 +130,31 @@ pub struct AppState {
     pub copied_active: bool = false
     pub copied_ticks: u64 = 0
     pub guide_pinned: bool = false
+    pub live_prompt_idx: u64 = 0
+    pub live_elapsed_sec: i64 = 0
     pub is_recording: bool = false
     pub recording_sec: i64 = 0
     pub mic_level: f32 = 0.0
     pub has_last_take: bool = false
     pub last_take_sec: i64 = 0
     pub is_playing_take: bool = false
+    pub is_paused_take: bool = false
     pub play_progress: f32 = 0.0
+    pub take_duration_ms: i64 = 0
     pub last_take_path: str = "/tmp/ssb-last-take.wav"
+    pub active_rec_id: str = ""
+    pub audit_recording_id: Option<str> = .None
+    pub audit_playing: bool = false
+    pub audit_slip_word: str = ""
+    pub audit_slip_note: str = ""
+    pub audit_slip_feat_idx: u64 = 2
     pub is_editing_transcript: bool = false
     pub transcript_draft: str = ""
     pub clip_busy_analyze: bool = false
+    pub clip_analysis_history_idx: u64 = 0
+    pub delivery_map_open: bool = false
+    pub delivery_map_busy: bool = false
+    pub delivery_map_error: str = ""
     pub last_clip_verdict: str = ""
     pub last_clip_score: Option<i64> = .None
     pub last_clip_tips: Vec<str> = []
@@ -131,6 +168,8 @@ pub struct AppState {
     pub lib_feat_filter: i64 = -1
     pub lib_page_limit: u64 = 30
     pub lib_show_pairs: bool = false
+    pub expanded_slip_id: str = ""
+    pub modal_clip_id: str = ""
     pub clipper_editing_id: Option<str> = .None
     pub clipper_url: str = ""
     pub clipper_speaker: str = ""
@@ -138,6 +177,10 @@ pub struct AppState {
     pub clipper_end: str = "10"
     pub clipper_transcript: str = ""
     pub clipper_feat_idx: u64 = 2
+    pub clipper_secondary_feats: Vec<domain.FeatureTag> = []
+    pub clipper_listen_for: str = ""
+    pub clipper_video_picker_open: bool = false
+    pub clipper_preview_playing: bool = false
 
     // Dictionary
     pub dict_query: str = "world"
@@ -145,6 +188,8 @@ pub struct AppState {
     pub dict_speaker_filter: str = ""
     pub dict_show_all: bool = false
     pub dict_show_suggest: bool = false
+    pub dict_include_inflections: bool = true
+    pub youglish_embed_open: bool = true
 
     // Free Speech
     pub free_transcript: str = ""
@@ -162,7 +207,16 @@ pub struct AppState {
     pub slip_word: str = ""
     pub slip_note: str = ""
     pub slip_feat_idx: u64 = 2
+    pub slip_selected_feats: Vec<domain.FeatureTag> = []
+    pub slip_just_submitted: bool = false
+    pub slip_submitted_word: str = ""
+    pub slip_matching_clip_ids: Vec<str> = []
     pub api_key_draft: str = ""
+    pub model_id_draft: str = ""
+    pub eval_model_id_draft: str = ""
+    pub transcription_model_id_draft: str = ""
+    pub pending_ai_action: u8 = 0
+    pub show_api_key: bool = false
     pub popover_word: str = ""
     pub sync_status: sync.SyncStatus = .LocalOnly
     pub sync_busy: bool = false
@@ -172,7 +226,14 @@ pub struct AppState {
     pub sync_refresh_draft: str = ""
     pub sync_email_draft: str = ""
     pub sync_pass_draft: str = ""
+    pub sync_oauth_token_draft: str = ""
+    pub sync_conflict_open: bool = false
+    pub sync_cloud_snapshot: Option<storage.AppSnapshot> = .None
+    pub sync_push_queue: Vec<str> = []
+    pub sync_poller: sync.SyncPoller = sync.SyncPoller.new()
+    pub focus_idx: i64 = -1
     pub http_job_id: i32 = 0
+    pub pending_cancel_job_id: i32 = 0
     pub http_job_kind: HttpJobKind = .None
     pub http_out_path: str = ""
     pub http_model_id: str = ""
@@ -192,6 +253,8 @@ pub enum Msg {
     SelectSprintFeat(i64)
     SelectSprintSpeaker(i64)
     SetDurationByCard(bool)
+    SetHomeProfHover(i64)
+    SetHomeDurHover(i64)
     ToggleDropdown(DropdownKind)
     CloseDropdown
     ToggleGuidePin
@@ -217,8 +280,26 @@ pub enum Msg {
     ToggleVideoPlay
     ToggleRecord
     PlayLastTake
+    SeekTake(f32)
+    TogglePauseTake
     ClearLastTake
+    SelectAuditRecording(str)
+    ToggleAuditPlayback
+    RateAuditFeature(domain.FeatureTag, domain.Rating)
+    SetAuditSlipWord(str)
+    SetAuditSlipNote(str)
+    SelectAuditSlipFeat(u64)
+    SubmitAuditSlip
     RunClipAnalysis
+    SetClipAnalysisHistoryIdx(u64)
+    ToggleDeliveryMap
+    GenerateDeliveryMap
+    RegenerateDeliveryMap
+    CancelHttpJob
+    CycleLivePrompt
+    SelectLivePrompt(u64)
+    ExportLastTakeWav
+    SetDefaultSpeechTabMode(str)
     CancelEditTranscript
     ToggleEditTranscript
     SetTranscriptDraft(str)
@@ -232,24 +313,43 @@ pub enum Msg {
     SelectLibFeat(i64)
     LibShowMore
     ToggleLibPairs
+    ToggleSlipExpand(str)
+    OpenClipModal(str)
+    CloseClipModal
     SetClipperUrl(str)
     SetClipperSpeaker(str)
     SetClipperStart(str)
     SetClipperEnd(str)
     SetClipperTranscript(str)
+    SetClipperListenFor(str)
+    ToggleClipperSecondaryFeat(domain.FeatureTag)
+    SelectClipperExistingVideo(str)
+    ToggleClipperVideoPicker
+    SetClipperStartFromPlayer
+    SetClipperEndFromPlayer
+    ToggleClipperPreview
     CycleClipperFeat
     SaveClipperClip
+    CancelClipEdit
     OpenModal(ModalKind)
     OpenSlipForWord(str)
     CloseModal
+    HandleEscape
     SetSlipWord(str)
     SetSlipNote(str)
     CycleSlipFeat
+    ToggleSlipFeat(domain.FeatureTag)
+    ResetLogSlipModal
     SubmitSlip
     ToggleSlipStatus(u64)
     IncrementSlip(u64)
     DeleteSlip(u64)
     SetApiKeyDraft(str)
+    SetModelIdDraft(str)
+    SetEvalModelIdDraft(str)
+    SetTranscriptionModelIdDraft(str)
+    ResetModelDraft(u8)
+    ToggleShowApiKey
     SaveAiSettings
     ExportBackup
     ImportBackup
@@ -258,6 +358,9 @@ pub enum Msg {
     SelectDictWord(str)
     SelectDictSpeaker(str)
     ToggleDictShowAll
+    ToggleDictInflections
+    ClearDictSearch
+    CopyDictClipLink(str)
     OpenClipInClipper(str, f64, f64, str, str)
     SetFreeTranscript(str)
     SetFreeSpeechTabMode(phonetics.SpeechTabMode)
@@ -271,6 +374,10 @@ pub enum Msg {
     SelectSlipFeat(u64)
     InspectWord(str)
     OpenGoogleAuth
+    StartGoogleOAuth
+    SetSyncOAuthTokenDraft(str)
+    SubmitGoogleOAuthToken
+    ResolveSyncConflict(sync.ConflictResolution)
     SetSyncTokenDraft(str)
     SetSyncEmailDraft(str)
     SetSyncPassDraft(str)
@@ -278,14 +385,21 @@ pub enum Msg {
     ConnectFirebaseSync
     PullCloudSync
     SyncNow
+    ToggleAutoSync
     SignOutSync
+    FocusNext
+    FocusPrev
     Noop
 }
 
 pub fn queued_slip_count(s: AppState) -> u64 {
     let n: u64 = 0
     for sl in s.snap.slips {
-        if sl.status is .Queued { n += 1 }
+        if sl.status is .Queued {
+            if sl.count > 0 {
+                n += sl.count.to_u64()
+            }
+        }
     }
     n
 }
@@ -298,11 +412,318 @@ pub fn visible_clip_count(s: AppState) -> u64 {
     n
 }
 
+priv fn is_clip_hidden_in_snap(snap: storage.AppSnapshot, clip_id: str) -> bool {
+    for c in snap.clips {
+        if c.id == clip_id {
+            return c.hidden
+        }
+    }
+    false
+}
+
 pub fn average_best_score(s: AppState) -> Option<i64> {
-    if s.snap.clip_best_scores.len() == 0 { return .None }
     let sum: i64 = 0
-    for b in s.snap.clip_best_scores { sum += b.best_score }
-    .Some(domain.round_f64_to_i64(sum.to_f64() / s.snap.clip_best_scores.len().to_f64()))
+    let count: i64 = 0
+    for b in s.snap.clip_best_scores {
+        if !is_clip_hidden_in_snap(s.snap, b.clip_id) {
+            sum += b.best_score
+            count += 1
+        }
+    }
+    if count == 0 { return .None }
+    .Some(domain.round_f64_to_i64(sum.to_f64() / count.to_f64()))
+}
+
+pub fn analyzed_clip_count(s: AppState) -> u64 {
+    let count: u64 = 0
+    for b in s.snap.clip_best_scores {
+        if !is_clip_hidden_in_snap(s.snap, b.clip_id) {
+            count += 1
+        }
+    }
+    count
+}
+
+pub fn is_editing_clip(s: AppState) -> bool {
+    s.clipper_editing_id is .Some(_)
+}
+
+pub fn make_recording_path(recordings_dir: str, rec_id: str) -> str {
+    let dir = if recordings_dir.trim().is_empty() { "recordings" } else { recordings_dir }
+    std.path.join(dir, "${rec_id}.wav")
+}
+
+pub fn latest_previous_session_recording(s: AppState) -> Option<domain.AudioRecording> {
+    let prev_idx: i64 = -1
+    let prev_ts: i64 = -1
+    let any_idx: i64 = -1
+    let any_ts: i64 = -1
+    for i in 0..s.snap.audio_recordings.len() {
+        let rec = s.snap.audio_recordings[i]
+        if rec.created_at >= any_ts {
+            any_ts = rec.created_at
+            any_idx = i.to_i64()
+        }
+        let is_prev = match rec.session_id {
+            .Some(sid) => sid != s.active_session_id
+            .None => true
+        }
+        if is_prev && rec.created_at >= prev_ts {
+            prev_ts = rec.created_at
+            prev_idx = i.to_i64()
+        }
+    }
+    if prev_idx >= 0 {
+        .Some(s.snap.audio_recordings[prev_idx.to_u64()].clone())
+    } else if any_idx >= 0 {
+        .Some(s.snap.audio_recordings[any_idx.to_u64()].clone())
+    } else {
+        .None
+    }
+}
+
+pub fn current_audit_recording(s: AppState) -> Option<domain.AudioRecording> {
+    if s.audit_recording_id is .Some(target_id) {
+        for rec in s.snap.audio_recordings {
+            if rec.id == target_id {
+                return .Some(rec.clone())
+            }
+        }
+    }
+    latest_previous_session_recording(s)
+}
+
+pub fn audit_self_check_for(rec: domain.AudioRecording, feat: domain.FeatureTag) -> Option<domain.Rating> {
+    for sc in rec.self_checks {
+        if sc.feature == feat {
+            return .Some(sc.rating)
+        }
+    }
+    .None
+}
+
+pub fn record_completed_audio_take(mut s: AppState, duration_sec: i64, file_path: str) {
+    let dur = if duration_sec < 1 { 1 } else { duration_sec }
+    let rec_id = if s.active_rec_id.is_empty() {
+        let id = "rec-${s.now_ms}"
+        s.now_ms += 1
+        id
+    } else {
+        s.active_rec_id.clone()
+    }
+    let kind: str = if s.route is .FreeSpeech {
+        "free_speech"
+    } else if s.route is .Session && s.session_step is .Live {
+        "live_transfer"
+    } else {
+        "clip_shadow"
+    }
+    let clip_id: Option<str> = if s.route is .Session {
+        match current_clip_item(s) {
+            .Some(it) => .Some(it.clip.id.clone())
+            .None => .None
+        }
+    } else {
+        .None
+    }
+    let prompt: Option<str> = if s.route is .FreeSpeech {
+        if s.free_transcript.trim().is_empty() { .None } else { .Some(s.free_transcript.trim()) }
+    } else {
+        match current_clip_item(s) {
+            .Some(it) => it.clip.transcript.clone()
+            .None => .None
+        }
+    }
+    let sid: Option<str> = if s.active_session_id.is_empty() { .None } else { .Some(s.active_session_id.clone()) }
+    s.snap.audio_recordings.push(domain.AudioRecording {
+        id: rec_id
+        session_id: sid
+        clip_id
+        kind
+        prompt
+        file_path: file_path.clone()
+        duration_sec: dur
+        self_checks: []
+        created_at: s.now_ms
+    })
+    s.now_ms += 1
+}
+
+pub fn current_clip_delivery_map(s: AppState) -> Option<domain.ClipReferenceMapRecord> {
+    let .Some(item) = current_clip_item(s) else { return .None }
+    let cid = item.clip.id
+    let tx = (item.clip.transcript ?? "").trim()
+    let best_idx: i64 = -1
+    let best_ts: i64 = -1
+    for i in 0..s.snap.clip_reference_maps.len() {
+        let rm = s.snap.clip_reference_maps[i]
+        if rm.clip_id == cid && rm.transcript.trim() == tx && rm.updated_at >= best_ts {
+            best_ts = rm.updated_at
+            best_idx = i.to_i64()
+        }
+    }
+    if best_idx >= 0 {
+        .Some(s.snap.clip_reference_maps[best_idx.to_u64()].clone())
+    } else {
+        .None
+    }
+}
+
+pub fn current_clip_analyses(s: AppState) -> Vec<domain.ClipAnalysisRecord> {
+    let out: Vec<domain.ClipAnalysisRecord> = []
+    let .Some(item) = current_clip_item(s) else { return out }
+    let cid = item.clip.id
+    for ca in s.snap.clip_analyses {
+        if ca.clip_id == cid {
+            out.push(ca.clone())
+        }
+    }
+    // Sort newest first by created_at
+    let i: u64 = 1
+    while i < out.len() {
+        let j = i
+        loop {
+            if j == 0 { break }
+            if out[j].created_at <= out[j - 1].created_at { break }
+            let tmp = out[j - 1].clone()
+            out[j - 1] = out[j].clone()
+            out[j] = tmp
+            j -= 1
+        }
+        i += 1
+    }
+    out
+}
+
+pub fn populate_ai_drafts(mut s: AppState) {
+    s.api_key_draft = s.snap.preferences.gemini_api_key.clone()
+    let m = s.snap.preferences.gemini_model_id.trim()
+    s.model_id_draft = if m.is_empty() { ai.DEFAULT_GEMINI_MODEL } else { m }
+    let ev = s.snap.preferences.gemini_eval_model_id.trim()
+    s.eval_model_id_draft = if ev.is_empty() { ai.DEFAULT_GEMINI_EVALUATION_MODEL } else { ev }
+    let tr = s.snap.preferences.gemini_transcription_model_id.trim()
+    s.transcription_model_id_draft = if tr.is_empty() { ai.DEFAULT_GEMINI_TRANSCRIPTION_MODEL } else { tr }
+}
+
+priv fn clear_all_busy_state(mut s: AppState) {
+    s.clip_busy_analyze = false
+    s.delivery_map_busy = false
+    s.free_busy_analyze = false
+    s.free_busy_transcribe = false
+    s.sync_busy = false
+    s.http_job_id = 0
+    s.http_job_kind = .None
+}
+
+priv fn cancel_active_http_if_needed(mut s: AppState, only_clip_jobs: bool) {
+    let is_clip = (s.http_job_kind is .ClipAnalyze) || (s.http_job_kind is .ClipDeliveryMap)
+    if only_clip_jobs && !is_clip {
+        if s.clip_busy_analyze || s.delivery_map_busy {
+            s.clip_busy_analyze = false
+            s.delivery_map_busy = false
+        }
+        return
+    }
+    if s.http_job_id > 0 {
+        s.pending_cancel_job_id = s.http_job_id
+    }
+    clear_all_busy_state(mut s)
+    if !only_clip_jobs {
+        s.sync_push_queue.clear()
+    }
+}
+
+priv fn find_speaker_for_video_id(clips: [domain.VideoClip], video_url: str) -> Option<str> {
+    let target_vid = media.extract_youtube_id(video_url)
+    for c in clips {
+        let same = match (target_vid, c.video_id) {
+            (.Some(a), .Some(b)) => a == b
+            _ => c.video_url == video_url
+        }
+        if same {
+            if c.speaker is .Some(sp) && !sp.trim().is_empty() {
+                return .Some(sp.trim())
+            }
+        }
+    }
+    .None
+}
+
+priv fn find_matching_clip_ids_for_slip(clips: [domain.VideoClip], word: str, feats: [domain.FeatureTag]) -> Vec<str> {
+    let out: Vec<str> = []
+    let needle = domain.ascii_lower(word.trim())
+    if !needle.is_empty() {
+        for c in clips {
+            if c.hidden { continue }
+            if c.transcript is .Some(tx) && domain.ascii_lower(tx).contains(needle) {
+                out.push(c.id.clone())
+                if out.len() >= 3 { return out }
+            }
+        }
+    }
+    if out.len() < 3 && feats.len() > 0 {
+        for c in clips {
+            if c.hidden || out.contains(c.id) { continue }
+            let hit = false
+            for f in feats {
+                if c.primary_feat == f || c.secondary_feats.contains(f) {
+                    hit = true
+                    break
+                }
+            }
+            if hit {
+                out.push(c.id.clone())
+                if out.len() >= 3 { return out }
+            }
+        }
+    }
+    out
+}
+
+priv fn reset_log_slip_drafts(mut s: AppState) {
+    s.slip_word = ""
+    s.slip_note = ""
+    s.slip_selected_feats.clear()
+    s.slip_just_submitted = false
+    s.slip_submitted_word = ""
+    s.slip_matching_clip_ids.clear()
+}
+
+pub fn dismiss_overlay(mut s: AppState) -> bool {
+    if !(s.open_dropdown is .None) {
+        s.open_dropdown = .None
+        s.dict_show_suggest = false
+        return true
+    }
+    if !(s.modal is .None) {
+        if s.modal is .AiSettings {
+            s.pending_ai_action = 0
+        }
+        if s.modal is .AccentClipPreview {
+            s.modal_clip_id = ""
+        }
+        if s.modal is .LogSlip {
+            s.slip_just_submitted = false
+            s.slip_submitted_word = ""
+            s.slip_matching_clip_ids.clear()
+        }
+        s.modal = .None
+        s.show_api_key = false
+        return true
+    }
+    if s.guide_pinned {
+        s.guide_pinned = false
+        return true
+    }
+    false
+}
+
+pub fn elapsed_seconds_since(started_at_ms: i64, now_ms: i64) -> i64 {
+    if started_at_ms <= 0 { return 1 }
+    let delta_ms = now_ms - started_at_ms
+    if delta_ms <= 0 { return 1 }
+    let secs = delta_ms / 1000
+    if secs < 1 { 1 } else { secs }
 }
 
 pub fn current_clip_item(s: AppState) -> Option<domain.ClipQueueItem> {
@@ -311,6 +732,18 @@ pub fn current_clip_item(s: AppState) -> Option<domain.ClipQueueItem> {
     } else {
         .None
     }
+}
+
+priv fn ascii_lower_less(a: str, b: str) -> bool {
+    let la = domain.ascii_lower(a)
+    let lb = domain.ascii_lower(b)
+    let min_len = if la.len() < lb.len() { la.len() } else { lb.len() }
+    for i in 0..min_len {
+        let ca = la.byte(i)
+        let cb = lb.byte(i)
+        if ca != cb { return ca < cb }
+    }
+    la.len() < lb.len()
 }
 
 pub fn collect_speakers(clips: [domain.VideoClip]) -> Vec<str> {
@@ -325,6 +758,19 @@ pub fn collect_speakers(clips: [domain.VideoClip]) -> Vec<str> {
         }
         if !seen { out.push(t) }
     }
+    let i: u64 = 1
+    while i < out.len() {
+        let j = i
+        loop {
+            if j == 0 { break }
+            if !ascii_lower_less(out[j], out[j - 1]) { break }
+            let tmp = out[j - 1].clone()
+            out[j - 1] = out[j].clone()
+            out[j] = tmp
+            j -= 1
+        }
+        i += 1
+    }
     out
 }
 
@@ -333,6 +779,8 @@ pub fn sync_clip_analysis_for_current(mut s: AppState) {
     s.last_clip_score = .None
     s.last_clip_verdict = ""
     s.last_clip_tips = []
+    s.clip_analysis_history_idx = 0
+    s.delivery_map_error = ""
     let .Some(item) = current_clip_item(s) else { return }
     let cid = item.clip.id
     let best_idx: i64 = -1
@@ -417,6 +865,11 @@ pub fn start_session_queue(
     let seed = next_rng_seed(mut s)
     s.session_mode = mode
     s.session_step = .Cards
+    s.active_session_id = "sess-${s.now_ms}"
+    s.session_started_at_ms = s.now_ms
+    s.card_started_at_ms = s.now_ms
+    s.audit_recording_id = .None
+    s.audit_playing = false
     s.card_index = 0
     s.is_single_card_sprint = (mode is .Sprint) && (limit == 1) && !only_slips && (clip_id is .None)
     s.queue = domain.build_clip_queue(
@@ -467,11 +920,12 @@ priv fn complete_session_summary(mut s: AppState) {
         }
     }
     if !found {
+        let sess_sec = elapsed_seconds_since(s.session_started_at_ms, s.now_ms)
         s.snap.daily_activity.push(domain.DailyActivity {
             date: s.today_key.clone()
             sessions_completed: if kind is .Sprint { 0 } else { 1 }
             sprints_completed: if kind is .Sprint { 1 } else { 0 }
-            active_seconds: 0
+            active_seconds: sess_sec
         })
     }
     s.session_step = .Summary
@@ -526,7 +980,12 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
             s.sprint_speaker_idx = idx
             s.open_dropdown = .None
         }
-        .SetDurationByCard(by_card) => s.duration_by_card = by_card
+        .SetDurationByCard(by_card) => {
+            s.duration_by_card = by_card
+            s.snap.preferences.duration_by_card = by_card
+        }
+        .SetHomeProfHover(idx) => s.home_prof_hover_idx = idx
+        .SetHomeDurHover(idx) => s.home_dur_hover_idx = idx
         .ToggleDropdown(dk) => {
             s.open_dropdown = if s.open_dropdown == dk { .None } else { dk }
         }
@@ -555,13 +1014,19 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
             start_session_queue(mut s, m, lim, .None, .None, false, .None)
         }
         .StartFeatureSprint(f) => start_session_queue(mut s, .Sprint, 5, .Some(f), .None, false, .None)
-        .StartClipById(cid) => start_session_queue(mut s, .Sprint, 1, .None, .None, false, .Some(cid.clone()))
+        .StartClipById(cid) => {
+            cancel_active_http_if_needed(mut s, true)
+            start_session_queue(mut s, .Sprint, 1, .None, .None, false, .Some(cid.clone()))
+        }
         .StartSlipBuster => start_session_queue(mut s, .Sprint, 5, .None, .None, true, .None)
         .RateCurrent(rating) => {
             s.open_dropdown = .None
+            cancel_active_http_if_needed(mut s, true)
             if current_clip_item(s) is .Some(item) {
-                storage.apply_clip_rating_to_snapshot(mut s.snap, item.clip.id, rating, 15, s.today_key, s.now_ms)
+                let dur_sec = elapsed_seconds_since(s.card_started_at_ms, s.now_ms)
+                storage.apply_clip_rating_to_snapshot(mut s.snap, item.clip.id, rating, dur_sec, s.today_key, s.now_ms)
                 s.now_ms += 1000
+                s.card_started_at_ms = s.now_ms
                 if s.card_index + 1 < s.queue.len() {
                     s.card_index += 1
                     s.is_editing_transcript = false
@@ -578,6 +1043,7 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
         }
         .NextRandomCard => {
             s.open_dropdown = .None
+            cancel_active_http_if_needed(mut s, true)
             let exclude_id = match current_clip_item(s) {
                 .Some(it) => it.clip.id.clone()
                 .None => ""
@@ -619,6 +1085,7 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
                 s.queue = built
                 s.card_index = 0
                 s.session_step = .Cards
+                s.card_started_at_ms = s.now_ms
                 s.is_editing_transcript = false
                 if current_clip_item(s) is .Some(next_item) {
                     s.active_lens = next_item.clip.primary_feat
@@ -633,8 +1100,20 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
         .AdvanceSessionStep => {
             match s.session_step {
                 .Cards => finish_cards_step(mut s)
-                .Live => s.session_step = .Audit
-                .Audit => complete_session_summary(mut s)
+                .Live => {
+                    s.session_step = .Audit
+                    s.audit_playing = false
+                    if s.audit_recording_id is .None {
+                        if latest_previous_session_recording(s) is .Some(prev) {
+                            s.audit_recording_id = .Some(prev.id.clone())
+                        }
+                    }
+                    s.status_msg = "Delayed Audit — listen back with fresh ears."
+                }
+                .Audit => {
+                    s.audit_playing = false
+                    complete_session_summary(mut s)
+                }
                 .Summary => {
                     s.route = .Home
                     s.status_msg = "Ready"
@@ -643,6 +1122,7 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
         }
         .HideCurrentClip => {
             s.open_dropdown = .None
+            cancel_active_http_if_needed(mut s, true)
             if current_clip_item(s) is .Some(item) {
                 let hide_id = item.clip.id.clone()
                 set_clip_hidden_state(mut s.snap, hide_id, true)
@@ -655,6 +1135,7 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
                 if s.queue.len() == 0 || s.card_index >= s.queue.len() {
                     finish_cards_step(mut s)
                 } else {
+                    s.card_started_at_ms = s.now_ms
                     if current_clip_item(s) is .Some(next_item) {
                         s.active_lens = next_item.clip.primary_feat
                         s.transcript_draft = next_item.clip.transcript ?? ""
@@ -691,6 +1172,10 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
                     s.clipper_start = "${c.start_sec.to_i64()}"
                     s.clipper_end = "${c.end_sec.to_i64()}"
                     s.clipper_transcript = match c.transcript { .Some(tx) => tx.clone(), .None => "" }
+                    s.clipper_secondary_feats = c.secondary_feats.clone()
+                    s.clipper_listen_for = match c.listen_for { .Some(lf) => lf.clone(), .None => "" }
+                    s.clipper_video_picker_open = false
+                    s.clipper_preview_playing = false
                     for fi in 0..domain.CORE_FEATURES.len() {
                         if domain.CORE_FEATURES[fi] == c.primary_feat {
                             s.clipper_feat_idx = fi
@@ -729,16 +1214,27 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
             if s.is_recording {
                 s.is_recording = false
                 s.has_last_take = true
-                s.last_take_sec = if s.recording_sec < 1 { 1 } else { s.recording_sec }
+                let dur = if s.recording_sec < 1 { 1 } else { s.recording_sec }
+                s.last_take_sec = dur
                 s.mic_level = 0.0
                 s.play_progress = 0.0
+                record_completed_audio_take(mut s, dur, s.last_take_path.clone())
                 s.status_msg = "Take saved (${s.last_take_sec}s)."
             } else {
+                cancel_active_http_if_needed(mut s, true)
                 s.is_playing_take = false
+                s.is_paused_take = false
+                s.audit_playing = false
                 s.play_progress = 0.0
+                s.take_duration_ms = 0
                 s.is_recording = true
                 s.recording_sec = 0
+                s.live_elapsed_sec = 0
                 s.mic_level = 0.05
+                let rec_id = "rec-${s.now_ms}"
+                s.now_ms += 1
+                s.active_rec_id = rec_id.clone()
+                s.last_take_path = make_recording_path(s.recordings_dir, rec_id)
                 s.status_msg = "Recording..."
             }
         }
@@ -747,24 +1243,201 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
                 s.status_msg = "No recording yet."
             } else if s.is_playing_take {
                 s.is_playing_take = false
+                s.is_paused_take = false
                 s.play_progress = 0.0
                 s.status_msg = "Playback stopped."
             } else {
+                s.audit_playing = false
                 s.is_playing_take = true
+                s.is_paused_take = false
                 s.play_progress = 0.0
                 s.status_msg = "Playing last take..."
+            }
+        }
+        .SeekTake(ratio) => {
+            let clamped: f32 = if ratio < 0.0 { 0.0 } else if ratio > 1.0 { 1.0 } else { ratio }
+            s.play_progress = clamped
+            let pct = (clamped * 100.0).to_i64()
+            s.status_msg = "Seeked playback to ${pct}%."
+        }
+        .TogglePauseTake => {
+            if s.is_playing_take || s.audit_playing {
+                if s.is_paused_take {
+                    s.is_paused_take = false
+                    s.status_msg = "Resumed playback."
+                } else {
+                    s.is_paused_take = true
+                    s.status_msg = "Playback paused."
+                }
             }
         }
         .ClearLastTake => {
             s.has_last_take = false
             s.is_playing_take = false
+            s.is_paused_take = false
             s.last_take_sec = 0
+            s.take_duration_ms = 0
             s.play_progress = 0.0
             s.mic_level = 0.0
             s.last_clip_score = .None
             s.last_clip_verdict = ""
             s.last_clip_tips = []
             s.status_msg = "Take cleared."
+        }
+        .SelectAuditRecording(rec_id) => {
+            s.audit_recording_id = .Some(rec_id.clone())
+            s.audit_playing = false
+            s.is_paused_take = false
+            s.play_progress = 0.0
+            s.status_msg = "Selected recording for audit."
+        }
+        .ToggleAuditPlayback => {
+            if current_audit_recording(s) is .Some(_) {
+                if s.audit_playing {
+                    s.audit_playing = false
+                    s.is_paused_take = false
+                    s.play_progress = 0.0
+                    s.status_msg = "Audit playback stopped."
+                } else {
+                    s.is_playing_take = false
+                    s.is_paused_take = false
+                    s.audit_playing = true
+                    s.play_progress = 0.0
+                    s.status_msg = "Playing audit recording..."
+                }
+            } else {
+                s.audit_playing = false
+                s.is_paused_take = false
+                s.status_msg = "No recording available to audit."
+            }
+        }
+        .RateAuditFeature(feat, rating) => {
+            let target_id: Option<str> = match s.audit_recording_id {
+                .Some(id) => .Some(id.clone())
+                .None => match latest_previous_session_recording(s) {
+                    .Some(rec) => .Some(rec.id.clone())
+                    .None => .None
+                }
+            }
+            if target_id is .Some(rec_id) {
+                s.audit_recording_id = .Some(rec_id.clone())
+                let clip_id: Option<str> = .None
+                let dur: i64 = 1
+                for i in 0..s.snap.audio_recordings.len() {
+                    if s.snap.audio_recordings[i].id == rec_id {
+                        clip_id = s.snap.audio_recordings[i].clip_id.clone()
+                        if s.snap.audio_recordings[i].duration_sec > 0 {
+                            dur = s.snap.audio_recordings[i].duration_sec
+                        }
+                        let found_sc = false
+                        for j in 0..s.snap.audio_recordings[i].self_checks.len() {
+                            if s.snap.audio_recordings[i].self_checks[j].feature == feat {
+                                s.snap.audio_recordings[i].self_checks[j].rating = rating
+                                found_sc = true
+                                break
+                            }
+                        }
+                        if !found_sc {
+                            s.snap.audio_recordings[i].self_checks.push(domain.AudioRecordingSelfCheck {
+                                feature: feat
+                                rating
+                            })
+                        }
+                        break
+                    }
+                }
+                let next_ev_id = s.snap.rating_events.len().to_i64() + 1
+                s.snap.rating_events.push(domain.RatingEvent {
+                    id: next_ev_id
+                    clip_id
+                    feature: feat
+                    mode: .Live
+                    rating
+                    duration_sec: dur
+                    created_at: s.now_ms
+                })
+                s.now_ms += 1
+                let meta = domain.feature_meta(feat)
+                s.status_msg = "Audit check: ${meta.label} -> ${rating.as_str()}."
+            } else {
+                s.status_msg = "No recording selected for audit."
+            }
+        }
+        .SetAuditSlipWord(v) => s.audit_slip_word = v.clone()
+        .SetAuditSlipNote(v) => s.audit_slip_note = v.clone()
+        .SelectAuditSlipFeat(idx) => {
+            s.audit_slip_feat_idx = idx
+            s.open_dropdown = .None
+        }
+        .SubmitAuditSlip => {
+            let w = s.audit_slip_word.trim()
+            if w.is_empty() {
+                s.status_msg = "Enter a word or phrase to flag."
+            } else {
+                let feat = domain.CORE_FEATURES[s.audit_slip_feat_idx % domain.CORE_FEATURES.len()]
+                s.snap.slips.push(domain.LoggedSlip {
+                    id: "slip-${s.now_ms}"
+                    word_or_phrase: w
+                    context_note: if s.audit_slip_note.trim().is_empty() { .None } else { .Some(s.audit_slip_note.trim()) }
+                    features: [feat]
+                    status: .Queued
+                    count: 1
+                    created_at: s.now_ms
+                    updated_at: s.now_ms
+                })
+                s.now_ms += 1
+                s.audit_slip_word = ""
+                s.audit_slip_note = ""
+                s.status_msg = "Audit slip logged."
+            }
+        }
+        .SetClipAnalysisHistoryIdx(idx) => {
+            let total = current_clip_analyses(s).len()
+            if total == 0 {
+                s.clip_analysis_history_idx = 0
+            } else if idx < total {
+                s.clip_analysis_history_idx = idx
+            }
+        }
+        .ToggleDeliveryMap => {
+            s.delivery_map_open = !s.delivery_map_open
+            s.delivery_map_error = ""
+        }
+        .GenerateDeliveryMap | .RegenerateDeliveryMap => {
+            s.delivery_map_open = true
+            s.delivery_map_error = ""
+            if current_clip_item(s) is .Some(_) {
+                s.delivery_map_busy = true
+                s.status_msg = "Generating Reference Delivery Map..."
+            } else {
+                s.delivery_map_busy = false
+                s.delivery_map_error = "No clip selected."
+                s.status_msg = "Select a clip first."
+            }
+        }
+        .CancelHttpJob => {
+            cancel_active_http_if_needed(mut s, false)
+            s.status_msg = "Request canceled."
+        }
+        .CycleLivePrompt => {
+            s.live_prompt_idx = (s.live_prompt_idx + 1) % LIVE_PROMPTS.len()
+        }
+        .SelectLivePrompt(idx) => {
+            s.live_prompt_idx = idx % LIVE_PROMPTS.len()
+        }
+        .ExportLastTakeWav => {
+            if !s.has_last_take {
+                s.status_msg = "No recording available to export."
+            } else {
+                s.status_msg = "Exporting take WAV..."
+            }
+        }
+        .SetDefaultSpeechTabMode(mode_str) => {
+            let mode = phonetics.speech_tab_mode_from_str(mode_str)
+            s.snap.preferences.default_speech_tab_mode = mode.as_str()
+            s.default_tab_mode_pref = mode
+            s.speech_tab_mode = mode
+            s.status_msg = "Default transcript tab set to ${mode.as_str()}."
         }
         .CancelEditTranscript => {
             s.is_editing_transcript = false
@@ -808,11 +1481,55 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
         }
         .LibShowMore => s.lib_page_limit += 30
         .ToggleLibPairs => s.lib_show_pairs = !s.lib_show_pairs
+        .ToggleSlipExpand(id) => {
+            s.expanded_slip_id = if s.expanded_slip_id == id { "" } else { id.clone() }
+        }
+        .OpenClipModal(cid) => {
+            s.modal_clip_id = cid.clone()
+            s.modal = .AccentClipPreview
+            s.open_dropdown = .None
+        }
+        .CloseClipModal => {
+            s.modal_clip_id = ""
+            if s.modal is .AccentClipPreview {
+                s.modal = .None
+            }
+        }
         .SetClipperUrl(v) => s.clipper_url = v.clone()
         .SetClipperSpeaker(v) => s.clipper_speaker = v.clone()
         .SetClipperStart(v) => s.clipper_start = v.clone()
         .SetClipperEnd(v) => s.clipper_end = v.clone()
         .SetClipperTranscript(v) => s.clipper_transcript = v.clone()
+        .SetClipperListenFor(v) => s.clipper_listen_for = v.clone()
+        .ToggleClipperSecondaryFeat(f) => {
+            let next: Vec<domain.FeatureTag> = []
+            let removed = false
+            for existing in s.clipper_secondary_feats {
+                if existing == f {
+                    removed = true
+                } else {
+                    next.push(existing)
+                }
+            }
+            if !removed {
+                next.push(f)
+            }
+            s.clipper_secondary_feats = next
+        }
+        .SelectClipperExistingVideo(url) => {
+            s.clipper_url = url.clone()
+            s.clipper_video_picker_open = false
+            if find_speaker_for_video_id(s.snap.clips, url) is .Some(sp) {
+                s.clipper_speaker = sp
+            }
+            s.status_msg = "Selected existing video."
+        }
+        .ToggleClipperVideoPicker => {
+            s.clipper_video_picker_open = !s.clipper_video_picker_open
+        }
+        .SetClipperStartFromPlayer => s.status_msg = "Set start time from player."
+        .SetClipperEndFromPlayer => s.status_msg = "Set end time from player."
+        .ToggleClipperPreview => s.clipper_preview_playing = !s.clipper_preview_playing
         .CycleClipperFeat => {
             s.clipper_feat_idx = (s.clipper_feat_idx + 1) % domain.CORE_FEATURES.len()
         }
@@ -826,6 +1543,16 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
                 let id = "custom-${s.now_ms}"
                 s.now_ms += 1
                 let feat = domain.CORE_FEATURES[s.clipper_feat_idx % domain.CORE_FEATURES.len()]
+                let speaker_opt: Option<str> = if s.clipper_speaker.trim().is_empty() {
+                    find_speaker_for_video_id(s.snap.clips, url)
+                } else {
+                    .Some(s.clipper_speaker.trim())
+                }
+                let listen_opt: Option<str> = if s.clipper_listen_for.trim().is_empty() {
+                    .None
+                } else {
+                    .Some(s.clipper_listen_for.trim())
+                }
                 if s.clipper_editing_id is .Some(edit_id) {
                     for i in 0..s.snap.clips.len() {
                         if s.snap.clips[i].id == edit_id {
@@ -833,9 +1560,11 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
                             s.snap.clips[i].video_id = media.extract_youtube_id(url)
                             s.snap.clips[i].start_sec = st
                             s.snap.clips[i].end_sec = en
-                            s.snap.clips[i].speaker = if s.clipper_speaker.trim().is_empty() { .None } else { .Some(s.clipper_speaker.trim()) }
+                            s.snap.clips[i].speaker = speaker_opt.clone()
                             s.snap.clips[i].transcript = if s.clipper_transcript.trim().is_empty() { .None } else { .Some(s.clipper_transcript.trim()) }
                             s.snap.clips[i].primary_feat = feat
+                            s.snap.clips[i].secondary_feats = s.clipper_secondary_feats.clone()
+                            s.snap.clips[i].listen_for = listen_opt.clone()
                             s.snap.clips[i].updated_at = s.now_ms
                             break
                         }
@@ -850,9 +1579,11 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
                         video_id: media.extract_youtube_id(url)
                         start_sec: st
                         end_sec: en
-                        speaker: if s.clipper_speaker.trim().is_empty() { .None } else { .Some(s.clipper_speaker.trim()) }
+                        speaker: speaker_opt
                         transcript: if s.clipper_transcript.trim().is_empty() { .None } else { .Some(s.clipper_transcript.trim()) }
                         primary_feat: feat
+                        secondary_feats: s.clipper_secondary_feats.clone()
+                        listen_for: listen_opt
                         srs: domain.create_initial_srs(s.now_ms)
                         created_at: s.now_ms
                         updated_at: s.now_ms
@@ -862,35 +1593,114 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
                 s.speakers = collect_speakers(s.snap.clips)
                 s.clipper_url = ""
                 s.clipper_transcript = ""
+                s.clipper_listen_for = ""
+                s.clipper_secondary_feats.clear()
+                s.clipper_video_picker_open = false
+                s.clipper_preview_playing = false
             }
+        }
+        .CancelClipEdit => {
+            s.clipper_editing_id = .None
+            s.clipper_url = ""
+            s.clipper_speaker = ""
+            s.clipper_start = "0"
+            s.clipper_end = "10"
+            s.clipper_transcript = ""
+            s.clipper_listen_for = ""
+            s.clipper_secondary_feats.clear()
+            s.clipper_video_picker_open = false
+            s.clipper_preview_playing = false
+            s.clipper_feat_idx = 2
+            s.open_dropdown = .None
+            s.status_msg = "Canceled clip edit."
         }
         .OpenModal(m) => {
             s.modal = m
             if m is .AiSettings {
-                s.api_key_draft = s.snap.preferences.gemini_api_key.clone()
+                populate_ai_drafts(mut s)
+                s.show_api_key = false
+            } else if m is .LogSlip {
+                reset_log_slip_drafts(mut s)
             }
         }
         .OpenSlipForWord(w) => {
+            reset_log_slip_drafts(mut s)
             s.slip_word = w.clone()
             s.modal = .LogSlip
         }
-        .CloseModal => s.modal = .None
+        .CloseModal => {
+            if s.modal is .AiSettings {
+                s.pending_ai_action = 0
+            }
+            if s.modal is .AccentClipPreview {
+                s.modal_clip_id = ""
+            }
+            if s.modal is .LogSlip {
+                s.slip_just_submitted = false
+                s.slip_submitted_word = ""
+                s.slip_matching_clip_ids.clear()
+            }
+            s.modal = .None
+            s.show_api_key = false
+        }
+        .HandleEscape => {
+            let _ = dismiss_overlay(mut s)
+        }
         .SetSlipWord(v) => s.slip_word = v.clone()
         .SetSlipNote(v) => s.slip_note = v.clone()
         .CycleSlipFeat => {
             s.slip_feat_idx = (s.slip_feat_idx + 1) % domain.CORE_FEATURES.len()
+        }
+        .ToggleSlipFeat(f) => {
+            let next: Vec<domain.FeatureTag> = []
+            let removed = false
+            for existing in s.slip_selected_feats {
+                if existing == f {
+                    removed = true
+                } else {
+                    next.push(existing)
+                }
+            }
+            if !removed {
+                if next.len() >= 2 {
+                    let trimmed: Vec<domain.FeatureTag> = [next[1], f]
+                    s.slip_selected_feats = trimmed
+                } else {
+                    next.push(f)
+                    s.slip_selected_feats = next
+                }
+            } else {
+                s.slip_selected_feats = next
+            }
+            if s.slip_selected_feats.len() > 0 {
+                let first = s.slip_selected_feats[0]
+                for fi in 0..domain.CORE_FEATURES.len() {
+                    if domain.CORE_FEATURES[fi] == first {
+                        s.slip_feat_idx = fi
+                        break
+                    }
+                }
+            }
+        }
+        .ResetLogSlipModal => {
+            reset_log_slip_drafts(mut s)
         }
         .SubmitSlip => {
             let w = s.slip_word.trim()
             if w.is_empty() {
                 s.status_msg = "Enter a word or phrase to flag."
             } else {
-                let feat = domain.CORE_FEATURES[s.slip_feat_idx % domain.CORE_FEATURES.len()]
+                let feats: Vec<domain.FeatureTag> = if s.slip_selected_feats.len() > 0 {
+                    s.slip_selected_feats.clone()
+                } else {
+                    [domain.CORE_FEATURES[s.slip_feat_idx % domain.CORE_FEATURES.len()]]
+                }
+                let matches = find_matching_clip_ids_for_slip(s.snap.clips, w, feats)
                 s.snap.slips.push(domain.LoggedSlip {
                     id: "slip-${s.now_ms}"
-                    word_or_phrase: w
+                    word_or_phrase: w.clone()
                     context_note: if s.slip_note.trim().is_empty() { .None } else { .Some(s.slip_note.trim()) }
-                    features: [feat]
+                    features: feats
                     status: .Queued
                     count: 1
                     created_at: s.now_ms
@@ -899,7 +1709,10 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
                 s.now_ms += 1
                 s.slip_word = ""
                 s.slip_note = ""
-                s.modal = .None
+                s.slip_selected_feats.clear()
+                s.slip_just_submitted = true
+                s.slip_submitted_word = w.clone()
+                s.slip_matching_clip_ids = matches
                 s.status_msg = "Slip logged."
             }
         }
@@ -932,8 +1745,32 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
             }
         }
         .SetApiKeyDraft(v) => s.api_key_draft = v.clone()
+        .SetModelIdDraft(v) => s.model_id_draft = v.clone()
+        .SetEvalModelIdDraft(v) => s.eval_model_id_draft = v.clone()
+        .SetTranscriptionModelIdDraft(v) => s.transcription_model_id_draft = v.clone()
+        .ResetModelDraft(which) => {
+            if which == 0 {
+                s.model_id_draft = ai.DEFAULT_GEMINI_MODEL
+            } else if which == 1 {
+                s.eval_model_id_draft = ai.DEFAULT_GEMINI_EVALUATION_MODEL
+            } else if which == 2 {
+                s.transcription_model_id_draft = ai.DEFAULT_GEMINI_TRANSCRIPTION_MODEL
+            } else {
+                s.model_id_draft = ai.DEFAULT_GEMINI_MODEL
+                s.eval_model_id_draft = ai.DEFAULT_GEMINI_EVALUATION_MODEL
+                s.transcription_model_id_draft = ai.DEFAULT_GEMINI_TRANSCRIPTION_MODEL
+            }
+        }
+        .ToggleShowApiKey => s.show_api_key = !s.show_api_key
         .SaveAiSettings => {
             s.snap.preferences.gemini_api_key = s.api_key_draft.trim()
+            let m = s.model_id_draft.trim()
+            let ev = s.eval_model_id_draft.trim()
+            let tr = s.transcription_model_id_draft.trim()
+            if !m.is_empty() { s.snap.preferences.gemini_model_id = m }
+            if !ev.is_empty() { s.snap.preferences.gemini_eval_model_id = ev }
+            if !tr.is_empty() { s.snap.preferences.gemini_transcription_model_id = tr }
+            s.show_api_key = false
             s.modal = .None
             s.status_msg = "AI settings saved."
         }
@@ -979,6 +1816,15 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
             s.open_dropdown = .None
         }
         .ToggleDictShowAll => s.dict_show_all = !s.dict_show_all
+        .ToggleDictInflections => s.dict_include_inflections = !s.dict_include_inflections
+        .ClearDictSearch => {
+            s.dict_query = ""
+            s.dict_show_suggest = false
+            s.open_dropdown = .None
+        }
+        .CopyDictClipLink(_) => {
+            s.status_msg = "Copied clip link with start & end time."
+        }
         .OpenClipInClipper(url, st, en, sp, tx) => {
             s.clipper_url = url.clone()
             s.clipper_start = "${st.to_i64()}"
@@ -990,7 +1836,10 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
             s.open_dropdown = .None
         }
         .SetFreeTranscript(v) => s.free_transcript = v.clone()
-        .SetFreeSpeechTabMode(m) => s.free_speech_tab_mode = m
+        .SetFreeSpeechTabMode(m) => {
+            s.free_speech_tab_mode = m
+            s.snap.preferences.free_speech_tab_mode = m.as_str()
+        }
         .RollFreeSpeechPrompt => {
             let n = s.snap.clips.len()
             if n > 0 {
@@ -1060,6 +1909,49 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
             s.open_dropdown = .None
         }
         .OpenGoogleAuth => s.status_msg = "Opened Google / Firebase sign-in page."
+        .StartGoogleOAuth => s.status_msg = "Opened Google OAuth — paste the redirect URL or token below."
+        .SetSyncOAuthTokenDraft(t) => s.sync_oauth_token_draft = t.clone()
+        .SubmitGoogleOAuthToken => {
+            if s.sync_oauth_token_draft.trim().is_empty() {
+                s.sync_status = .Error
+                s.status_msg = "Paste the Google redirect URL or token first."
+            } else {
+                s.sync_status = .Connecting
+                s.status_msg = "Completing Google sign-in..."
+            }
+        }
+        .ResolveSyncConflict(choice) => {
+            if s.sync_cloud_snapshot is .Some(cloud) {
+                let resolved = sync.resolve_snapshot_conflict(s.snap, cloud, choice)
+                let saved_key = s.snap.preferences.gemini_api_key.clone()
+                let saved_uid = s.snap.preferences.sync_uid.clone()
+                let saved_email = s.snap.preferences.sync_email.clone()
+                let saved_rt = s.snap.preferences.sync_refresh_token.clone()
+                let next_clips: Vec<domain.VideoClip> = []
+                for c in s.snap.clips {
+                    if !(c.source is .Custom) { next_clips.push(c.clone()) }
+                }
+                for rc in resolved.clips {
+                    if rc.source is .Custom { next_clips.push(rc.clone()) }
+                }
+                s.snap = resolved
+                s.snap.clips = next_clips
+                if s.snap.preferences.gemini_api_key.is_empty() { s.snap.preferences.gemini_api_key = saved_key }
+                if s.snap.preferences.sync_uid.is_empty() { s.snap.preferences.sync_uid = saved_uid }
+                if s.snap.preferences.sync_email.is_empty() { s.snap.preferences.sync_email = saved_email }
+                if s.snap.preferences.sync_refresh_token.is_empty() { s.snap.preferences.sync_refresh_token = saved_rt }
+                s.speakers = collect_speakers(s.snap.clips)
+                s.sync_conflict_open = false
+                s.sync_cloud_snapshot = .None
+                s.status_msg = match choice {
+                    .Merge => "Merged local and cloud progress."
+                    .KeepLocal => "Kept local progress — ready to push."
+                    .KeepCloud => "Replaced local progress with cloud copy."
+                }
+            } else {
+                s.sync_conflict_open = false
+            }
+        }
         .SetSyncTokenDraft(t) => s.sync_refresh_draft = t.clone()
         .SetSyncEmailDraft(e) => s.sync_email_draft = e.clone()
         .SetSyncPassDraft(pw) => s.sync_pass_draft = pw.clone()
@@ -1091,6 +1983,22 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
                 s.status_msg = "Syncing with Firestore..."
             }
         }
+        .ToggleAutoSync => {
+            s.sync_poller.enabled = !s.sync_poller.enabled
+            s.status_msg = if s.sync_poller.enabled {
+                "Auto-Sync enabled (every 15s)."
+            } else {
+                "Auto-Sync paused."
+            }
+        }
+        .FocusNext => {
+            let next = s.focus_idx + 1
+            s.focus_idx = if next < 0 || next >= FOCUS_TARGET_COUNT { 0 } else { next }
+        }
+        .FocusPrev => {
+            let prev = s.focus_idx - 1
+            s.focus_idx = if prev < 0 || prev >= FOCUS_TARGET_COUNT { FOCUS_TARGET_COUNT - 1 } else { prev }
+        }
         .RunClipAnalysis => {
             if !s.has_last_take {
                 s.status_msg = "Record a take first before analyzing."
@@ -1104,6 +2012,13 @@ pub fn apply_msg(mut s: AppState, msg: Msg) {
             s.sync_email = ""
             s.sync_id_token = ""
             s.sync_refresh_draft = ""
+            s.sync_oauth_token_draft = ""
+            s.sync_conflict_open = false
+            s.sync_cloud_snapshot = .None
+            s.sync_push_queue.clear()
+            s.snap.preferences.sync_uid = ""
+            s.snap.preferences.sync_email = ""
+            s.snap.preferences.sync_refresh_token = ""
             s.sync_status = .LocalOnly
             s.status_msg = "Signed out of Cloud Sync."
         }

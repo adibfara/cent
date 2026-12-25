@@ -1,0 +1,107 @@
+namespace sync
+
+pub const DEFAULT_SYNC_POLL_INTERVAL_MS: i64 = 15_000
+pub const DEFAULT_SYNC_MAX_INTERVAL_MS: i64 = 120_000
+
+/// Tracks live Firestore polling schedule, exponential error backoff,
+/// and the last observed remote table fingerprint for change detection.
+pub struct SyncPoller {
+    pub enabled: bool
+    pub base_interval_ms: i64
+    pub max_interval_ms: i64
+    pub last_poll_ms: i64
+    pub consecutive_errors: u64
+    pub last_remote_fingerprint: str
+}
+
+/// Create a new `SyncPoller` with default 15s base and 120s max backoff intervals.
+pub fn SyncPoller.new() -> SyncPoller {
+    SyncPoller {
+        enabled: true
+        base_interval_ms: DEFAULT_SYNC_POLL_INTERVAL_MS
+        max_interval_ms: DEFAULT_SYNC_MAX_INTERVAL_MS
+        last_poll_ms: 0
+        consecutive_errors: 0
+        last_remote_fingerprint: ""
+    }
+}
+
+/// Compute the active poll interval in milliseconds using capped exponential backoff.
+pub fn SyncPoller.current_interval_ms(p: SyncPoller) -> i64 {
+    let base = if p.base_interval_ms > 0 { p.base_interval_ms } else { DEFAULT_SYNC_POLL_INTERVAL_MS }
+    let cap = if p.max_interval_ms >= base { p.max_interval_ms } else { base }
+    let interval = base
+    let i: u64 = 0
+    while i < p.consecutive_errors {
+        if interval >= cap { return cap }
+        if interval > cap / 2 { return cap }
+        interval = interval * 2
+        i += 1
+    }
+    interval
+}
+
+/// Return true when a background poll should start now.
+pub fn SyncPoller.should_poll(p: SyncPoller, now_ms: i64, signed_in: bool, busy: bool) -> bool {
+    if !p.enabled || !signed_in || busy {
+        return false
+    }
+    if p.last_poll_ms <= 0 {
+        return true
+    }
+    let elapsed = now_ms - p.last_poll_ms
+    elapsed >= p.current_interval_ms()
+}
+
+/// Record that a poll request has started at `now_ms`.
+pub fn SyncPoller.mark_started(mut p: SyncPoller, now_ms: i64) {
+    p.last_poll_ms = now_ms
+}
+
+/// Record a successful poll response. Resets error backoff and returns `true`
+/// if `fingerprint` differs from the previously recorded remote fingerprint.
+pub fn SyncPoller.mark_success(mut p: SyncPoller, now_ms: i64, fingerprint: str) -> bool {
+    p.last_poll_ms = now_ms
+    p.consecutive_errors = 0
+    let changed = fingerprint != p.last_remote_fingerprint
+    if changed {
+        p.last_remote_fingerprint = fingerprint.clone()
+    }
+    changed
+}
+
+/// Record a failed poll attempt and increment the exponential backoff counter.
+pub fn SyncPoller.mark_error(mut p: SyncPoller, now_ms: i64) {
+    p.last_poll_ms = now_ms
+    p.consecutive_errors += 1
+}
+
+/// Extract a deterministic sorted fingerprint of table names, `updateTime`,
+/// and optional `fields.updatedAt` values from a Firestore `list` response JSON.
+/// Returns `""` for invalid JSON or empty document lists.
+pub fn extract_tables_fingerprint(raw_json: str) -> str {
+    let parsed = std.json.decode_value_bytes(raw_json, 64) catch { std.json.Bad { .. } => return "" }
+    let .Some(.List { items: docs }) = parsed.get_view("documents") else { return "" }
+    if docs.len() == 0 {
+        return ""
+    }
+    let rows: Vec<str> = []
+    for i in 0..docs.len() {
+        let doc = docs.get(i)
+        let doc_name = j_str(doc, "name")
+        if doc_name.is_empty() { continue }
+        let table_name = doc_name_to_table(doc_name)
+        let update_time = j_str(doc, "updateTime")
+        let updated_at = match doc.get_view("fields") {
+            .Some(fields_v) => fs_int(fields_v.to_owned(), "updatedAt")
+            .None => 0
+        }
+        rows.push("$table_name@$update_time#$updated_at")
+    }
+    if rows.len() == 0 {
+        return ""
+    }
+    let b = std.bytes.Bytes.with_capacity(rows.len() * 48)
+    push_sorted_section(mut b, "tables", mut rows)
+    b.to_str() ?? ""
+}

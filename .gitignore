@@ -29,3 +29,9 @@ Thumbs.db
 ssb-gemini-hdr.txt
 ssb-gemini-req.json
 ssb-last-take.wav
+tmp/
+
+# Legacy web build artifacts (if present locally)
+dist/
+node_modules/
+tsconfig.app.tsbuildinfo

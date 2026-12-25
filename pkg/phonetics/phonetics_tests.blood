@@ -78,3 +78,268 @@ test "corpus index counts exact and inflected forms" {
     assert ex.exact_indices.len() == 1
     assert ex.inflection_indices.len() == 1
 }
+
+test "active_words_for_clip and speech tab match hyphenated capitalized and punctuated words" {
+    let clip = domain.VideoClip {
+        id: "0m60QbT85Tc_162_169"
+        source: .Transcript
+        video_url: "https://youtube.com/watch?v=0m60QbT85Tc"
+        video_id: .Some("0m60QbT85Tc")
+        start_sec: 162.0
+        end_sec: 169.0
+        speaker: .Some("Mark")
+        chapter: .Some("Chapter 2: Other Games")
+        transcript: .Some("We could move a game into a different medium - Among Us, famously, is based on real-world social games like Werewolf.")
+        primary_feat: .DarkL
+        matches: [
+            domain.FeatureMatchGroup { feature: .DarkL, words: ["real-world", "social", "Werewolf"] },
+            domain.FeatureMatchGroup { feature: .Clipping, words: ["based", "like"] },
+        ]
+    }
+
+    let active = active_words_for_clip(clip, .DarkL)
+    assert active.len() == 3
+    assert active[0] == "real-world"
+    assert active[1] == "social"
+    assert active[2] == "Werewolf"
+    assert active_words_for_clip(clip, .Aspiration).len() == 0
+
+    let dict = build_dictionary_index("", "{}")
+    let segs = build_speech_tab_segments(clip.transcript ?? "", active, .Rhythm, dict)
+    let matched: Vec<str> = []
+    for s in segs {
+        if s.is_word && s.is_active_match {
+            matched.push(s.normalized.clone())
+        }
+    }
+    assert matched.len() == 3
+    assert matched[0] == "real-world"
+    assert matched[1] == "social"
+    assert matched[2] == "werewolf"
+}
+
+test "empty active word does not match punctuation or empty token" {
+    let dict = build_dictionary_index("", "{}")
+    let segs = build_speech_tab_segments("one - two's", [""], .Rhythm, dict)
+    for s in segs {
+        assert !s.is_active_match
+    }
+}
+
+test "slip_clip_count mirrors main max of corpus exact count and visible clip substring matches" {
+    let segs: Vec<ResolvedSegment> = [
+        ResolvedSegment {
+            id: "s1", video_id: "v1", youtube_url: "https://youtube.com/watch?v=v1",
+            speaker: "Mark", chapter: "Intro", start_sec: 1.0, end_sec: 5.0,
+            text: "In the world today"
+        },
+        ResolvedSegment {
+            id: "s2", video_id: "v1", youtube_url: "https://youtube.com/watch?v=v1",
+            speaker: "Mark", chapter: "Intro", start_sec: 6.0, end_sec: 10.0,
+            text: "Actually that is true"
+        },
+        ResolvedSegment {
+            id: "s3", video_id: "v1", youtube_url: "https://youtube.com/watch?v=v1",
+            speaker: "Mark", chapter: "Intro", start_sec: 11.0, end_sec: 15.0,
+            text: "The world's best real-world design"
+        },
+    ]
+    let ci = build_corpus_index(segs)
+    // Exact word-token matching matches main corpusIndex.ts
+    assert corpus_word_count(ci, "world") == 1
+    assert corpus_word_count(ci, "actually") == 1
+
+    let clips: Vec<domain.VideoClip> = [
+        domain.VideoClip {
+            id: "c1", source: .Transcript, video_url: "u",
+            transcript: .Some("world's greatest"), hidden: false
+        },
+        domain.VideoClip {
+            id: "c2", source: .Transcript, video_url: "u",
+            transcript: .Some("real-world social"), hidden: false
+        },
+        domain.VideoClip {
+            id: "c3", source: .Transcript, video_url: "u",
+            transcript: .Some("hidden world clip"), hidden: true
+        },
+    ]
+    // Visible substring count for "world" is 2 (c1, c2; c3 hidden), > corpus exact 1
+    assert slip_clip_count(ci, clips, "world") == 2
+    // Multi-word phrase falls back to visible substring matches
+    assert slip_clip_count(ci, clips, "real-world social") == 1
+    // When corpus exact count >= visible substring count, returns corpus count
+    assert slip_clip_count(ci, clips, "actually") == 1
+}
+
+test "find_examples_with_inflections toggles inflections, filters speakers, and reports matched_inflections" {
+    let segs: Vec<ResolvedSegment> = [
+        ResolvedSegment {
+            id: "s1", video_id: "v1", youtube_url: "https://youtube.com/watch?v=v1",
+            speaker: "Mark", chapter: "Intro", start_sec: 1.0, end_sec: 3.0,
+            text: "We design great games"
+        },
+        ResolvedSegment {
+            id: "s2", video_id: "v1", youtube_url: "https://youtube.com/watch?v=v1",
+            speaker: "Mark", chapter: "Intro", start_sec: 4.0, end_sec: 6.0,
+            text: "That level was well designed"
+        },
+        ResolvedSegment {
+            id: "s3", video_id: "v2", youtube_url: "https://youtube.com/watch?v=v2",
+            speaker: "Alice", chapter: "Loop", start_sec: 7.0, end_sec: 9.0,
+            text: "Designing a core loop takes care"
+        },
+        ResolvedSegment {
+            id: "s4", video_id: "v2", youtube_url: "https://youtube.com/watch?v=v2",
+            speaker: "Alice", chapter: "Loop", start_sec: 10.0, end_sec: 12.0,
+            text: "Good design feels well designed"
+        },
+        ResolvedSegment {
+            id: "s5", video_id: "v1", youtube_url: "https://youtube.com/watch?v=v1",
+            speaker: "Mark", chapter: "End", start_sec: 13.0, end_sec: 15.0,
+            text: "We stopped early instead of stopping late"
+        },
+    ]
+    let ci = build_corpus_index(segs)
+
+    // Exact only (inflections toggled off)
+    let exact_only = find_examples_with_inflections(ci, "design", false, "", 0)
+    assert exact_only.exact_count == 2
+    assert exact_only.inflection_count == 2
+    assert exact_only.total_count == 2
+    assert exact_only.examples.len() == 2
+    assert exact_only.examples[0].inflection_form is .None
+    assert exact_only.examples[1].inflection_form is .None
+    assert exact_only.matched_inflections.len() == 2
+    assert exact_only.matched_inflections[0] == "designed"
+    assert exact_only.matched_inflections[1] == "designing"
+    assert exact_only.available_speakers.len() == 2
+    assert exact_only.available_speakers[0] == "Alice"
+    assert exact_only.available_speakers[1] == "Mark"
+
+    // Inflections toggled on
+    let with_inf = find_examples_with_inflections(ci, "design", true, "", 0)
+    assert with_inf.exact_count == 2
+    assert with_inf.inflection_count == 2
+    assert with_inf.total_count == 4
+    assert with_inf.examples.len() == 4
+    assert with_inf.examples[0].inflection_form is .None
+    assert with_inf.examples[1].inflection_form is .None
+    let .Some(f2) = with_inf.examples[2].inflection_form else { assert false; return }
+    assert f2 == "designed"
+    let .Some(f3) = with_inf.examples[3].inflection_form else { assert false; return }
+    assert f3 == "designing"
+
+    // Speaker filter keeps available_speakers complete while scoping counts & matched_inflections
+    let mark_only = find_examples_with_inflections(ci, "design", true, "Mark", 0)
+    assert mark_only.exact_count == 1
+    assert mark_only.inflection_count == 1
+    assert mark_only.total_count == 2
+    assert mark_only.examples.len() == 2
+    assert mark_only.matched_inflections.len() == 1
+    assert mark_only.matched_inflections[0] == "designed"
+    assert mark_only.available_speakers.len() == 2
+
+    // CVC doubled-consonant inflection lookup ("stop" -> "stopped", "stopping")
+    let stop_res = find_examples_with_inflections(ci, "stop", true, "", 0)
+    assert stop_res.exact_count == 0
+    assert stop_res.inflection_count == 1
+    assert stop_res.total_count == 1
+    assert stop_res.examples.len() == 1
+    assert stop_res.matched_inflections.len() == 1
+
+    // Empty query returns empty result
+    let empty_res = find_examples_with_inflections(ci, "   ", true, "", 0)
+    assert empty_res.total_count == 0
+    assert empty_res.examples.len() == 0
+    assert empty_res.matched_inflections.len() == 0
+    assert empty_res.available_speakers.len() == 0
+}
+
+test "find_examples_with_inflections removes 25-example cap when limit is 0" {
+    let segs: Vec<ResolvedSegment> = []
+    for i in 0..32u64 {
+        segs.push(ResolvedSegment {
+            id: "s$i", video_id: "v1", youtube_url: "https://youtube.com/watch?v=v1",
+            speaker: "Mark", chapter: "Schedule",
+            start_sec: i.to_f64(), end_sec: (i + 1).to_f64(),
+            text: "Check the schedule again"
+        })
+    }
+    for j in 0..3u64 {
+        segs.push(ResolvedSegment {
+            id: "inf$j", video_id: "v1", youtube_url: "https://youtube.com/watch?v=v1",
+            speaker: "Alice", chapter: "Schedule",
+            start_sec: (40 + j).to_f64(), end_sec: (41 + j).to_f64(),
+            text: "All our schedules shifted"
+        })
+    }
+    let ci = build_corpus_index(segs)
+
+    let all_exact = find_examples_with_inflections(ci, "schedule", false, "", 0)
+    assert all_exact.exact_count == 32
+    assert all_exact.inflection_count == 3
+    assert all_exact.total_count == 32
+    assert all_exact.examples.len() == 32
+
+    let all_with_inf = find_examples_with_inflections(ci, "schedule", true, "", 0)
+    assert all_with_inf.exact_count == 32
+    assert all_with_inf.inflection_count == 3
+    assert all_with_inf.total_count == 35
+    assert all_with_inf.examples.len() == 35
+
+    let preview = find_examples_with_inflections(ci, "schedule", true, "", 6)
+    assert preview.total_count == 35
+    assert preview.examples.len() == 6
+}
+
+test "top_frequent_words filters stop words, prefers dictionary entries, and respects limit" {
+    let segs: Vec<ResolvedSegment> = [
+        ResolvedSegment {
+            id: "s1", video_id: "v1", youtube_url: "u", speaker: "Mark", chapter: "C1",
+            start_sec: 0.0, end_sec: 1.0,
+            text: "the and for that with it's 123 to schedule water thought glottal xyzzy"
+        },
+        ResolvedSegment {
+            id: "s2", video_id: "v1", youtube_url: "u", speaker: "Mark", chapter: "C1",
+            start_sec: 1.0, end_sec: 2.0,
+            text: "the and for that with it's 123 to schedule water thought glottal xyzzy"
+        },
+        ResolvedSegment {
+            id: "s3", video_id: "v1", youtube_url: "u", speaker: "Mark", chapter: "C1",
+            start_sec: 2.0, end_sec: 3.0,
+            text: "the and for that with it's 123 to schedule water thought xyzzy"
+        },
+        ResolvedSegment {
+            id: "s4", video_id: "v1", youtube_url: "u", speaker: "Mark", chapter: "C1",
+            start_sec: 3.0, end_sec: 4.0,
+            text: "the and for that with it's 123 to schedule xyzzy"
+        },
+        ResolvedSegment {
+            id: "s5", video_id: "v1", youtube_url: "u", speaker: "Mark", chapter: "C1",
+            start_sec: 4.0, end_sec: 5.0,
+            text: "the and for that with it's 123 to"
+        },
+    ]
+    let ci = build_corpus_index(segs)
+    let dict = build_dictionary_index(
+        "schedule\t/ʃˈɛdjuːl/\nwater\t/wˈɔːtə/\nthought\t/θˈɔːt/\nglottal\t/ɡlˈɒtəl/\n",
+        "{}",
+    )
+
+    assert top_frequent_words(ci, dict, 0).len() == 0
+
+    let top3 = top_frequent_words(ci, dict, 3)
+    assert top3.len() == 3
+    assert top3[0] == "schedule"
+    assert top3[1] == "thought"
+    assert top3[2] == "water"
+
+    let top4 = top_frequent_words(ci, dict, 4)
+    assert top4.len() == 4
+    assert top4[3] == "glottal"
+
+    // Non-dict word comes after all dict words; stop words, short tokens, and numbers are excluded
+    let top_all = top_frequent_words(ci, dict, 10)
+    assert top_all.len() == 5
+    assert top_all[4] == "xyzzy"
+}

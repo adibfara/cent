@@ -10,29 +10,106 @@ pub struct AiConfig {
     pub evaluation_model_id: str
     pub transcription_model_id: str
     pub key_from_env: bool
+    pub model_from_env: bool = false
+    pub eval_model_from_env: bool = false
+    pub transcription_model_from_env: bool = false
 }
 
-pub fn resolve_ai_config(prefs: domain.UserPreferences) -> AiConfig needs { std.sys.Env } {
+priv fn first_non_empty_env(primary: str, fallback: str) -> str needs { std.sys.Env } {
+    let a = (std.sys.Env.var(primary) ?? "").trim()
+    if !a.is_empty() { return a }
+    (std.sys.Env.var(fallback) ?? "").trim()
+}
+
+pub fn resolve_ai_config_with_env(
+    prefs: domain.UserPreferences,
+    env_key: str,
+    env_model: str,
+    env_eval_model: str,
+    env_transcription_model: str,
+) -> AiConfig {
     let pref_key = prefs.gemini_api_key.trim()
-    let env_key = (std.sys.Env.var("GEMINI_API_KEY") ?? std.sys.Env.var("VITE_GEMINI_API_KEY") ?? "").trim()
-    let api_key = if !pref_key.is_empty() { pref_key.clone() } else { env_key.clone() }
-    let key_from_env = pref_key.is_empty() && !env_key.is_empty()
+    let ek = env_key.trim()
+    let api_key = if !pref_key.is_empty() { pref_key.clone() } else { ek.clone() }
+    let key_from_env = pref_key.is_empty() && !ek.is_empty()
 
     let pm = prefs.gemini_model_id.trim()
-    let em = (std.sys.Env.var("GEMINI_MODEL") ?? std.sys.Env.var("VITE_GEMINI_MODEL") ?? "").trim()
+    let em = env_model.trim()
+    let model_from_env = pm.is_empty() && !em.is_empty()
     let model_id = if !pm.is_empty() { pm.clone() } else if !em.is_empty() { em.clone() } else { DEFAULT_GEMINI_MODEL }
 
     let pev = prefs.gemini_eval_model_id.trim()
-    let eev = (std.sys.Env.var("GEMINI_EVALUATION_MODEL") ?? std.sys.Env.var("VITE_GEMINI_EVALUATION_MODEL") ?? "").trim()
+    let eev = env_eval_model.trim()
+    let eval_model_from_env = pev.is_empty() && !eev.is_empty()
     let evaluation_model_id = if !pev.is_empty() { pev.clone() } else if !eev.is_empty() { eev.clone() } else { DEFAULT_GEMINI_EVALUATION_MODEL }
 
     let ptr = prefs.gemini_transcription_model_id.trim()
-    let etr = (std.sys.Env.var("GEMINI_TRANSCRIPTION_MODEL") ?? std.sys.Env.var("VITE_GEMINI_TRANSCRIPTION_MODEL") ?? "").trim()
+    let etr = env_transcription_model.trim()
+    let transcription_model_from_env = ptr.is_empty() && !etr.is_empty()
     let transcription_model_id = if !ptr.is_empty() { ptr.clone() } else if !etr.is_empty() { etr.clone() } else { DEFAULT_GEMINI_TRANSCRIPTION_MODEL }
 
-    AiConfig { api_key, model_id, evaluation_model_id, transcription_model_id, key_from_env }
+    AiConfig {
+        api_key
+        model_id
+        evaluation_model_id
+        transcription_model_id
+        key_from_env
+        model_from_env
+        eval_model_from_env
+        transcription_model_from_env
+    }
+}
+
+pub fn resolve_ai_config(prefs: domain.UserPreferences) -> AiConfig needs { std.sys.Env } {
+    let env_key = first_non_empty_env("GEMINI_API_KEY", "VITE_GEMINI_API_KEY")
+    let env_model = first_non_empty_env("GEMINI_MODEL", "VITE_GEMINI_MODEL")
+    let env_eval = first_non_empty_env("GEMINI_EVALUATION_MODEL", "VITE_GEMINI_EVALUATION_MODEL")
+    let env_trans = first_non_empty_env("GEMINI_TRANSCRIPTION_MODEL", "VITE_GEMINI_TRANSCRIPTION_MODEL")
+    resolve_ai_config_with_env(prefs, env_key, env_model, env_eval, env_trans)
 }
 
 pub fn has_api_key(prefs: domain.UserPreferences) -> bool needs { std.sys.Env } {
     !resolve_ai_config(prefs).api_key.is_empty()
+}
+
+pub fn api_key_source_label_for(cfg: AiConfig) -> str {
+    if cfg.api_key.is_empty() { "Not set" }
+    else if cfg.key_from_env { "From environment" }
+    else { "Saved locally" }
+}
+
+pub fn api_key_source_label(prefs: domain.UserPreferences) -> str needs { std.sys.Env } {
+    api_key_source_label_for(resolve_ai_config(prefs))
+}
+
+pub fn is_default_model(value: str, default_value: str) -> bool {
+    let trimmed = value.trim()
+    trimmed.is_empty() || trimmed == default_value
+}
+
+pub fn model_source_label(from_env: bool, value: str, default_value: str) -> str {
+    if from_env { return "From environment" }
+    if is_default_model(value, default_value) { "Default" } else { "Saved locally" }
+}
+
+pub fn clear_api_key(mut prefs: domain.UserPreferences) {
+    prefs.gemini_api_key = ""
+}
+
+pub fn reset_primary_model(mut prefs: domain.UserPreferences) {
+    prefs.gemini_model_id = DEFAULT_GEMINI_MODEL
+}
+
+pub fn reset_eval_model(mut prefs: domain.UserPreferences) {
+    prefs.gemini_eval_model_id = DEFAULT_GEMINI_EVALUATION_MODEL
+}
+
+pub fn reset_transcription_model(mut prefs: domain.UserPreferences) {
+    prefs.gemini_transcription_model_id = DEFAULT_GEMINI_TRANSCRIPTION_MODEL
+}
+
+pub fn reset_model_defaults(mut prefs: domain.UserPreferences) {
+    reset_primary_model(mut prefs)
+    reset_eval_model(mut prefs)
+    reset_transcription_model(mut prefs)
 }

@@ -1,0 +1,681 @@
+namespace transcript_cli
+
+pub const DETERMINISTIC_FEATURES: [domain.FeatureTag; 10] = [
+    .DarkL,
+    .GlottalT,
+    .WeakForms,
+    .Clusters,
+    .LinkingR,
+    .Aspiration,
+    .Clipping,
+    .TrapA,
+    .GooseFront,
+    .ThoughtCure,
+]
+
+pub const ROUND_ROBIN_FEATURE_ORDER: [domain.FeatureTag; 10] = [
+    .LinkingR,
+    .Clusters,
+    .ThoughtCure,
+    .GooseFront,
+    .TrapA,
+    .DarkL,
+    .GlottalT,
+    .Aspiration,
+    .Clipping,
+    .WeakForms,
+]
+
+pub struct WordToken {
+    pub index: u64
+    pub surface: str
+    pub normalized: str
+    pub followed_by_punct: bool
+    pub followed_by_clause_break: bool
+    pub lookup: Option<DictionaryLookupResult>
+}
+
+pub struct DetectionResult {
+    pub matches: Map<domain.FeatureTag, Vec<str>>
+    pub weak_form_token_indices: Vec<u64>
+    pub dense_cluster_words: Vec<str>
+    pub unknown_words: Vec<str>
+    pub total_word_count: u64
+}
+
+pub struct TokenDetection {
+    pub tokens: Vec<WordToken>
+    pub detection: DetectionResult
+}
+
+pub fn is_weak_form_word(w: str) -> bool {
+    match w {
+        "to" | "of" | "for" | "at" | "from" | "as" | "than" | "that"
+        | "and" | "but" | "or" | "you" | "can" | "could" | "should" | "would"
+        | "have" | "has" | "had" | "are" | "were" | "was" | "a" | "an" | "the"
+        | "them" | "us" | "some" => true
+        _ => false
+    }
+}
+
+priv fn is_glottal_t_coalesce_next(w: str) -> bool {
+    match w {
+        "you" | "your" | "yours" | "yourself" | "yourselves" => true
+        _ => false
+    }
+}
+
+priv fn is_glottal_t_internal_onset_next(p: str) -> bool {
+    p == "r" || p == "w" || p == "j"
+}
+
+priv fn has_tricky_persian_coda(joined: str) -> bool {
+    joined.contains("skt") || joined.contains("kst") || joined.contains("sts")
+        || joined.contains("pts") || joined.contains("kts") || joined.contains("ldz")
+        || joined.contains("ndz") || joined.contains("fts") || joined.contains("sps")
+        || joined.contains("sks") || joined.contains("nθs")
+}
+
+priv fn is_aspiration_stop(p: str) -> bool {
+    p == "p" || p == "t" || p == "k"
+}
+
+priv fn is_aspiration_second(p: str) -> bool {
+    p == "r" || p == "l" || p == "w" || p == "j"
+}
+
+priv fn is_aspiration_excluded_weak(w: str) -> bool {
+    w == "to" || w == "can" || w == "could"
+}
+
+priv fn is_clipping_vowel(p: str) -> bool {
+    match p {
+        "iː" | "uː" | "ɑː" | "ɔː" | "ɜː" | "eɪ" | "aɪ" | "ɔɪ" | "əʊ" | "aʊ" => true
+        _ => false
+    }
+}
+
+priv fn is_clipping_voiceless_coda(p: str) -> bool {
+    match p {
+        "p" | "t" | "k" | "f" | "θ" | "s" | "ʃ" | "tʃ" => true
+        _ => false
+    }
+}
+
+priv fn is_trap_excluded(w: str) -> bool {
+    match w {
+        "at" | "and" | "that" | "that's" | "as" | "can"
+        | "have" | "has" | "had" | "an" | "am" | "than" => true
+        _ => false
+    }
+}
+
+priv fn is_goose_excluded(w: str) -> bool {
+    match w {
+        "you" | "to" | "do" | "who" | "into" | "you'd" | "you'll" | "you've" => true
+        _ => false
+    }
+}
+
+priv fn is_thought_excluded(w: str) -> bool {
+    w == "for" || w == "or" || w == "your" || w == "you're"
+}
+
+priv fn is_short_linking_function_word(w: str) -> bool {
+    if is_weak_form_word(w) { return true }
+    match w {
+        "in" | "on" | "by" | "with" | "into" | "my" | "your" | "his" | "her"
+        | "its" | "our" | "their" | "this" | "these" | "those" => true
+        _ => false
+    }
+}
+
+priv fn is_preposition_lead_in(w: str) -> bool {
+    match w {
+        "in" | "on" | "at" | "of" | "to" | "for" | "from" | "with" | "into" | "about" => true
+        _ => false
+    }
+}
+
+priv fn is_word_core_char(cp: u32) -> bool {
+    (cp >= 'a' && cp <= 'z') || (cp >= 'A' && cp <= 'Z') || (cp >= '0' && cp <= '9')
+}
+
+priv fn is_word_joiner(cp: u32) -> bool {
+    cp == 0x2019 || cp == 0x2018 || cp == 0x02BC || cp == '\'' || cp == '-'
+}
+
+priv fn is_clause_break_char(cp: u32) -> bool {
+    cp == '.' || cp == ',' || cp == '?' || cp == '!' || cp == ';' || cp == ':'
+        || cp == '-' || cp == 0x2014 || cp == 0x2013 || cp == 0x2026
+}
+
+priv fn is_any_punct_char(cp: u32) -> bool {
+    is_clause_break_char(cp)
+        || cp == '(' || cp == ')' || cp == '[' || cp == ']'
+        || cp == '"' || cp == 0x201C || cp == 0x201D
+}
+
+priv fn gap_has_clause_break(gap: str) -> bool {
+    for cp in gap.chars() {
+        if is_clause_break_char(cp) { return true }
+    }
+    false
+}
+
+priv fn gap_has_any_punct(gap: str) -> bool {
+    for cp in gap.chars() {
+        if is_any_punct_char(cp) { return true }
+    }
+    false
+}
+
+priv struct RawSpan {
+    start: u64
+    end: u64
+    text: str
+}
+
+/// Tokenize text into word spans matching `[A-Za-z0-9]+(?:[’‘ʼ'-][A-Za-z0-9]+)*`.
+pub fn tokenize_text(text: str, mut dict: BritishIpaDictionary) -> Vec<WordToken> {
+    let cps: Vec<std.text.Char> = []
+    let offsets: Vec<u64> = []
+    let byte_pos: u64 = 0
+    for cp in text.chars() {
+        offsets.push(byte_pos)
+        cps.push(cp)
+        let d = std.text.decode_char(text, byte_pos)
+        byte_pos += d.len
+    }
+    offsets.push(text.len())
+
+    let spans: Vec<RawSpan> = []
+    let i: u64 = 0
+    let n = cps.len()
+    loop {
+        if i >= n { break }
+        if !is_word_core_char(cps[i]) {
+            i += 1
+            continue
+        }
+        let start_idx = i
+        loop {
+            if i < n && is_word_core_char(cps[i]) {
+                i += 1
+                continue
+            }
+            if i + 1 < n && is_word_joiner(cps[i]) && is_word_core_char(cps[i + 1]) {
+                i += 1
+                continue
+            }
+            break
+        }
+        let s_off = offsets[start_idx]
+        let e_off = offsets[i]
+        spans.push(RawSpan { start: s_off, end: e_off, text: text[s_off..e_off].clone() })
+    }
+
+    let tokens: Vec<WordToken> = []
+    for idx in 0..spans.len() {
+        let sp = spans[idx]
+        let next_start = if idx + 1 < spans.len() { spans[idx + 1].start } else { text.len() }
+        let gap = text[sp.end..next_start]
+        let is_last = idx == spans.len() - 1
+        let followed_by_clause_break = is_last || gap_has_clause_break(gap)
+        let followed_by_punct = is_last || gap_has_any_punct(gap)
+        let normalized = normalize_lookup_token(sp.text)
+        let lookup: Option<DictionaryLookupResult> = if is_ascii_alpha(normalized) { dict.lookup(normalized) } else { .None }
+
+        tokens.push(WordToken {
+            index: idx
+            surface: sp.text.clone()
+            normalized
+            followed_by_punct
+            followed_by_clause_break
+            lookup
+        })
+    }
+    tokens
+}
+
+priv fn starts_with_orthographic_vowel(w: str) -> bool {
+    if w.is_empty() { return false }
+    let b = w.byte(0)
+    b == 'a' || b == 'e' || b == 'i' || b == 'o' || b == 'u'
+}
+
+priv fn next_starts_with_vowel(next_tok: Option<WordToken>) -> bool {
+    let .Some(nt) = next_tok else { return false }
+    if nt.lookup is .Some(lk) {
+        return lk.analysis.starts_with_vowel
+    }
+    starts_with_orthographic_vowel(nt.normalized)
+}
+
+priv fn has_dark_l(token: WordToken, next_tok: Option<WordToken>) -> bool {
+    let .Some(lk) = token.lookup else { return false }
+    let phonemes = lk.analysis.phonemes
+    for k in 0..phonemes.len() {
+        let p = phonemes[k]
+        if p == "l̩" || p == "ɫ" { return true }
+        if p != "l" { continue }
+        if k < phonemes.len() - 1 {
+            if is_consonant_phoneme(phonemes[k + 1]) { return true }
+        } else {
+            if next_tok.is_some() && !token.followed_by_clause_break && next_starts_with_vowel(next_tok) {
+                continue
+            }
+            return true
+        }
+    }
+    false
+}
+
+priv fn has_glottal_t(token: WordToken, next_tok: Option<WordToken>) -> bool {
+    let .Some(lk) = token.lookup else { return false }
+    let phonemes = lk.analysis.phonemes
+    if phonemes.len() < 2 { return false }
+    for k in 1..phonemes.len() {
+        if phonemes[k] != "t" { continue }
+        let prev = phonemes[k - 1]
+        if !is_vowel_phoneme(prev) && prev != "n" && prev != "l" { continue }
+        if k < phonemes.len() - 1 {
+            let next_p = phonemes[k + 1]
+            if !is_consonant_phoneme(next_p) { continue }
+            if is_glottal_t_internal_onset_next(next_p) { continue }
+            if k + 1 == phonemes.len() - 1 && (next_p == "s" || next_p == "z") { continue }
+            return true
+        } else {
+            let .Some(nt) = next_tok else { return true }
+            if token.followed_by_clause_break { return true }
+            if is_glottal_t_coalesce_next(nt.normalized) { continue }
+            if next_starts_with_vowel(next_tok) { continue }
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_weak_form(token: WordToken, next_tok: Option<WordToken>) -> bool {
+    if !is_weak_form_word(token.normalized) { return false }
+    if token.followed_by_clause_break || next_tok.is_none() { return false }
+    if (token.normalized == "the" || token.normalized == "to") && next_starts_with_vowel(next_tok) {
+        return false
+    }
+    true
+}
+
+@derive(Copy)
+priv struct ClusterInfo {
+    matched: bool
+    is_dense: bool
+}
+
+priv fn classify_cluster(analysis: PhonemeAnalysis) -> ClusterInfo {
+    let phonemes = analysis.phonemes
+    let max_cons_run: u64 = 0
+    let current_run = ""
+    let current_len: u64 = 0
+    let has_tricky_coda = false
+
+    for p in phonemes {
+        if is_consonant_phoneme(p) && !phonetics.is_syllabic(p) {
+            current_run.push(p)
+            current_len += 1
+        } else {
+            if current_len > max_cons_run { max_cons_run = current_len }
+            if current_len >= 3 && has_tricky_persian_coda(current_run) {
+                has_tricky_coda = true
+            }
+            current_run = ""
+            current_len = 0
+        }
+    }
+    if current_len > max_cons_run { max_cons_run = current_len }
+    if current_len >= 3 && has_tricky_persian_coda(current_run) {
+        has_tricky_coda = true
+    }
+
+    let is_dense = max_cons_run >= 3 || has_tricky_coda
+    if is_dense {
+        return ClusterInfo { matched: true, is_dense: true }
+    }
+    if phonemes.len() >= 2 && phonemes[0] == "s" {
+        let second = phonemes[1]
+        if second == "p" || second == "t" || second == "k" {
+            return ClusterInfo { matched: true, is_dense: false }
+        }
+    }
+    ClusterInfo { matched: false, is_dense: false }
+}
+
+priv fn is_linking_r_pair(token: WordToken, next_tok: Option<WordToken>) -> bool {
+    let .Some(nt) = next_tok else { return false }
+    if token.followed_by_punct { return false }
+    if !(token.normalized.ends_with("r") || token.normalized.ends_with("re")) { return false }
+    let .Some(lk) = token.lookup else { return false }
+    let .Some(nlk) = nt.lookup else { return false }
+    if lk.analysis.phonemes.len() == 0 { return false }
+    let last_p = lk.analysis.phonemes[lk.analysis.phonemes.len() - 1]
+    if last_p == "r" || !lk.analysis.ends_with_vowel { return false }
+    nlk.analysis.starts_with_vowel
+}
+
+priv fn has_aspiration(token: WordToken) -> bool {
+    let .Some(lk) = token.lookup else { return false }
+    if is_aspiration_excluded_weak(token.normalized) && !token.followed_by_clause_break {
+        return false
+    }
+    for v_idx in lk.analysis.primary_stressed_vowel_indices {
+        let .Some(onset) = lk.analysis.primary_stressed_onsets.get_view(v_idx) else { continue }
+        if onset.len() == 0 { continue }
+        if !is_aspiration_stop(onset[0]) { continue }
+        if onset.len() == 1 { return true }
+        if onset.len() == 2 && is_aspiration_second(onset[1]) { return true }
+    }
+    false
+}
+
+priv fn has_clipping(token: WordToken) -> bool {
+    let .Some(lk) = token.lookup else { return false }
+    let phonemes = lk.analysis.phonemes
+    for v_idx in lk.analysis.primary_stressed_vowel_indices {
+        if v_idx >= phonemes.len() { continue }
+        if !is_clipping_vowel(phonemes[v_idx]) { continue }
+        let coda_idx = v_idx + 1
+        if coda_idx >= phonemes.len() { continue }
+        if !is_clipping_voiceless_coda(phonemes[coda_idx]) { continue }
+        if coda_idx == phonemes.len() - 1 { return true }
+
+        let following_cons: Vec<str> = []
+        let k = coda_idx
+        loop {
+            if k >= phonemes.len() || !is_consonant_phoneme(phonemes[k]) { break }
+            following_cons.push(phonemes[k].clone())
+            k += 1
+        }
+        if k >= phonemes.len() { return true }
+        if following_cons.len() >= 2 && !is_legal_english_onset(following_cons) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn has_trap_a(token: WordToken) -> bool {
+    if is_trap_excluded(token.normalized) { return false }
+    let .Some(lk) = token.lookup else { return false }
+    for v_idx in lk.analysis.primary_stressed_vowel_indices {
+        if v_idx >= lk.analysis.phonemes.len() { continue }
+        let v = lk.analysis.phonemes[v_idx]
+        if v == "æ" || v == "a" { return true }
+    }
+    false
+}
+
+priv fn has_goose_front(token: WordToken) -> bool {
+    if is_goose_excluded(token.normalized) { return false }
+    let .Some(lk) = token.lookup else { return false }
+    for v_idx in lk.analysis.primary_stressed_vowel_indices {
+        if v_idx >= lk.analysis.phonemes.len() { continue }
+        if lk.analysis.phonemes[v_idx] == "uː" { return true }
+    }
+    false
+}
+
+priv fn has_thought_cure(token: WordToken) -> bool {
+    if is_thought_excluded(token.normalized) { return false }
+    let .Some(lk) = token.lookup else { return false }
+    for v_idx in lk.analysis.primary_stressed_vowel_indices {
+        if v_idx >= lk.analysis.phonemes.len() { continue }
+        let v = lk.analysis.phonemes[v_idx]
+        if v == "ɔː" || v == "ʊə" || v == "oː" { return true }
+    }
+    false
+}
+
+priv fn lower_key_apostrophe(surface: str) -> str {
+    let lowered = domain.ascii_lower(surface)
+    let out = ""
+    for cp in lowered.chars() {
+        if cp == 0x2019 || cp == 0x2018 || cp == 0x02BC || cp == '`' {
+            out.push("'")
+        } else {
+            out.push(domain.encode_cp(cp))
+        }
+    }
+    out
+}
+
+priv fn add_unique_match(
+    mut matches: Map<domain.FeatureTag, Vec<str>>,
+    mut seen: Map<domain.FeatureTag, Set<str>>,
+    feat: domain.FeatureTag,
+    surface: str,
+) {
+    let key = lower_key_apostrophe(surface)
+    let s = seen.get_cloned(feat) ?? Set.new()
+    if s.contains(key) { return }
+    s.insert(key)
+    seen.insert(feat, s)
+
+    let list = matches.get_cloned(feat) ?? []
+    list.push(surface.clone())
+    matches.insert(feat, list)
+}
+
+pub fn detect_phonetic_features(text: str, mut dict: BritishIpaDictionary) -> TokenDetection {
+    let tokens = tokenize_text(text, mut dict)
+    let matches: Map<domain.FeatureTag, Vec<str>> = Map.new()
+    let seen: Map<domain.FeatureTag, Set<str>> = Map.new()
+    let weak_form_token_indices: Vec<u64> = []
+    let dense_cluster_words: Vec<str> = []
+    let dense_seen: Set<str> = Set.new()
+    let unknown_words: Vec<str> = []
+    let total_word_count: u64 = 0
+
+    for i in 0..tokens.len() {
+        let tok = tokens[i]
+        let next_tok: Option<WordToken> = if i + 1 < tokens.len() { .Some(tokens[i + 1].clone()) } else { .None }
+
+        if is_ascii_alpha(tok.normalized) {
+            total_word_count += 1
+            if tok.lookup.is_none() {
+                unknown_words.push(tok.normalized.clone())
+            }
+        }
+
+        if is_weak_form(tok, next_tok) {
+            add_unique_match(mut matches, mut seen, .WeakForms, tok.surface)
+            weak_form_token_indices.push(i)
+        }
+
+        let .Some(lk) = tok.lookup else { continue }
+
+        if has_dark_l(tok, next_tok) {
+            add_unique_match(mut matches, mut seen, .DarkL, tok.surface)
+        }
+        if has_glottal_t(tok, next_tok) {
+            add_unique_match(mut matches, mut seen, .GlottalT, tok.surface)
+        }
+        let cluster_info = classify_cluster(lk.analysis)
+        if cluster_info.matched {
+            add_unique_match(mut matches, mut seen, .Clusters, tok.surface)
+            if cluster_info.is_dense && !dense_seen.contains(tok.normalized) {
+                dense_seen.insert(tok.normalized.clone())
+                dense_cluster_words.push(tok.surface.clone())
+            }
+        }
+        if is_linking_r_pair(tok, next_tok) {
+            if next_tok is .Some(nt) {
+                add_unique_match(mut matches, mut seen, .LinkingR, "${tok.surface} ${nt.surface}")
+            }
+        }
+        if has_aspiration(tok) {
+            add_unique_match(mut matches, mut seen, .Aspiration, tok.surface)
+        }
+        if has_clipping(tok) {
+            add_unique_match(mut matches, mut seen, .Clipping, tok.surface)
+        }
+        if has_trap_a(tok) {
+            add_unique_match(mut matches, mut seen, .TrapA, tok.surface)
+        }
+        if has_goose_front(tok) {
+            add_unique_match(mut matches, mut seen, .GooseFront, tok.surface)
+        }
+        if has_thought_cure(tok) {
+            add_unique_match(mut matches, mut seen, .ThoughtCure, tok.surface)
+        }
+    }
+
+    TokenDetection {
+        tokens
+        detection: DetectionResult {
+            matches
+            weak_form_token_indices
+            dense_cluster_words
+            unknown_words
+            total_word_count
+        }
+    }
+}
+
+/// Clean a surface word/phrase into triggerWord format: lowercase, no punctuation.
+pub fn format_trigger_word(raw: str) -> str {
+    let lowered = domain.ascii_lower(raw)
+    let buf = ""
+    for cp in lowered.chars() {
+        if cp == 0x2019 || cp == 0x2018 || cp == 0x02BC || cp == '\'' || cp == '`' {
+            continue
+        }
+        if (cp >= 'a' && cp <= 'z') || (cp >= '0' && cp <= '9') || cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r' {
+            buf.push(domain.encode_cp(cp))
+        } else {
+            buf.push(" ")
+        }
+    }
+    let out = ""
+    let prev_space = true
+    for i in 0..buf.len() {
+        let b = buf.byte(i)
+        if b == ' ' || b == '\t' || b == '\n' || b == '\r' {
+            if !prev_space {
+                out.push(" ")
+                prev_space = true
+            }
+        } else {
+            out.push(domain.encode_cp(b.to_u32()))
+            prev_space = false
+        }
+    }
+    out.trim()
+}
+
+priv fn push_unique_trigger(mut out: Vec<str>, raw: str) {
+    let cleaned = format_trigger_word(raw)
+    if !cleaned.is_empty() && !out.contains(cleaned) {
+        out.push(cleaned)
+    }
+}
+
+priv fn extract_weak_form_chunk(
+    idx: u64,
+    tokens: [WordToken],
+    mut covered: Set<u64>,
+) -> Option<str> {
+    if idx + 1 >= tokens.len() { return .None }
+    let tok = tokens[idx]
+    let next1 = tokens[idx + 1]
+    if tok.followed_by_clause_break { return .None }
+
+    let start_idx = idx
+    let end_idx = idx + 1
+
+    if (tok.normalized == "the" || tok.normalized == "a" || tok.normalized == "an")
+        && idx > 0
+        && !tokens[idx - 1].followed_by_clause_break
+        && is_preposition_lead_in(tokens[idx - 1].normalized)
+        && !covered.contains(idx - 1)
+    {
+        start_idx = idx - 1
+    } else if is_short_linking_function_word(next1.normalized)
+        && !next1.followed_by_clause_break
+        && idx + 2 < tokens.len()
+    {
+        end_idx = idx + 2
+    }
+
+    let words: Vec<str> = []
+    for k in start_idx..=end_idx {
+        let cleaned = format_trigger_word(tokens[k].surface)
+        if !cleaned.is_empty() { words.push(cleaned) }
+    }
+    if words.len() < 2 { return .None }
+    for k in start_idx..=end_idx {
+        covered.insert(k)
+    }
+    .Some(std.text.join(words, " "))
+}
+
+/// Derive 1-3 automatic triggerWords (lowercase, no punctuation) for the selected primaryFeat.
+pub fn derive_trigger_words(
+    primary_feat: domain.FeatureTag,
+    tokens: [WordToken],
+    detection: DetectionResult,
+) -> Vec<str> {
+    let out: Vec<str> = []
+
+    if primary_feat == .LinkingR {
+        let pairs = detection.matches.get_cloned(.LinkingR) ?? []
+        for pair in pairs {
+            push_unique_trigger(mut out, pair)
+            if out.len() == 3 { break }
+        }
+        return out
+    }
+
+    if primary_feat == .WeakForms {
+        let covered: Set<u64> = Set.new()
+        for idx in detection.weak_form_token_indices {
+            if covered.contains(idx) { continue }
+            if extract_weak_form_chunk(idx, tokens, mut covered) is .Some(chunk) {
+                if !out.contains(chunk) {
+                    out.push(chunk)
+                    if out.len() == 3 { break }
+                }
+            }
+        }
+        if out.len() == 0 {
+            let dummy: Set<u64> = Set.new()
+            for idx in detection.weak_form_token_indices {
+                if extract_weak_form_chunk(idx, tokens, mut dummy) is .Some(chunk) {
+                    if !out.contains(chunk) {
+                        out.push(chunk)
+                        if out.len() == 3 { break }
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    if primary_feat == .Clusters {
+        for w in detection.dense_cluster_words {
+            push_unique_trigger(mut out, w)
+            if out.len() == 3 { return out }
+        }
+        let rest = detection.matches.get_cloned(.Clusters) ?? []
+        for w in rest {
+            push_unique_trigger(mut out, w)
+            if out.len() == 3 { break }
+        }
+        return out
+    }
+
+    let list = detection.matches.get_cloned(primary_feat) ?? []
+    for w in list {
+        push_unique_trigger(mut out, w)
+        if out.len() == 3 { break }
+    }
+    out
+}

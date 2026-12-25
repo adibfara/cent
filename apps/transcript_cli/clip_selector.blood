@@ -1,0 +1,792 @@
+namespace transcript_cli
+
+pub struct RawChapter {
+    pub title: str
+    pub start_sec: f64
+}
+
+pub struct RawTranscriptionSegment {
+    pub start_sec: f64
+    pub text: str
+}
+
+pub struct RawTranscriptFile {
+    pub video_id: str
+    pub youtube_url: str
+    pub name: str
+    pub speaker: str
+    pub chapters: Vec<RawChapter>
+    pub transcription: Vec<RawTranscriptionSegment>
+}
+
+pub struct CandidateClip {
+    pub start_seg_idx: u64
+    pub end_seg_idx: u64
+    pub start_sec: f64
+    pub end_sec: f64
+    pub duration_sec: f64
+    pub chapter: str
+    pub text: str
+    pub is_clean_boundary: bool
+    pub tokens: Vec<WordToken>
+    pub detection: DetectionResult
+}
+
+@derive(Copy)
+pub struct TargetClipCount {
+    pub min: u64
+    pub target: u64
+    pub max: u64
+}
+
+pub struct ProcessTranscriptResult {
+    pub output: phonetics.TranscriptFile
+    pub unknown_word_counts: Map<str, u64>
+    pub candidate_count: u64
+    pub used_fallback_merging: bool
+}
+
+priv fn is_two_match_preferred(feat: domain.FeatureTag) -> bool {
+    feat == .TrapA || feat == .GooseFront || feat == .ThoughtCure || feat == .WeakForms
+}
+
+priv fn is_skippable_chapter(title: str) -> bool {
+    let lower = domain.ascii_lower(title)
+    if lower.contains("intro") || lower.contains("outro") || lower.contains("sponsor")
+        || lower.contains("patreon") || lower.contains("merch")
+        || lower.contains("plush") || lower.contains("credits")
+    {
+        return true
+    }
+    // Whole-word check for "ad"
+    let n = lower.len()
+    let i: u64 = 0
+    loop {
+        if i + 2 > n { break }
+        if lower[i..i + 2] == "ad" {
+            let left_ok = i == 0 || !is_alnum_byte(lower.byte(i - 1))
+            let right_ok = i + 2 == n || !is_alnum_byte(lower.byte(i + 2))
+            if left_ok && right_ok { return true }
+        }
+        i += 1
+    }
+    false
+}
+
+priv fn is_alnum_byte(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+}
+
+priv fn has_bracketed_cue(text: str) -> bool {
+    // Musical note symbols ♫ (U+266B) ♪ (U+266A)
+    for cp in text.chars() {
+        if cp == 0x266B || cp == 0x266A { return true }
+    }
+    // [something] non-empty bracketed tag
+    let open_b_opt: Option<u64> = try { .Some(text.find("[")?) } catch { NotFound { .. } => .None }
+    if open_b_opt is .Some(open_b) {
+        let close_b_opt: Option<u64> = try { .Some(text.find_from("]", open_b + 1)?) } catch { NotFound { .. } => .None }
+        if close_b_opt is .Some(close_b) {
+            if close_b > open_b + 1 { return true }
+        }
+    }
+    // Common parenthesized sound cues
+    let lower = domain.ascii_lower(text)
+    let open_p_opt: Option<u64> = try { .Some(lower.find("(")?) } catch { NotFound { .. } => .None }
+    if open_p_opt is .Some(open_p) {
+        let close_p_opt: Option<u64> = try { .Some(lower.find_from(")", open_p + 1)?) } catch { NotFound { .. } => .None }
+        if close_p_opt is .Some(close_p) {
+            let inner = lower[open_p + 1..close_p].trim()
+            if inner == "laughter" || inner == "laughing" || inner == "laugh" || inner == "laughs"
+                || inner == "music" || inner == "applause" || inner == "cheering" || inner == "clapping"
+                || inner == "sigh" || inner == "sighs" || inner == "chuckle" || inner == "chuckles"
+                || inner == "coughing" || inner == "inaudible" || inner == "crosstalk"
+                || inner == "beep" || inner == "beeps" || inner == "sfx"
+                || inner == "sound effect" || inner == "sound effects"
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn normalize_clip_text(raw: str) -> str {
+    let out = ""
+    let prev_space = true
+    for cp in raw.chars() {
+        if cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r' {
+            if !prev_space {
+                out.push(" ")
+                prev_space = true
+            }
+        } else {
+            out.push(domain.encode_cp(cp))
+            prev_space = false
+        }
+    }
+    out.trim()
+}
+
+priv fn ends_sentence(text: str) -> bool {
+    let trimmed = normalize_clip_text(text)
+    let cps: Vec<str> = []
+    for cp in trimmed.chars() {
+        cps.push(domain.encode_cp(cp))
+    }
+    let idx = cps.len()
+    loop {
+        if idx == 0 { return false }
+        idx -= 1
+        let ch = cps[idx]
+        if ch == "\"" || ch == "'" || ch == "”" || ch == "’" || ch == ")" || ch == "]" {
+            continue
+        }
+        return ch == "." || ch == "?" || ch == "!"
+    }
+}
+
+priv fn starts_capitalized(text: str) -> bool {
+    for cp in text.chars() {
+        if cp == '"' || cp == '\'' || cp == 0x201C || cp == 0x2018 || cp == '(' || cp == '[' {
+            continue
+        }
+        return cp >= 'A' && cp <= 'Z'
+    }
+    false
+}
+
+priv fn has_three_consecutive_repeated_words(tokens: [WordToken]) -> bool {
+    if tokens.len() < 3 { return false }
+    for i in 0..=tokens.len() - 3 {
+        let a = tokens[i].normalized
+        if a.is_empty() { continue }
+        if a == tokens[i + 1].normalized && a == tokens[i + 2].normalized {
+            return true
+        }
+    }
+    false
+}
+
+priv fn digits_and_symbols_ratio(text: str) -> f64 {
+    let total: u64 = 0
+    let sym_count: u64 = 0
+    for cp in text.chars() {
+        if cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r' { continue }
+        total += 1
+        let is_digit = cp >= '0' && cp <= '9'
+        let is_prose = (cp >= 'a' && cp <= 'z') || (cp >= 'A' && cp <= 'Z')
+            || cp == '\'' || cp == 0x2019 || cp == 0x2018
+            || cp == '.' || cp == ',' || cp == '?' || cp == '!'
+            || cp == ';' || cp == ':' || cp == '-'
+            || cp == '"' || cp == 0x201C || cp == 0x201D
+            || cp == '(' || cp == ')'
+        if is_digit || !is_prose {
+            sym_count += 1
+        }
+    }
+    if total == 0 { return 1.0 }
+    sym_count.to_f64() / total.to_f64()
+}
+
+pub fn build_output_segments(raw: RawTranscriptFile) -> Vec<phonetics.TranscriptSegment> {
+    let src = raw.transcription
+    let out: Vec<phonetics.TranscriptSegment> = []
+    for i in 0..src.len() {
+        let start_sec = src[i].start_sec
+        let end_sec = if i + 1 < src.len() {
+            let next_start = src[i + 1].start_sec
+            if next_start > start_sec + 1.0 { next_start } else { start_sec + 1.0 }
+        } else {
+            start_sec + 6.0
+        }
+        out.push(phonetics.TranscriptSegment {
+            start_sec
+            end_sec
+            text: src[i].text.clone()
+        })
+    }
+    out
+}
+
+pub fn build_output_chapters(raw: RawTranscriptFile) -> Vec<phonetics.TranscriptChapter> {
+    let chapters: Vec<phonetics.TranscriptChapter> = []
+    for c in raw.chapters {
+        chapters.push(phonetics.TranscriptChapter {
+            title: c.title.clone()
+            start_sec: c.start_sec
+        })
+    }
+    chapters.sort_by { a, b =>
+        if a.start_sec < b.start_sec { .Less }
+        else if a.start_sec > b.start_sec { .Greater }
+        else { .Equal }
+    }
+    chapters
+}
+
+pub fn resolve_chapter_title_or_empty(start_sec: f64, chapters: [phonetics.TranscriptChapter]) -> str {
+    let latest = ""
+    for ch in chapters {
+        if ch.start_sec <= start_sec {
+            latest = ch.title.clone()
+        } else {
+            break
+        }
+    }
+    latest
+}
+
+pub fn is_noisy_candidate(cand: CandidateClip, apply_chapter_skip_filter: bool) -> bool {
+    if cand.duration_sec < 3.0 || cand.duration_sec > 14.0 { return true }
+    let wc = cand.tokens.len()
+    if wc < 5 || wc > 26 { return true }
+    if apply_chapter_skip_filter && !cand.chapter.is_empty() && is_skippable_chapter(cand.chapter) {
+        return true
+    }
+    if has_bracketed_cue(cand.text) { return true }
+    if has_three_consecutive_repeated_words(cand.tokens) { return true }
+    if digits_and_symbols_ratio(cand.text) > 0.25 { return true }
+    if cand.detection.total_word_count > 0 {
+        let ratio = cand.detection.unknown_words.len().to_f64() / cand.detection.total_word_count.to_f64()
+        if ratio > 0.3 { return true }
+    }
+    false
+}
+
+priv fn span_key(start_sec: f64, end_sec: f64) -> str {
+    "${start_sec}_${end_sec}"
+}
+
+priv fn generate_candidates(
+    segments: [phonetics.TranscriptSegment],
+    chapters: [phonetics.TranscriptChapter],
+    mut dict: BritishIpaDictionary,
+    apply_chapter_skip_filter: bool,
+    is_fallback: bool,
+) -> Vec<CandidateClip> {
+    let chapter_starts: Set<str> = Set.new()
+    for c in chapters {
+        chapter_starts.insert("${c.start_sec}")
+    }
+    let seg_chapters: Vec<str> = []
+    for s in segments {
+        seg_chapters.push(resolve_chapter_title_or_empty(s.start_sec, chapters))
+    }
+
+    let candidates: Vec<CandidateClip> = []
+    let seen_span: Set<str> = Set.new()
+
+    for i in 0..segments.len() {
+        let start_text = normalize_clip_text(segments[i].text)
+        if start_text.is_empty() { continue }
+
+        let is_ch_start_i = chapter_starts.contains("${segments[i].start_sec}")
+            || (i > 0 && seg_chapters[i] != seg_chapters[i - 1])
+
+        if !is_fallback {
+            let starts_clean = i == 0 || is_ch_start_i || ends_sentence(segments[i - 1].text)
+            if !starts_clean { continue }
+        } else {
+            if !starts_capitalized(start_text) { continue }
+        }
+
+        let start_sec = segments[i].start_sec
+        let chapter = seg_chapters[i].clone()
+        let parts: Vec<str> = []
+        let max_dur = if is_fallback { 12.0 } else { 14.0 }
+
+        for j in i..segments.len() {
+            let is_ch_start_j = j > i && (chapter_starts.contains("${segments[j].start_sec}") || seg_chapters[j] != seg_chapters[j - 1])
+            if is_ch_start_j { break }
+
+            let end_sec = segments[j].end_sec
+            let dur = end_sec - start_sec
+            if dur > max_dur { break }
+
+            parts.push(segments[j].text.trim())
+            let seg_ends = ends_sentence(segments[j].text)
+
+            if !is_fallback {
+                if seg_ends {
+                    if dur >= 3.0 {
+                        let key = span_key(start_sec, end_sec)
+                        if !seen_span.contains(key) {
+                            let text = normalize_clip_text(std.text.join(parts, " "))
+                            let td = detect_phonetic_features(text, mut dict)
+                            let cand = CandidateClip {
+                                start_seg_idx: i
+                                end_seg_idx: j
+                                start_sec
+                                end_sec
+                                duration_sec: dur
+                                chapter: chapter.clone()
+                                text
+                                is_clean_boundary: true
+                                tokens: td.tokens
+                                detection: td.detection
+                            }
+                            if !is_noisy_candidate(cand, apply_chapter_skip_filter) {
+                                seen_span.insert(key)
+                                candidates.push(cand)
+                            }
+                        }
+                        break
+                    }
+                }
+            } else {
+                if dur >= 4.0 && dur <= 12.0 {
+                    let key = span_key(start_sec, end_sec)
+                    if !seen_span.contains(key) {
+                        let text = normalize_clip_text(std.text.join(parts, " "))
+                        let td = detect_phonetic_features(text, mut dict)
+                        let cand = CandidateClip {
+                            start_seg_idx: i
+                            end_seg_idx: j
+                            start_sec
+                            end_sec
+                            duration_sec: dur
+                            chapter: chapter.clone()
+                            text
+                            is_clean_boundary: seg_ends
+                            tokens: td.tokens
+                            detection: td.detection
+                        }
+                        if !is_noisy_candidate(cand, apply_chapter_skip_filter) {
+                            seen_span.insert(key)
+                            candidates.push(cand)
+                        }
+                    }
+                    if dur >= 7.0 || seg_ends { break }
+                }
+            }
+        }
+    }
+    candidates
+}
+
+priv fn round_f64_u64(x: f64) -> u64 {
+    if x <= 0.0 { return 0 }
+    (x + 0.5).to_u64()
+}
+
+pub fn compute_target_clip_count(video_duration_sec: f64) -> TargetClipCount {
+    let mins = video_duration_sec / 60.0
+    if video_duration_sec > 900.0 {
+        let raw = round_f64_u64(mins * 0.95)
+        let target = if raw < 20 { 20 } else if raw > 30 { 30 } else { raw }
+        return TargetClipCount { min: 20, target, max: 30 }
+    }
+    if video_duration_sec >= 300.0 {
+        let raw = round_f64_u64(mins * 1.35)
+        let target = if raw < 10 { 10 } else if raw > 18 { 18 } else { raw }
+        return TargetClipCount { min: 10, target, max: 18 }
+    }
+    let raw = round_f64_u64(mins * 2.2)
+    let target = if raw < 5 { 5 } else if raw > 10 { 10 } else { raw }
+    TargetClipCount { min: 5, target, max: 10 }
+}
+
+priv fn feat_match_count(cand: CandidateClip, feat: domain.FeatureTag) -> u64 {
+    match cand.detection.matches.get_view(feat) {
+        .Some(v) => v.len()
+        .None => 0
+    }
+}
+
+pub fn score_candidate_for_feature(cand: CandidateClip, feat: domain.FeatureTag) -> i64 {
+    let match_count = feat_match_count(cand, feat)
+    if match_count == 0 { return -100000 }
+
+    let score: i64 = 0
+    let capped = if match_count > 5 { 5 } else { match_count }
+    score += capped.to_i64() * 14
+    if match_count >= 2 { score += 16 }
+    if match_count >= 3 { score += 8 }
+
+    if feat == .Clusters {
+        let dense = cand.detection.dense_cluster_words.len()
+        let dense_cap = if dense > 4 { 4 } else { dense }
+        score += dense_cap.to_i64() * 18
+        if dense == 0 { score -= 12 }
+    }
+
+    if cand.duration_sec >= 5.0 && cand.duration_sec <= 9.0 {
+        score += 18
+    } else if cand.duration_sec >= 4.0 && cand.duration_sec <= 11.0 {
+        score += 10
+    } else {
+        score += 2
+    }
+
+    if cand.is_clean_boundary { score += 12 }
+    if starts_capitalized(cand.text) && ends_sentence(cand.text) { score += 6 }
+
+    let unknown_count = cand.detection.unknown_words.len()
+    if unknown_count == 0 {
+        score += 14
+    } else {
+        score -= unknown_count.to_i64() * 6
+    }
+
+    let wc = cand.tokens.len()
+    if wc >= 8 && wc <= 20 { score += 6 }
+
+    score
+}
+
+@derive(Copy)
+priv struct SelectedClip {
+    cand_idx: u64
+    feat: domain.FeatureTag
+}
+
+@derive(Copy)
+priv struct RankedItem {
+    cand_idx: u64
+    score: i64
+    start_sec: f64
+    end_sec: f64
+}
+
+priv fn violates_spacing(
+    cand: CandidateClip,
+    candidates: [CandidateClip],
+    selected: [SelectedClip],
+    min_gap_sec: f64,
+) -> bool {
+    for s in selected {
+        let other = candidates[s.cand_idx]
+        if cand.start_sec < other.end_sec + min_gap_sec && other.start_sec < cand.end_sec + min_gap_sec {
+            return true
+        }
+    }
+    false
+}
+
+priv fn abs_f64(x: f64) -> f64 {
+    if x < 0.0 { -x } else { x }
+}
+
+priv fn build_match_groups(matches: Map<domain.FeatureTag, Vec<str>>) -> Vec<domain.FeatureMatchGroup> {
+    let out: Vec<domain.FeatureMatchGroup> = []
+    for feat in DETERMINISTIC_FEATURES {
+        if matches.get_cloned(feat) is .Some(words) {
+            if words.len() > 0 {
+                out.push(domain.FeatureMatchGroup { feature: feat, words })
+            }
+        }
+    }
+    out
+}
+
+pub fn select_balanced_clips(
+    candidates: [CandidateClip],
+    video_id: str,
+    video_duration_sec: f64,
+) -> Vec<phonetics.TranscriptClip> {
+    if candidates.len() == 0 { return [] }
+
+    let target = compute_target_clip_count(video_duration_sec).target
+    let min_gap_sec = if video_duration_sec > 900.0 { 20.0 } else { 0.0 }
+
+    let ranked_by_feat: Map<domain.FeatureTag, Vec<RankedItem>> = Map.new()
+    for feat in ROUND_ROBIN_FEATURE_ORDER {
+        let req: u64 = 1
+        if is_two_match_preferred(feat) {
+            let has_two = for c in candidates {
+                if feat_match_count(c, feat) >= 2 { break true }
+            } else { false }
+            if has_two { req = 2 }
+        }
+
+        let qualifying: Vec<RankedItem> = []
+        for idx in 0..candidates.len() {
+            let c = candidates[idx]
+            if feat_match_count(c, feat) >= req {
+                qualifying.push(RankedItem {
+                    cand_idx: idx
+                    score: score_candidate_for_feature(c, feat)
+                    start_sec: c.start_sec
+                    end_sec: c.end_sec
+                })
+            }
+        }
+        qualifying.sort_by { a, b =>
+            if b.score < a.score { .Less }
+            else if b.score > a.score { .Greater }
+            else if a.start_sec < b.start_sec { .Less }
+            else if a.start_sec > b.start_sec { .Greater }
+            else if a.end_sec < b.end_sec { .Less }
+            else if a.end_sec > b.end_sec { .Greater }
+            else { .Equal }
+        }
+        ranked_by_feat.insert(feat, qualifying)
+    }
+
+    let selected: Vec<SelectedClip> = []
+    loop {
+        if selected.len() >= target { break }
+        let added_in_pass = false
+
+        for feat in ROUND_ROBIN_FEATURE_ORDER {
+            if selected.len() >= target { break }
+            let ranked = ranked_by_feat.get_cloned(feat) ?? []
+            let best_idx: Option<u64> = .None
+            let best_adjusted: f64 = -1000000.0
+
+            for item in ranked {
+                let cand = candidates[item.cand_idx]
+                if violates_spacing(cand, candidates, selected, min_gap_sec) { continue }
+
+                let spread_bonus = 0.0
+                if selected.len() > 0 && video_duration_sec > 0.0 {
+                    let nearest_dist = video_duration_sec + 1.0
+                    for s in selected {
+                        let d = abs_f64(cand.start_sec - candidates[s.cand_idx].start_sec)
+                        if d < nearest_dist { nearest_dist = d }
+                    }
+                    let stride = video_duration_sec / (if target > 0 { target } else { 1 }).to_f64()
+                    let bonus = (nearest_dist / stride) * 2.5
+                    spread_bonus = if bonus > 5.0 { 5.0 } else { bonus }
+                }
+
+                let total_score = item.score.to_f64() + spread_bonus
+                let better = if best_idx is .Some(bi) {
+                    total_score > best_adjusted
+                        || (total_score == best_adjusted && cand.start_sec < candidates[bi].start_sec)
+                } else {
+                    true
+                }
+                if better {
+                    best_adjusted = total_score
+                    best_idx = .Some(item.cand_idx)
+                }
+            }
+
+            if best_idx is .Some(pick) {
+                selected.push(SelectedClip { cand_idx: pick, feat })
+                added_in_pass = true
+            }
+        }
+
+        if !added_in_pass { break }
+    }
+
+    selected.sort_by { a, b =>
+        let sa = candidates[a.cand_idx].start_sec
+        let sb = candidates[b.cand_idx].start_sec
+        if sa < sb { .Less } else if sa > sb { .Greater } else { .Equal }
+    }
+
+    let clips: Vec<phonetics.TranscriptClip> = []
+    for s in selected {
+        let cand = candidates[s.cand_idx]
+        let trigger_words = derive_trigger_words(s.feat, cand.tokens, cand.detection)
+        let match_groups = build_match_groups(cand.detection.matches)
+        clips.push(phonetics.TranscriptClip {
+            id: "${video_id}_${cand.start_sec}_${cand.end_sec}"
+            start_sec: cand.start_sec
+            end_sec: cand.end_sec
+            chapter: cand.chapter.clone()
+            text: cand.text.clone()
+            primary_feat: s.feat
+            matches: match_groups
+            trigger_words
+        })
+    }
+    clips
+}
+
+pub fn process_transcript(raw: RawTranscriptFile, mut dict: BritishIpaDictionary) -> ProcessTranscriptResult {
+    let segments = build_output_segments(raw)
+    let chapters = build_output_chapters(raw)
+    let speaker = if !raw.name.is_empty() { raw.name.clone() } else { raw.speaker.clone() }
+
+    let unknown_counts: Map<str, u64> = Map.new()
+    for seg in segments {
+        let td = detect_phonetic_features(seg.text, mut dict)
+        for w in td.detection.unknown_words {
+            let prev = unknown_counts.get_cloned(w) ?? 0
+            unknown_counts.insert(w.clone(), prev + 1)
+        }
+    }
+
+    let has_non_skipped = for ch in chapters {
+        if !is_skippable_chapter(ch.title) { break true }
+    } else { false }
+    let apply_skip = chapters.len() > 0 && has_non_skipped
+
+    let candidates = generate_candidates(segments, chapters, mut dict, apply_skip, false)
+    let used_fallback = false
+
+    if candidates.len() < 10 {
+        let fallback_cands = generate_candidates(segments, chapters, mut dict, apply_skip, true)
+        let seen: Set<str> = Set.new()
+        for c in candidates {
+            seen.insert(span_key(c.start_sec, c.end_sec))
+        }
+        for fc in fallback_cands {
+            let k = span_key(fc.start_sec, fc.end_sec)
+            if !seen.contains(k) {
+                seen.insert(k)
+                candidates.push(fc.clone())
+            }
+        }
+        used_fallback = true
+    }
+
+    let video_duration_sec = if segments.len() > 0 { segments[segments.len() - 1].end_sec } else { 0.0 }
+    let clips = select_balanced_clips(candidates, raw.video_id, video_duration_sec)
+
+    let output = phonetics.TranscriptFile {
+        video_id: raw.video_id.clone()
+        youtube_url: raw.youtube_url.clone()
+        speaker
+        chapters
+        clips
+        segments
+    }
+
+    ProcessTranscriptResult {
+        output
+        unknown_word_counts: unknown_counts
+        candidate_count: candidates.len()
+        used_fallback_merging: used_fallback
+    }
+}
+
+priv fn json_str_field(obj: std.json.Value, key: str) -> str {
+    match obj.get_view(key) {
+        .Some(.Str(s)) => s.clone()
+        _ => ""
+    }
+}
+
+priv fn json_f64_field(obj: std.json.Value, key: str) -> f64 {
+    match obj.get_view(key) {
+        .Some(.Number(n)) => std.num.parse_f64(n.text) ?? 0.0
+        _ => 0.0
+    }
+}
+
+pub fn parse_raw_transcript(raw_json: str) -> Option<RawTranscriptFile> {
+    let root = std.json.decode_value_bytes(raw_json, 16) catch { std.json.Bad { .. } => return .None }
+    let video_id = json_str_field(root, "videoId")
+    let youtube_url = json_str_field(root, "youtubeUrl")
+    if video_id.is_empty() || youtube_url.is_empty() { return .None }
+    let name = json_str_field(root, "name")
+    let speaker = json_str_field(root, "speaker")
+
+    let chapters: Vec<RawChapter> = []
+    if root.get_view("chapters") is .Some(.List { items }) {
+        for j in 0..items.len() {
+            let ch = items.get(j)
+            chapters.push(RawChapter {
+                title: json_str_field(ch, "title")
+                start_sec: json_f64_field(ch, "startSec")
+            })
+        }
+    }
+
+    let transcription: Vec<RawTranscriptionSegment> = []
+    if root.get_view("transcription") is .Some(.List { items }) {
+        for j in 0..items.len() {
+            let seg = items.get(j)
+            transcription.push(RawTranscriptionSegment {
+                start_sec: json_f64_field(seg, "startSec")
+                text: json_str_field(seg, "text")
+            })
+        }
+    }
+
+    .Some(RawTranscriptFile {
+        video_id
+        youtube_url
+        name
+        speaker
+        chapters
+        transcription
+    })
+}
+
+priv fn push_json_str(mut b: std.bytes.Bytes, s: str) {
+    std.json.push_str_with(mut b, s, std.json.PutStrOptions {})
+}
+
+pub fn encode_transcript_file_json(file: phonetics.TranscriptFile) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str("{\n")
+    b.push_str("  \"schemaVersion\": 1,\n")
+    b.push_str("  \"videoId\": ")
+    push_json_str(mut b, file.video_id)
+    b.push_str(",\n  \"youtubeUrl\": ")
+    push_json_str(mut b, file.youtube_url)
+    b.push_str(",\n  \"speaker\": ")
+    push_json_str(mut b, file.speaker)
+
+    b.push_str(",\n  \"chapters\": [")
+    for i in 0..file.chapters.len() {
+        let ch = file.chapters[i]
+        if i > 0 { b.push_str(",") }
+        b.push_str("\n    { \"title\": ")
+        push_json_str(mut b, ch.title)
+        b.push_str(", \"startSec\": ${ch.start_sec} }")
+    }
+    if file.chapters.len() > 0 { b.push_str("\n  ") }
+    b.push_str("]")
+
+    b.push_str(",\n  \"clips\": [")
+    for i in 0..file.clips.len() {
+        let c = file.clips[i]
+        if i > 0 { b.push_str(",") }
+        b.push_str("\n    {\n      \"id\": ")
+        push_json_str(mut b, c.id)
+        b.push_str(",\n      \"startSec\": ${c.start_sec}")
+        b.push_str(",\n      \"endSec\": ${c.end_sec}")
+        b.push_str(",\n      \"chapter\": ")
+        push_json_str(mut b, c.chapter)
+        b.push_str(",\n      \"text\": ")
+        push_json_str(mut b, c.text)
+        b.push_str(",\n      \"primaryFeat\": ")
+        push_json_str(mut b, c.primary_feat.slug())
+
+        b.push_str(",\n      \"matches\": {")
+        for m in 0..c.matches.len() {
+            let grp = c.matches[m]
+            if m > 0 { b.push_str(",") }
+            b.push_str(" ")
+            push_json_str(mut b, grp.feature.slug())
+            b.push_str(": [")
+            for w in 0..grp.words.len() {
+                if w > 0 { b.push_str(", ") }
+                push_json_str(mut b, grp.words[w])
+            }
+            b.push_str("]")
+        }
+        if c.matches.len() > 0 { b.push_str(" ") }
+        b.push_str("}")
+
+        b.push_str(",\n      \"triggerWords\": [")
+        for w in 0..c.trigger_words.len() {
+            if w > 0 { b.push_str(", ") }
+            push_json_str(mut b, c.trigger_words[w])
+        }
+        b.push_str("]\n    }")
+    }
+    if file.clips.len() > 0 { b.push_str("\n  ") }
+    b.push_str("]")
+
+    b.push_str(",\n  \"segments\": [")
+    for i in 0..file.segments.len() {
+        let s = file.segments[i]
+        if i > 0 { b.push_str(",") }
+        b.push_str("\n    { \"startSec\": ${s.start_sec}, \"endSec\": ${s.end_sec}, \"text\": ")
+        push_json_str(mut b, s.text)
+        b.push_str(" }")
+    }
+    if file.segments.len() > 0 { b.push_str("\n  ") }
+    b.push_str("]\n}\n")
+
+    b.to_str() catch { Malformed { .. } => "{}" }
+}

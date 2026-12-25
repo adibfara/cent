@@ -162,10 +162,15 @@ pub struct UserPreferences {
     pub loop_enabled: bool = true
     pub playback_rate: f64 = 1.0
     pub default_speech_tab_mode: str = "rhythm"
+    pub duration_by_card: bool = false
+    pub free_speech_tab_mode: str = "rhythm"
     pub gemini_api_key: str = ""
     pub gemini_model_id: str = "gemini-flash-latest"
     pub gemini_eval_model_id: str = "gemini-helium"
     pub gemini_transcription_model_id: str = "gemini-flash-lite-latest"
+    pub sync_uid: str = ""
+    pub sync_email: str = ""
+    pub sync_refresh_token: str = ""
 }
 
 pub struct SpeechAnalysisTip {
@@ -274,9 +279,36 @@ pub struct ClipTextOverrideRecord {
     pub updated_at: i64 = 0
 }
 
+pub struct ClipSrsRecord {
+    pub clip_id: str
+    pub interval: i64 = 0
+    pub ease: f64 = 2.5
+    pub repetitions: i64 = 0
+    pub due_at: i64 = 0
+    pub history: Vec<SrsHistoryEntry> = []
+    pub updated_at: i64 = 0
+}
+
 pub struct HiddenClipRecord {
     pub clip_id: str
     pub hidden_at: i64 = 0
+}
+
+pub struct AudioRecordingSelfCheck {
+    pub feature: FeatureTag
+    pub rating: Rating
+}
+
+pub struct AudioRecording {
+    pub id: str
+    pub session_id: Option<str> = .None
+    pub clip_id: Option<str> = .None
+    pub kind: str = "free_speech"
+    pub prompt: Option<str> = .None
+    pub file_path: str
+    pub duration_sec: i64 = 0
+    pub self_checks: Vec<AudioRecordingSelfCheck> = []
+    pub created_at: i64 = 0
 }
 
 pub struct ClipQueueItem {

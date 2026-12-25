@@ -1,0 +1,668 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": 1798196400000,
+  "userProgress": {
+    "sessionCounter": 14,
+    "streakCount": 6,
+    "lastActiveDate": "2026-12-25"
+  },
+  "preferences": {
+    "theme": "dark",
+    "loopEnabled": true,
+    "playbackRate": 1.0,
+    "defaultSpeechTabMode": "rhythm",
+    "geminiApiKey": "",
+    "geminiModelId": "gemini-flash-latest",
+    "geminiEvalModelId": "gemini-helium",
+    "geminiTranscriptionModelId": "gemini-flash-lite-latest"
+  },
+  "dailyActivity": [
+    {
+      "date": "2026-11-29",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 0,
+      "activeSeconds": 275
+    },
+    {
+      "date": "2026-11-30",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 0,
+      "activeSeconds": 310
+    },
+    {
+      "date": "2026-12-02",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 1,
+      "activeSeconds": 480
+    },
+    {
+      "date": "2026-12-03",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 0,
+      "activeSeconds": 275
+    },
+    {
+      "date": "2026-12-05",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 0,
+      "activeSeconds": 345
+    },
+    {
+      "date": "2026-12-06",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 1,
+      "activeSeconds": 480
+    },
+    {
+      "date": "2026-12-07",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 0,
+      "activeSeconds": 275
+    },
+    {
+      "date": "2026-12-09",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 0,
+      "activeSeconds": 345
+    },
+    {
+      "date": "2026-12-10",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 1,
+      "activeSeconds": 480
+    },
+    {
+      "date": "2026-12-11",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 0,
+      "activeSeconds": 275
+    },
+    {
+      "date": "2026-12-13",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 0,
+      "activeSeconds": 345
+    },
+    {
+      "date": "2026-12-14",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 1,
+      "activeSeconds": 480
+    },
+    {
+      "date": "2026-12-15",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 1,
+      "activeSeconds": 515
+    },
+    {
+      "date": "2026-12-17",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 0,
+      "activeSeconds": 345
+    },
+    {
+      "date": "2026-12-18",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 0,
+      "activeSeconds": 240
+    },
+    {
+      "date": "2026-12-20",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 1,
+      "activeSeconds": 550
+    },
+    {
+      "date": "2026-12-21",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 0,
+      "activeSeconds": 345
+    },
+    {
+      "date": "2026-12-22",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 1,
+      "activeSeconds": 480
+    },
+    {
+      "date": "2026-12-23",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 0,
+      "activeSeconds": 275
+    },
+    {
+      "date": "2026-12-24",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 2,
+      "activeSeconds": 790
+    },
+    {
+      "date": "2026-12-25",
+      "sessionsCompleted": 1,
+      "sprintsCompleted": 1,
+      "activeSeconds": 585
+    }
+  ],
+  "loggedSlips": [
+    {
+      "id": "slip-world",
+      "wordOrPhrase": "world",
+      "contextNote": "Kept /l/ too bright and rhotic on fast sentences.",
+      "features": [
+        "dark-l"
+      ],
+      "status": "queued",
+      "count": 3,
+      "createdAt": 1797937200000
+    },
+    {
+      "id": "slip-actually",
+      "wordOrPhrase": "actually",
+      "contextNote": "Dropped the schwa reduction slightly.",
+      "features": [
+        "weak-forms"
+      ],
+      "status": "queued",
+      "count": 2,
+      "createdAt": 1798110000000
+    },
+    {
+      "id": "slip-schedule",
+      "wordOrPhrase": "schedule",
+      "contextNote": "Practiced UK /\u02c8\u0283edju\u02d0l/ onset.",
+      "features": [
+        "clusters"
+      ],
+      "status": "mastered",
+      "count": 1,
+      "createdAt": 1797591600000
+    }
+  ],
+  "ratingEvents": [
+    {
+      "id": 1,
+      "clipId": "0m60QbT85Tc_162_169",
+      "feature": "dark-l",
+      "mode": "drill",
+      "rating": "clean",
+      "durationSec": 15,
+      "createdAt": 1796468400000
+    },
+    {
+      "id": 2,
+      "clipId": "0m60QbT85Tc_162_169",
+      "feature": "dark-l",
+      "mode": "drill",
+      "rating": "clean",
+      "durationSec": 16,
+      "createdAt": 1796727645000
+    },
+    {
+      "id": 3,
+      "clipId": "0m60QbT85Tc_162_169",
+      "feature": "dark-l",
+      "mode": "live",
+      "rating": "shaky",
+      "durationSec": 17,
+      "createdAt": 1796986890000
+    },
+    {
+      "id": 4,
+      "clipId": "0m60QbT85Tc_162_169",
+      "feature": "dark-l",
+      "mode": "drill",
+      "rating": "clean",
+      "durationSec": 18,
+      "createdAt": 1797246135000
+    },
+    {
+      "id": 5,
+      "clipId": "0m60QbT85Tc_162_169",
+      "feature": "dark-l",
+      "mode": "drill",
+      "rating": "clean",
+      "durationSec": 19,
+      "createdAt": 1797505380000
+    },
+    {
+      "id": 6,
+      "clipId": "0m60QbT85Tc_162_169",
+      "feature": "dark-l",
+      "mode": "live",
+      "rating": "slipped",
+      "durationSec": 20,
+      "createdAt": 1797764625000
+    },
+    {
+      "id": 7,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "glottal-t",
+      "mode": "drill",
+      "rating": "clean",
+      "durationSec": 21,
+      "createdAt": 1796727600000
+    },
+    {
+      "id": 8,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "glottal-t",
+      "mode": "drill",
+      "rating": "shaky",
+      "durationSec": 22,
+      "createdAt": 1796986845000
+    },
+    {
+      "id": 9,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "glottal-t",
+      "mode": "live",
+      "rating": "slipped",
+      "durationSec": 23,
+      "createdAt": 1797246090000
+    },
+    {
+      "id": 10,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "glottal-t",
+      "mode": "drill",
+      "rating": "clean",
+      "durationSec": 24,
+      "createdAt": 1797505335000
+    },
+    {
+      "id": 11,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "glottal-t",
+      "mode": "drill",
+      "rating": "shaky",
+      "durationSec": 25,
+      "createdAt": 1797764580000
+    },
+    {
+      "id": 12,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "glottal-t",
+      "mode": "live",
+      "rating": "clean",
+      "durationSec": 26,
+      "createdAt": 1798023825000
+    },
+    {
+      "id": 13,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "weak-forms",
+      "mode": "drill",
+      "rating": "clean",
+      "durationSec": 27,
+      "createdAt": 1796986800000
+    },
+    {
+      "id": 14,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "weak-forms",
+      "mode": "drill",
+      "rating": "clean",
+      "durationSec": 28,
+      "createdAt": 1797246045000
+    },
+    {
+      "id": 15,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "weak-forms",
+      "mode": "live",
+      "rating": "clean",
+      "durationSec": 29,
+      "createdAt": 1797505290000
+    },
+    {
+      "id": 16,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "weak-forms",
+      "mode": "drill",
+      "rating": "shaky",
+      "durationSec": 30,
+      "createdAt": 1797764535000
+    },
+    {
+      "id": 17,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "weak-forms",
+      "mode": "drill",
+      "rating": "clean",
+      "durationSec": 31,
+      "createdAt": 1798023780000
+    },
+    {
+      "id": 18,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "weak-forms",
+      "mode": "live",
+      "rating": "clean",
+      "durationSec": 14,
+      "createdAt": 1796468625000
+    },
+    {
+      "id": 19,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "aspiration",
+      "mode": "drill",
+      "rating": "shaky",
+      "durationSec": 15,
+      "createdAt": 1797246000000
+    },
+    {
+      "id": 20,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "aspiration",
+      "mode": "drill",
+      "rating": "slipped",
+      "durationSec": 16,
+      "createdAt": 1797505245000
+    },
+    {
+      "id": 21,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "aspiration",
+      "mode": "live",
+      "rating": "shaky",
+      "durationSec": 17,
+      "createdAt": 1797764490000
+    },
+    {
+      "id": 22,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "aspiration",
+      "mode": "drill",
+      "rating": "clean",
+      "durationSec": 18,
+      "createdAt": 1798023735000
+    },
+    {
+      "id": 23,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "aspiration",
+      "mode": "drill",
+      "rating": "shaky",
+      "durationSec": 19,
+      "createdAt": 1796468580000
+    },
+    {
+      "id": 24,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "aspiration",
+      "mode": "live",
+      "rating": "slipped",
+      "durationSec": 20,
+      "createdAt": 1796727825000
+    },
+    {
+      "id": 25,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "linking-r",
+      "mode": "drill",
+      "rating": "clean",
+      "durationSec": 21,
+      "createdAt": 1797505200000
+    },
+    {
+      "id": 26,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "linking-r",
+      "mode": "drill",
+      "rating": "shaky",
+      "durationSec": 22,
+      "createdAt": 1797764445000
+    },
+    {
+      "id": 27,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "linking-r",
+      "mode": "live",
+      "rating": "clean",
+      "durationSec": 23,
+      "createdAt": 1798023690000
+    },
+    {
+      "id": 28,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "linking-r",
+      "mode": "drill",
+      "rating": "clean",
+      "durationSec": 24,
+      "createdAt": 1796468535000
+    },
+    {
+      "id": 29,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "linking-r",
+      "mode": "drill",
+      "rating": "shaky",
+      "durationSec": 25,
+      "createdAt": 1796727780000
+    },
+    {
+      "id": 30,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "linking-r",
+      "mode": "live",
+      "rating": "clean",
+      "durationSec": 26,
+      "createdAt": 1796987025000
+    },
+    {
+      "id": 31,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "clusters",
+      "mode": "drill",
+      "rating": "slipped",
+      "durationSec": 27,
+      "createdAt": 1797764400000
+    },
+    {
+      "id": 32,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "clusters",
+      "mode": "drill",
+      "rating": "shaky",
+      "durationSec": 28,
+      "createdAt": 1798023645000
+    },
+    {
+      "id": 33,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "clusters",
+      "mode": "live",
+      "rating": "clean",
+      "durationSec": 29,
+      "createdAt": 1796468490000
+    },
+    {
+      "id": 34,
+      "clipId": "0m60QbT85Tc_236_244",
+      "feature": "clusters",
+      "mode": "drill",
+      "rating": "shaky",
+      "durationSec": 30,
+      "createdAt": 1796727735000
+    }
+  ],
+  "hiddenClips": [
+    "0m60QbT85Tc_272_280"
+  ],
+  "clipBestScores": [
+    {
+      "clipId": "0m60QbT85Tc_162_169",
+      "bestScore": 84,
+      "bestAnalysisId": "ca-102",
+      "attemptsCount": 2,
+      "updatedAt": 1798110000000
+    },
+    {
+      "clipId": "0m60QbT85Tc_236_244",
+      "bestScore": 78,
+      "bestAnalysisId": "ca-103",
+      "attemptsCount": 1,
+      "updatedAt": 1797937200000
+    }
+  ],
+  "clipAnalyses": [
+    {
+      "id": "ca-101",
+      "clipId": "0m60QbT85Tc_162_169",
+      "transcript": "We could move a game into a different medium - Among Us, famously, is based on real-world social games like Werewolf.",
+      "modelId": "gemini-helium",
+      "overallScore": 71,
+      "verdict": "Solid rhythm and weak forms; darken the final /l/ in real-world and social.",
+      "nailed": "Clean schwa reduction on 'could' and 'a', crisp /t/ release.",
+      "createdAt": 1797678000000,
+      "rubric": {
+        "vowels": 4,
+        "consonantsAndNonRhoticity": 3,
+        "rhythmStressLinking": 4,
+        "intonation": 3
+      },
+      "tips": [
+        {
+          "word": "real-world",
+          "speakerDid": "Velarised dark /\u026b/ with non-rhotic /\u025c\u02d0/",
+          "youDid": "Light alveolar /l/ with slight rhotic colour",
+          "fix": "Pull tongue back toward soft palate and drop the /r/.",
+          "severity": "major"
+        },
+        {
+          "word": "like",
+          "speakerDid": "Clipped pre-fortis /a\u026a/ before /k/",
+          "youDid": "Slightly lengthened diphthong",
+          "fix": "Shorten the vowel cleanly before the voiceless stop.",
+          "severity": "minor"
+        }
+      ]
+    },
+    {
+      "id": "ca-102",
+      "clipId": "0m60QbT85Tc_162_169",
+      "transcript": "We could move a game into a different medium - Among Us, famously, is based on real-world social games like Werewolf.",
+      "modelId": "gemini-helium",
+      "overallScore": 84,
+      "verdict": "Clear step up in Modern RP flow \u2014 dark /\u026b/ landed consistently and phrasing matched the speaker.",
+      "nailed": "Non-rhotic 'world' and natural weak form on 'could move'.",
+      "createdAt": 1798110000000,
+      "rubric": {
+        "vowels": 4,
+        "consonantsAndNonRhoticity": 4,
+        "rhythmStressLinking": 5,
+        "intonation": 4
+      },
+      "tips": [
+        {
+          "word": "move",
+          "speakerDid": "Fronted GOOSE /\u0289w/",
+          "youDid": "Slightly back /u\u02d0/",
+          "fix": "Keep lips relaxed and tongue forward.",
+          "severity": "minor"
+        }
+      ]
+    },
+    {
+      "id": "ca-103",
+      "clipId": "0m60QbT85Tc_236_244",
+      "transcript": "And look - Hotline Miami is obviously inspired by Ikiki's games. But it also feels completely separate, thanks to that unique style.",
+      "modelId": "gemini-helium",
+      "overallScore": 78,
+      "verdict": "Natural pace with strong consonant clusters; tighten the glottal/unreleased /t/ in Hotline.",
+      "nailed": "Crisp /k\u02b0/ aspiration in 'completely' and 'unique'.",
+      "createdAt": 1797937200000,
+      "rubric": {
+        "vowels": 4,
+        "consonantsAndNonRhoticity": 4,
+        "rhythmStressLinking": 4,
+        "intonation": 4
+      },
+      "tips": [
+        {
+          "word": "Hotline",
+          "speakerDid": "Glottal reinforcement before /l/",
+          "youDid": "Fully aspirated /t/",
+          "fix": "Cut off the vowel briefly at the glottis before releasing /l/.",
+          "severity": "minor"
+        }
+      ]
+    }
+  ],
+  "freeSpeechAnalyses": [
+    {
+      "id": "fsa-201",
+      "transcript": "I spent most of the morning testing our new desktop app and listening closely to dark L endings.",
+      "modelId": "gemini-helium",
+      "overallScore": 72,
+      "verdict": "Good natural cadence; soften final /t/ releases and reduce function words further.",
+      "createdAt": 1797850800000,
+      "rubric": {
+        "vowels": 15,
+        "consonantsAndNonRhoticity": 14,
+        "stressAndWeakForms": 15,
+        "linkingAndRhythm": 14,
+        "intonation": 14
+      },
+      "tips": [
+        {
+          "word": "morning",
+          "youDid": "Rhotic /r/ crept in before /n/",
+          "fix": "Hold a steady /\u0254\u02d0/ straight into /n/."
+        }
+      ]
+    },
+    {
+      "id": "fsa-202",
+      "transcript": "We could move a game into a different medium and compare every vowel against native British speakers.",
+      "modelId": "gemini-helium",
+      "overallScore": 83,
+      "verdict": "Confident Modern RP rhythm with smooth linking across vowel boundaries.",
+      "createdAt": 1798110000000,
+      "rubric": {
+        "vowels": 17,
+        "consonantsAndNonRhoticity": 17,
+        "stressAndWeakForms": 16,
+        "linkingAndRhythm": 17,
+        "intonation": 16
+      },
+      "tips": [
+        {
+          "word": "different",
+          "youDid": "Pronounced all three syllables evenly",
+          "fix": "Syncopate gently to /\u02c8d\u026afr\u0259nt/."
+        }
+      ]
+    }
+  ],
+  "clipTextOverrides": [],
+  "_mainOnlyCustomClips": [
+    {
+      "id": "custom-parity-01",
+      "source": "custom",
+      "videoUrl": "https://www.youtube.com/watch?v=0m60QbT85Tc",
+      "videoId": "0m60QbT85Tc",
+      "startSec": 120,
+      "endSec": 128,
+      "speaker": "Mark",
+      "chapter": "Custom Demo",
+      "transcript": "People actually notice dark L right at the end of world.",
+      "primaryFeat": "dark-l",
+      "secondaryFeats": [
+        "weak-forms"
+      ],
+      "matches": {},
+      "listenFor": "Dark L on people and world",
+      "srs": {
+        "intervalDays": 0,
+        "ease": 2.5,
+        "repetitions": 0,
+        "dueAt": 1798196399000,
+        "history": []
+      },
+      "createdAt": 1798023600000,
+      "updatedAt": 1798023600000
+    }
+  ]
+}

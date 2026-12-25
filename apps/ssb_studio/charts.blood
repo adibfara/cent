@@ -1,0 +1,1075 @@
+namespace ssb_studio
+
+/// Rounded pill badge helper local to charts.blood.
+priv fn ch_pill(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    bg: ui.Color,
+    fg: ui.Color,
+) {
+    let box_st = v.style(ui.Style {
+        bg: .Some(bg)
+        radius: 999.0
+        pad: ui.Insets.xy(8.0, 2.0)
+    })
+    let txt_st = v.style(ui.Style {
+        color: .Some(fg)
+        font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD)
+    })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(20.0), align: .Center, justify: .Center, style: box_st }) { mut v =>
+        v.text("t", label, txt_st)
+    }
+}
+
+/// Fixed-dimension clickable pill/button helper local to charts.blood.
+priv fn ch_btn(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    w: ui.Sizing,
+    h: ui.Sizing,
+    box_style: ui.StyleId,
+    txt_style: ui.StyleId,
+    move msg: Msg,
+) {
+    v.row(key, ui.Box { w, h, align: .Center, justify: .Center, style: box_style }) { mut v =>
+        v.on_click(move msg)
+        v.text("lbl", label, txt_style)
+    }
+}
+
+/// Formats a signed integer delta as "+N", "-N", or "0".
+priv fn ch_fmt_delta(d: i64) -> str {
+    if d > 0 { "+$d" } else { "$d" }
+}
+
+/// Returns (bg, fg) colors for a signed delta badge.
+priv fn ch_delta_colors(p: Palette, d: i64) -> (ui.Color, ui.Color) {
+    if d > 0 { (p.rate_clean_soft, p.rate_clean) }
+    else if d < 0 { (p.rate_slipped_soft, p.rate_slipped) }
+    else { (p.bg_subtle, p.ink_muted) }
+}
+
+/// Maps a numeric value into canvas Y coordinate (top padding `pad_y`, bottom padding `pad_y`).
+priv fn ch_map_y(val: f32, min_y: f32, max_y: f32, plot_h: f32, pad_y: f32) -> f32 {
+    let span = if max_y - min_y <= 0.001 { 1.0 } else { max_y - min_y }
+    let t = (val - min_y) / span
+    let clamped = if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t }
+    let usable = plot_h - pad_y * 2.0
+    pad_y + (1.0 - clamped) * usable
+}
+
+/// Maps point index `i` of `count` into canvas X coordinate (left/right margin `pad_x`).
+priv fn ch_map_x(i: u64, count: u64, plot_w: f32, pad_x: f32) -> f32 {
+    let usable = plot_w - pad_x * 2.0
+    if count <= 1 {
+        pad_x + usable * 0.5
+    } else {
+        pad_x + (i.to_f32() / (count - 1).to_f32()) * usable
+    }
+}
+
+/// Draws a solid circular dot using a single rounded arc stroke.
+priv fn ch_draw_dot(mut c: ui.canvas.Ctx, cx: f32, cy: f32, radius: f32, ink: ui.Color) {
+    let r = if radius < 1.0 { 1.0 } else { radius }
+    c.ring(
+        ui.canvas.Pt.new(cx, cy),
+        r * 0.5,
+        0.0,
+        6.283185,
+        1.0,
+        ui.canvas.StrokeStyle {
+            width: r
+            ink
+            caps: ui.CAP_ROUND
+        },
+    )
+}
+
+/// Draws an outlined circular ring (for hover/active highlight halo).
+priv fn ch_draw_ring(mut c: ui.canvas.Ctx, cx: f32, cy: f32, radius: f32, stroke_w: f32, ink: ui.Color) {
+    c.ring(
+        ui.canvas.Pt.new(cx, cy),
+        radius,
+        0.0,
+        6.283185,
+        1.0,
+        ui.canvas.StrokeStyle {
+            width: stroke_w
+            ink
+            caps: ui.CAP_ROUND
+        },
+    )
+}
+
+/// Draws a subtle horizontal gradient-like area quad using 2 Gouraud-shaded triangles.
+priv fn ch_draw_area_quad(
+    mut c: ui.canvas.Ctx,
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    base_y: f32,
+    top_col: ui.Color,
+    bot_col: ui.Color,
+) {
+    let tl = ui.canvas.Pt.new(x0, y0)
+    let tr = ui.canvas.Pt.new(x1, y1)
+    let br = ui.canvas.Pt.new(x1, base_y)
+    let bl = ui.canvas.Pt.new(x0, base_y)
+    c.tri(tl, tr, br, top_col, top_col, bot_col, 0u32)
+    c.tri(tl, br, bl, top_col, bot_col, bot_col, 0u32)
+}
+
+/// Draws a smooth cubic Bezier curve segment with horizontal midpoint tangents (monotone, no overshoot).
+priv fn ch_draw_smooth_seg(
+    mut c: ui.canvas.Ctx,
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    st: ui.canvas.StrokeStyle,
+) {
+    let mid_x = (x0 + x1) * 0.5
+    c.cubic_bezier(
+        ui.canvas.Pt.new(x0, y0),
+        ui.canvas.Pt.new(mid_x, y0),
+        ui.canvas.Pt.new(mid_x, y1),
+        ui.canvas.Pt.new(x1, y1),
+        st,
+    )
+}
+
+/// Computes responsive plot width for Home panel charts (fits inside 768px card cleanly).
+priv fn ch_home_plot_w(mut v: ui.View<Msg>) -> f32 {
+    let avail = v.width() - 80.0
+    let inner = if avail > 728.0 { 728.0 } else if avail < 360.0 { 360.0 } else { avail }
+    inner - 58.0
+}
+
+/// Draws the legend swatches row used in the fixed-height tooltip readout bar.
+priv fn ch_draw_avg_legend(
+    mut v: ui.View<Msg>,
+    key: str,
+    series_lbl: str,
+    series_col: ui.Color,
+    avg7_col: ui.Color,
+    avg30_col: ui.Color,
+    p: Palette,
+) {
+    let lbl_st = v.style(ui.Style {
+        color: .Some(p.ink_muted)
+        font: ui.Font.sized(10.5, ui.FACE_MEDIUM)
+    })
+    let s_st = v.style(ui.Style { bg: .Some(series_col), radius: 999.0 })
+    let w7_st = v.style(ui.Style { bg: .Some(avg7_col), radius: 1.0 })
+    let w30_st = v.style(ui.Style { bg: .Some(avg30_col), radius: 999.0 })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(22.0), align: .Center, gap: 10.0 }) { mut v =>
+        v.row("lg_s", ui.Box { w: .Hug, align: .Center, gap: 4.0 }) { mut v =>
+            v.rect("sw", ui.Box { w: .Fixed(8.0), h: .Fixed(8.0), style: s_st })
+            v.text("lb", series_lbl, lbl_st)
+        }
+        v.row("lg_7", ui.Box { w: .Hug, align: .Center, gap: 4.0 }) { mut v =>
+            v.rect("sw1", ui.Box { w: .Fixed(5.0), h: .Fixed(2.0), style: w7_st })
+            v.rect("sw2", ui.Box { w: .Fixed(5.0), h: .Fixed(2.0), style: w7_st })
+            v.text("lb", "7d avg", lbl_st)
+        }
+        v.row("lg_30", ui.Box { w: .Hug, align: .Center, gap: 4.0 }) { mut v =>
+            v.rect("d1", ui.Box { w: .Fixed(3.0), h: .Fixed(3.0), style: w30_st })
+            v.rect("d2", ui.Box { w: .Fixed(3.0), h: .Fixed(3.0), style: w30_st })
+            v.text("lb", "30d avg", lbl_st)
+        }
+    }
+}
+
+/// Home British Proficiency smooth line chart with 7d dashed & 30d dotted average lines,
+/// Y-axis labels (0, 50, 100), clickable point hit columns, and fixed-height tooltip readout bar.
+pub fn draw_proficiency_line_chart(
+    mut v: ui.View<Msg>,
+    p: Palette,
+    summary: domain.ProficiencyPeriodSummary,
+    hover_idx: i64,
+) {
+    let dom = domain.compute_proficiency_chart_domain()
+    let min_y = dom.min_y.to_f32()
+    let max_y = dom.max_y.to_f32()
+    let plot_w = ch_home_plot_w(mut v)
+    let plot_h: f32 = 128.0
+    let pad_x: f32 = 10.0
+    let pad_y: f32 = 10.0
+    let base_y = plot_h - pad_y
+    let n = summary.series.len()
+
+    let axis_st = v.style(ui.Style {
+        color: .Some(p.ink_muted)
+        font: ui.Font.sized(10.0, ui.FACE_MEDIUM)
+    })
+    let plot_box_st = v.style(ui.Style {
+        bg: .Some(p.bg_subtle)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 10.0
+        clip_children: true
+    })
+    let hit_st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(ui.Color.with_alpha(p.accent_primary, 0.07))
+    })
+    let hit_sel_st = v.style(ui.Style {
+        bg: .Some(ui.Color.with_alpha(p.accent_primary, 0.10))
+        hover_bg: .Some(ui.Color.with_alpha(p.accent_primary, 0.13))
+    })
+    let tip_bar_st = v.style(ui.Style {
+        bg: .Some(p.bg_subtle)
+        radius: 6.0
+        pad: ui.Insets.xy(10.0, 0.0)
+        clip_children: true
+    })
+    let tip_txt_st = v.style(ui.Style {
+        color: .Some(p.ink_secondary)
+        font: ui.Font.sized(11.0, ui.FACE_MEDIUM)
+    })
+    let tip_muted_st = v.style(ui.Style {
+        color: .Some(p.ink_muted)
+        font: ui.Font.sized(11.0, ui.FACE_REGULAR)
+    })
+
+    // Resolve tooltip text (zero CLS: fixed 22px bar always rendered)
+    let active_idx: i64 = if hover_idx >= 0 && hover_idx < n.to_i64() { hover_idx } else { -1 }
+    let tip_text = if active_idx >= 0 {
+        summary.series[active_idx.to_u64()].tooltip.clone()
+    } else {
+        let last_scored: i64 = -1
+        for i in 0..n {
+            if summary.series[i].score is .Some(_) {
+                last_scored = i.to_i64()
+            }
+        }
+        if last_scored >= 0 {
+            "${summary.series[last_scored.to_u64()].tooltip} · Click a point for details"
+        } else {
+            "Hover or click a point for details"
+        }
+    }
+
+    let line_col = p.accent_primary
+    let area_top = ui.Color.with_alpha(p.accent_primary, if p.dark { 0.24 } else { 0.18 })
+    let area_bot = ui.Color.with_alpha(p.accent_primary, 0.01)
+    let grid_col = ui.Color.with_alpha(p.border_strong, 0.45)
+    let avg7_col = p.accent_warm
+    let avg30_col = p.ink_muted
+    let dot_ring_col = p.bg_surface
+
+    // Precompute screen coordinates for scored points
+    let xs: Vec<f32> = []
+    let ys: Vec<f32> = []
+    let has_pt: Vec<bool> = []
+    for i in 0..n {
+        xs.push(ch_map_x(i, n, plot_w, pad_x))
+        match summary.series[i].score {
+            .Some(sc) => {
+                ys.push(ch_map_y(sc.to_f32(), min_y, max_y, plot_h, pad_y))
+                has_pt.push(true)
+            }
+            .None => {
+                ys.push(base_y)
+                has_pt.push(false)
+            }
+        }
+    }
+
+    let week_avg = summary.week_avg_score
+    let month_avg = summary.month_avg_score
+
+    v.col("prof_chart", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+        // Main chart row: Y-axis column + layered plot stack
+        v.row("pc_main", ui.Box { w: .Fill, h: .Fixed(plot_h), align: .Center, gap: 8.0 }) { mut v =>
+            v.col("pc_yaxis", ui.Box { w: .Fixed(46.0), h: .Fixed(plot_h), align: .End, justify: .SpaceBetween, pad: ui.Insets.xy(0.0, 2.0) }) { mut v =>
+                v.text("y_max", "100", axis_st)
+                v.text("y_mid", "50", axis_st)
+                v.text("y_min", "0", axis_st)
+            }
+            v.stack("pc_stack", ui.Box { w: .Fixed(plot_w), h: .Fixed(plot_h), style: plot_box_st }) { mut v =>
+                v.canvas_static("pc_cv", ui.Size { w: plot_w, h: plot_h }) { mut c =>
+                    // Horizontal gridlines (0, 50, 100)
+                    let g_st = ui.canvas.StrokeStyle {
+                        width: 1.0
+                        ink: grid_col
+                        dash_period: 6.0
+                        dash_duty: 0.45
+                        caps: ui.CAP_DASH
+                    }
+                    let y0 = ch_map_y(0.0, min_y, max_y, plot_h, pad_y)
+                    let y50 = ch_map_y(50.0, min_y, max_y, plot_h, pad_y)
+                    let y100 = ch_map_y(100.0, min_y, max_y, plot_h, pad_y)
+                    c.line(ui.canvas.Pt.new(pad_x, y100), ui.canvas.Pt.new(plot_w - pad_x, y100), g_st)
+                    c.line(ui.canvas.Pt.new(pad_x, y50), ui.canvas.Pt.new(plot_w - pad_x, y50), g_st)
+                    c.line(ui.canvas.Pt.new(pad_x, y0), ui.canvas.Pt.new(plot_w - pad_x, y0), g_st)
+
+                    // 30-day dotted average reference line
+                    if month_avg is .Some(m_val) {
+                        let my = ch_map_y(m_val.to_f32(), min_y, max_y, plot_h, pad_y)
+                        c.line(
+                            ui.canvas.Pt.new(pad_x, my),
+                            ui.canvas.Pt.new(plot_w - pad_x, my),
+                            ui.canvas.StrokeStyle {
+                                width: 1.4
+                                ink: avg30_col
+                                dash_period: 5.0
+                                dash_duty: 0.25
+                                caps: ui.CAP_DASH | ui.CAP_ROUND
+                            },
+                        )
+                    }
+
+                    // 7-day dashed average reference line
+                    if week_avg is .Some(w_val) {
+                        let wy = ch_map_y(w_val.to_f32(), min_y, max_y, plot_h, pad_y)
+                        c.line(
+                            ui.canvas.Pt.new(pad_x, wy),
+                            ui.canvas.Pt.new(plot_w - pad_x, wy),
+                            ui.canvas.StrokeStyle {
+                                width: 1.5
+                                ink: avg7_col
+                                dash_period: 10.0
+                                dash_duty: 0.55
+                                caps: ui.CAP_DASH
+                            },
+                        )
+                    }
+
+                    // Active point vertical crosshair
+                    if active_idx >= 0 {
+                        let ax = xs[active_idx.to_u64()]
+                        c.line(
+                            ui.canvas.Pt.new(ax, pad_y),
+                            ui.canvas.Pt.new(ax, base_y),
+                            ui.canvas.StrokeStyle {
+                                width: 1.0
+                                ink: ui.Color.with_alpha(line_col, 0.40)
+                            },
+                        )
+                    }
+
+                    // Gradient area fill between consecutive scored points
+                    let prev_idx: i64 = -1
+                    for i in 0..n {
+                        if !has_pt[i] { continue }
+                        if prev_idx >= 0 {
+                            let pi = prev_idx.to_u64()
+                            ch_draw_area_quad(mut c, xs[pi], ys[pi], xs[i], ys[i], base_y, area_top, area_bot)
+                        }
+                        prev_idx = i.to_i64()
+                    }
+
+                    // Smooth cubic Bezier curve connecting scored points
+                    let curve_st = ui.canvas.StrokeStyle {
+                        width: 2.2
+                        ink: line_col
+                        caps: ui.CAP_ROUND
+                    }
+                    let prev_c: i64 = -1
+                    for i in 0..n {
+                        if !has_pt[i] { continue }
+                        if prev_c >= 0 {
+                            let pi = prev_c.to_u64()
+                            ch_draw_smooth_seg(mut c, xs[pi], ys[pi], xs[i], ys[i], curve_st)
+                        }
+                        prev_c = i.to_i64()
+                    }
+
+                    // Data point dots
+                    for i in 0..n {
+                        if !has_pt[i] { continue }
+                        let is_act = i.to_i64() == active_idx
+                        if is_act {
+                            ch_draw_ring(mut c, xs[i], ys[i], 6.5, 1.8, ui.Color.with_alpha(line_col, 0.45))
+                            ch_draw_dot(mut c, xs[i], ys[i], 4.2, dot_ring_col)
+                            ch_draw_dot(mut c, xs[i], ys[i], 3.0, line_col)
+                        } else {
+                            ch_draw_dot(mut c, xs[i], ys[i], 2.6, line_col)
+                        }
+                    }
+                }
+
+                // Transparent interactive hit columns across the full plot height
+                if n > 0 {
+                    v.row("pc_hits", ui.Box { w: .Fill, h: .Fixed(plot_h), gap: 0.0 }) { mut v =>
+                        for i in 0..n {
+                            let is_sel = i.to_i64() == active_idx
+                            v.col_ix(i, ui.Box { w: .Fill, h: .Fixed(plot_h), style: if is_sel { hit_sel_st } else { hit_st } }) { mut v =>
+                                v.on_click(Msg.SetHomeProfHover(i.to_i64()))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // X-axis first/mid/last date labels
+        if n > 0 {
+            let first_l = summary.series[0].label.clone()
+            let mid_l = summary.series[n / 2].label.clone()
+            let last_l = summary.series[n - 1].label.clone()
+            v.row("pc_xaxis", ui.Box { w: .Fill, h: .Fixed(14.0), align: .Center, pad: ui.Insets { left: 54.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
+                v.text("x_0", first_l, axis_st)
+                v.space()
+                v.text("x_m", mid_l, axis_st)
+                v.space()
+                v.text("x_n", last_l, axis_st)
+            }
+        } else {
+            v.row("pc_xaxis", ui.Box { w: .Fill, h: .Fixed(14.0) }) { mut _v => {} }
+        }
+
+        // Fixed-height tooltip readout bar + legend (zero CLS)
+        v.row("pc_tip", ui.Box { w: .Fill, h: .Fixed(22.0), align: .Center, gap: 8.0, style: tip_bar_st }) { mut v =>
+            v.text("tip_l", tip_text, if active_idx >= 0 { tip_txt_st } else { tip_muted_st })
+            v.space()
+            ch_draw_avg_legend(mut v, "pc_lg", "Score", line_col, avg7_col, avg30_col, p)
+        }
+    }
+}
+
+/// Home Practice Duration smooth line chart with 7d dashed & 30d dotted average lines,
+/// formatted duration Y-axis labels, clickable point hit columns, and fixed-height tooltip bar.
+pub fn draw_duration_line_chart(
+    mut v: ui.View<Msg>,
+    p: Palette,
+    summary: domain.DurationPeriodSummary,
+    hover_idx: i64,
+) {
+    let dom = domain.compute_duration_chart_domain(summary)
+    let min_y = dom.min_y.to_f32()
+    let max_y = dom.max_y.to_f32()
+    let mid_tick = if dom.ticks.len() >= 2 { dom.ticks[1] } else { dom.max_y / 2 }
+    let plot_w = ch_home_plot_w(mut v)
+    let plot_h: f32 = 128.0
+    let pad_x: f32 = 10.0
+    let pad_y: f32 = 10.0
+    let base_y = plot_h - pad_y
+    let n = summary.series.len()
+
+    let axis_st = v.style(ui.Style {
+        color: .Some(p.ink_muted)
+        font: ui.Font.sized(10.0, ui.FACE_MEDIUM)
+    })
+    let plot_box_st = v.style(ui.Style {
+        bg: .Some(p.bg_subtle)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 10.0
+        clip_children: true
+    })
+    let hit_st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(ui.Color.with_alpha(p.accent_warm, 0.08))
+    })
+    let hit_sel_st = v.style(ui.Style {
+        bg: .Some(ui.Color.with_alpha(p.accent_warm, 0.11))
+        hover_bg: .Some(ui.Color.with_alpha(p.accent_warm, 0.14))
+    })
+    let tip_bar_st = v.style(ui.Style {
+        bg: .Some(p.bg_subtle)
+        radius: 6.0
+        pad: ui.Insets.xy(10.0, 0.0)
+        clip_children: true
+    })
+    let tip_txt_st = v.style(ui.Style {
+        color: .Some(p.ink_secondary)
+        font: ui.Font.sized(11.0, ui.FACE_MEDIUM)
+    })
+    let tip_muted_st = v.style(ui.Style {
+        color: .Some(p.ink_muted)
+        font: ui.Font.sized(11.0, ui.FACE_REGULAR)
+    })
+
+    let active_idx: i64 = if hover_idx >= 0 && hover_idx < n.to_i64() { hover_idx } else { -1 }
+    let tip_text = if active_idx >= 0 {
+        summary.series[active_idx.to_u64()].tooltip.clone()
+    } else if n > 0 {
+        "${summary.series[n - 1].tooltip} · Click a point for details"
+    } else {
+        "Hover or click a point for details"
+    }
+
+    let line_col = p.accent_warm
+    let area_top = ui.Color.with_alpha(p.accent_warm, if p.dark { 0.24 } else { 0.18 })
+    let area_bot = ui.Color.with_alpha(p.accent_warm, 0.01)
+    let grid_col = ui.Color.with_alpha(p.border_strong, 0.45)
+    let avg7_col = p.accent_primary
+    let avg30_col = p.ink_muted
+    let dot_ring_col = p.bg_surface
+
+    let xs: Vec<f32> = []
+    let ys: Vec<f32> = []
+    for i in 0..n {
+        xs.push(ch_map_x(i, n, plot_w, pad_x))
+        ys.push(ch_map_y(summary.series[i].seconds.to_f32(), min_y, max_y, plot_h, pad_y))
+    }
+
+    let week_avg = summary.week_avg_sec
+    let month_avg = summary.month_avg_sec
+    let y_max_lbl = domain.format_duration(dom.max_y)
+    let y_mid_lbl = domain.format_duration(mid_tick)
+    let y_min_lbl = domain.format_duration(dom.min_y)
+
+    v.col("dur_chart", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+        v.row("dc_main", ui.Box { w: .Fill, h: .Fixed(plot_h), align: .Center, gap: 8.0 }) { mut v =>
+            v.col("dc_yaxis", ui.Box { w: .Fixed(46.0), h: .Fixed(plot_h), align: .End, justify: .SpaceBetween, pad: ui.Insets.xy(0.0, 2.0) }) { mut v =>
+                v.text("y_max", y_max_lbl, axis_st)
+                v.text("y_mid", y_mid_lbl, axis_st)
+                v.text("y_min", y_min_lbl, axis_st)
+            }
+            v.stack("dc_stack", ui.Box { w: .Fixed(plot_w), h: .Fixed(plot_h), style: plot_box_st }) { mut v =>
+                v.canvas_static("dc_cv", ui.Size { w: plot_w, h: plot_h }) { mut c =>
+                    let g_st = ui.canvas.StrokeStyle {
+                        width: 1.0
+                        ink: grid_col
+                        dash_period: 6.0
+                        dash_duty: 0.45
+                        caps: ui.CAP_DASH
+                    }
+                    let gy0 = ch_map_y(min_y, min_y, max_y, plot_h, pad_y)
+                    let gym = ch_map_y(mid_tick.to_f32(), min_y, max_y, plot_h, pad_y)
+                    let gy1 = ch_map_y(max_y, min_y, max_y, plot_h, pad_y)
+                    c.line(ui.canvas.Pt.new(pad_x, gy1), ui.canvas.Pt.new(plot_w - pad_x, gy1), g_st)
+                    c.line(ui.canvas.Pt.new(pad_x, gym), ui.canvas.Pt.new(plot_w - pad_x, gym), g_st)
+                    c.line(ui.canvas.Pt.new(pad_x, gy0), ui.canvas.Pt.new(plot_w - pad_x, gy0), g_st)
+
+                    // 30d dotted average line
+                    if month_avg > 0 {
+                        let my = ch_map_y(month_avg.to_f32(), min_y, max_y, plot_h, pad_y)
+                        c.line(
+                            ui.canvas.Pt.new(pad_x, my),
+                            ui.canvas.Pt.new(plot_w - pad_x, my),
+                            ui.canvas.StrokeStyle {
+                                width: 1.4
+                                ink: avg30_col
+                                dash_period: 5.0
+                                dash_duty: 0.25
+                                caps: ui.CAP_DASH | ui.CAP_ROUND
+                            },
+                        )
+                    }
+
+                    // 7d dashed average line
+                    if week_avg > 0 {
+                        let wy = ch_map_y(week_avg.to_f32(), min_y, max_y, plot_h, pad_y)
+                        c.line(
+                            ui.canvas.Pt.new(pad_x, wy),
+                            ui.canvas.Pt.new(plot_w - pad_x, wy),
+                            ui.canvas.StrokeStyle {
+                                width: 1.5
+                                ink: avg7_col
+                                dash_period: 10.0
+                                dash_duty: 0.55
+                                caps: ui.CAP_DASH
+                            },
+                        )
+                    }
+
+                    // Active point crosshair
+                    if active_idx >= 0 {
+                        let ax = xs[active_idx.to_u64()]
+                        c.line(
+                            ui.canvas.Pt.new(ax, pad_y),
+                            ui.canvas.Pt.new(ax, base_y),
+                            ui.canvas.StrokeStyle {
+                                width: 1.0
+                                ink: ui.Color.with_alpha(line_col, 0.40)
+                            },
+                        )
+                    }
+
+                    // Area fill
+                    if n >= 2 {
+                        for i in 1..n {
+                            ch_draw_area_quad(mut c, xs[i - 1], ys[i - 1], xs[i], ys[i], base_y, area_top, area_bot)
+                        }
+                        // Smooth line
+                        let curve_st = ui.canvas.StrokeStyle {
+                            width: 2.2
+                            ink: line_col
+                            caps: ui.CAP_ROUND
+                        }
+                        for i in 1..n {
+                            ch_draw_smooth_seg(mut c, xs[i - 1], ys[i - 1], xs[i], ys[i], curve_st)
+                        }
+                    }
+
+                    // Dots
+                    for i in 0..n {
+                        let is_act = i.to_i64() == active_idx
+                        if is_act {
+                            ch_draw_ring(mut c, xs[i], ys[i], 6.5, 1.8, ui.Color.with_alpha(line_col, 0.45))
+                            ch_draw_dot(mut c, xs[i], ys[i], 4.2, dot_ring_col)
+                            ch_draw_dot(mut c, xs[i], ys[i], 3.0, line_col)
+                        } else {
+                            ch_draw_dot(mut c, xs[i], ys[i], 2.6, line_col)
+                        }
+                    }
+                }
+
+                if n > 0 {
+                    v.row("dc_hits", ui.Box { w: .Fill, h: .Fixed(plot_h), gap: 0.0 }) { mut v =>
+                        for i in 0..n {
+                            let is_sel = i.to_i64() == active_idx
+                            v.col_ix(i, ui.Box { w: .Fill, h: .Fixed(plot_h), style: if is_sel { hit_sel_st } else { hit_st } }) { mut v =>
+                                v.on_click(Msg.SetHomeDurHover(i.to_i64()))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if n > 0 {
+            let first_l = summary.series[0].label.clone()
+            let mid_l = summary.series[n / 2].label.clone()
+            let last_l = summary.series[n - 1].label.clone()
+            v.row("dc_xaxis", ui.Box { w: .Fill, h: .Fixed(14.0), align: .Center, pad: ui.Insets { left: 54.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
+                v.text("x_0", first_l, axis_st)
+                v.space()
+                v.text("x_m", mid_l, axis_st)
+                v.space()
+                v.text("x_n", last_l, axis_st)
+            }
+        } else {
+            v.row("dc_xaxis", ui.Box { w: .Fill, h: .Fixed(14.0) }) { mut _v => {} }
+        }
+
+        v.row("dc_tip", ui.Box { w: .Fill, h: .Fixed(22.0), align: .Center, gap: 8.0, style: tip_bar_st }) { mut v =>
+            v.text("tip_l", tip_text, if active_idx >= 0 { tip_txt_st } else { tip_muted_st })
+            v.space()
+            ch_draw_avg_legend(mut v, "dc_lg", "Duration", line_col, avg7_col, avg30_col, p)
+        }
+    }
+}
+
+/// Helper to draw a sparkline canvas from chronological scores.
+priv fn ch_draw_sparkline_canvas(
+    mut v: ui.View<Msg>,
+    key: str,
+    scores: [i64],
+    highlight_chrono_idx: i64,
+    w: f32,
+    h: f32,
+    line_col: ui.Color,
+    p: Palette,
+) {
+    let dom = domain.compute_sparkline_y_domain(scores)
+    let min_y = dom.min_y.to_f32()
+    let max_y = dom.max_y.to_f32()
+    let pad_x: f32 = 5.0
+    let pad_y: f32 = 5.0
+    let base_y = h - pad_y
+    let n = scores.len()
+    let area_top = ui.Color.with_alpha(line_col, if p.dark { 0.22 } else { 0.16 })
+    let area_bot = ui.Color.with_alpha(line_col, 0.01)
+    let dot_ring = p.bg_surface
+
+    let xs: Vec<f32> = []
+    let ys: Vec<f32> = []
+    for i in 0..n {
+        xs.push(ch_map_x(i, n, w, pad_x))
+        ys.push(ch_map_y(scores[i].to_f32(), min_y, max_y, h, pad_y))
+    }
+
+    let box_st = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 6.0
+        clip_children: true
+    })
+
+    v.canvas_static_styled(key, ui.Size { w, h }, box_st) { mut c =>
+        if n == 0 {
+            c.line(
+                ui.canvas.Pt.new(pad_x, h * 0.5),
+                ui.canvas.Pt.new(w - pad_x, h * 0.5),
+                ui.canvas.StrokeStyle {
+                    width: 1.0
+                    ink: ui.Color.with_alpha(p.ink_muted, 0.35)
+                    dash_period: 4.0
+                    dash_duty: 0.45
+                    caps: ui.CAP_DASH
+                },
+            )
+        } else if n == 1 {
+            ch_draw_dot(mut c, xs[0], ys[0], 3.2, line_col)
+        } else {
+            // Limit area triangles gracefully to stay well under CTX_TRIS (128)
+            if n <= 48 {
+                for i in 1..n {
+                    ch_draw_area_quad(mut c, xs[i - 1], ys[i - 1], xs[i], ys[i], base_y, area_top, area_bot)
+                }
+            }
+            let st = ui.canvas.StrokeStyle {
+                width: 1.8
+                ink: line_col
+                caps: ui.CAP_ROUND
+            }
+            for i in 1..n {
+                ch_draw_smooth_seg(mut c, xs[i - 1], ys[i - 1], xs[i], ys[i], st)
+            }
+            for i in 0..n {
+                let is_hi = i.to_i64() == highlight_chrono_idx
+                if is_hi {
+                    ch_draw_ring(mut c, xs[i], ys[i], 4.8, 1.4, ui.Color.with_alpha(line_col, 0.5))
+                    ch_draw_dot(mut c, xs[i], ys[i], 3.0, dot_ring)
+                    ch_draw_dot(mut c, xs[i], ys[i], 2.2, line_col)
+                } else {
+                    ch_draw_dot(mut c, xs[i], ys[i], 1.8, line_col)
+                }
+            }
+        }
+    }
+}
+
+/// Session AI panel score trend sparkline with delta badge, Best pill, and optional history pager.
+/// Note: `active_idx` follows `AppState.clip_analysis_history_idx` (0 = newest, count - 1 = oldest).
+pub fn draw_score_trend_sparkline(
+    mut v: ui.View<Msg>,
+    p: Palette,
+    trend: domain.ClipScoreTrend,
+    active_idx: u64,
+    show_pager: bool,
+) {
+    let (d_bg, d_fg) = ch_delta_colors(p, trend.delta)
+    let d_lbl = ch_fmt_delta(trend.delta)
+    let line_col = if trend.delta > 0 { p.rate_clean } else if trend.delta < 0 { p.accent_warm } else { p.accent_primary }
+    let safe_active = if trend.count == 0 {
+        0u64
+    } else if active_idx >= trend.count {
+        trend.count - 1
+    } else {
+        active_idx
+    }
+    let chrono_hi: i64 = if trend.count > 0 { (trend.count - 1 - safe_active).to_i64() } else { -1 }
+
+    let tray_st = v.style(ui.Style {
+        bg: .Some(p.bg_subtle)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 8.0
+        pad: ui.Insets.xy(2.0, 2.0)
+    })
+    let pg_btn_st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(p.bg_hover)
+        radius: 5.0
+    })
+    let pg_txt_st = v.style(ui.Style {
+        color: .Some(p.ink_primary)
+        font: ui.Font.sized(12.0, ui.FACE_BOLD)
+    })
+    let pg_dis_st = v.style(ui.Style {
+        color: .Some(p.ink_weak)
+        font: ui.Font.sized(12.0, ui.FACE_BOLD)
+    })
+    let pg_cnt_st = v.style(ui.Style {
+        color: .Some(p.ink_muted)
+        font: ui.Font.sized(11.0, ui.FACE_MEDIUM)
+    })
+
+    let prev_target = if safe_active > 0 { safe_active - 1 } else { 0 }
+    let next_target = if safe_active + 1 < trend.count { safe_active + 1 } else { safe_active }
+
+    v.col("sc_trend", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+        v.row("st_top", ui.Box { w: .Fill, h: .Fixed(26.0), align: .Center, gap: 6.0 }) { mut v =>
+            ch_pill(mut v, "st_delta", d_lbl, d_bg, d_fg)
+            ch_pill(mut v, "st_best", "Best ${trend.best}", p.accent_soft, p.accent_primary)
+            v.space()
+            if show_pager && trend.count > 1 {
+                v.row("st_pg", ui.Box { w: .Hug, h: .Fixed(24.0), align: .Center, gap: 2.0, style: tray_st }) { mut v =>
+                    ch_btn(
+                        mut v,
+                        "pg_l",
+                        "<",
+                        .Fixed(22.0),
+                        .Fixed(20.0),
+                        pg_btn_st,
+                        if safe_active > 0 { pg_txt_st } else { pg_dis_st },
+                        Msg.SetClipAnalysisHistoryIdx(prev_target),
+                    )
+                    v.text("pg_c", "${safe_active + 1} / ${trend.count}", pg_cnt_st)
+                    ch_btn(
+                        mut v,
+                        "pg_r",
+                        ">",
+                        .Fixed(22.0),
+                        .Fixed(20.0),
+                        pg_btn_st,
+                        if safe_active + 1 < trend.count { pg_txt_st } else { pg_dis_st },
+                        Msg.SetClipAnalysisHistoryIdx(next_target),
+                    )
+                }
+            }
+        }
+        let spark_w: f32 = 360.0
+        let spark_h: f32 = 38.0
+        ch_draw_sparkline_canvas(mut v, "st_sp", trend.scores, chrono_hi, spark_w, spark_h, line_col, p)
+    }
+}
+
+/// Compact inline sparkline + "latest / best" label for Library Accents tab cards.
+pub fn draw_compact_accent_sparkline(
+    mut v: ui.View<Msg>,
+    p: Palette,
+    trend: domain.ClipScoreTrend,
+) {
+    let line_col = if trend.delta > 0 { p.rate_clean } else if trend.delta < 0 { p.accent_warm } else { p.accent_primary }
+    let lbl_st = v.style(ui.Style {
+        color: .Some(p.ink_secondary)
+        font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD)
+    })
+    let hi: i64 = if trend.count > 0 { (trend.count - 1).to_i64() } else { -1 }
+    v.row("ca_spark", ui.Box { w: .Hug, h: .Fixed(26.0), align: .Center, gap: 8.0 }) { mut v =>
+        ch_draw_sparkline_canvas(mut v, "ca_cv", trend.scores, hi, 88.0, 24.0, line_col, p)
+        v.text("ca_lb", "${trend.latest} / ${trend.best}", lbl_st)
+    }
+}
+
+/// Draws a single compact axis delta chip (e.g. "Vowels +2").
+priv fn ch_axis_delta_chip(
+    mut v: ui.View<Msg>,
+    key: str,
+    name: str,
+    delta: i64,
+    p: Palette,
+) {
+    let (bg, fg) = ch_delta_colors(p, delta)
+    let txt = if delta == 0 { "$name 0" } else { "$name ${ch_fmt_delta(delta)}" }
+    ch_pill(mut v, key, txt, bg, fg)
+}
+
+/// Free Speech Score History panel with chronological sparkline, clickable history pills,
+/// formatted timestamp, overall delta pill, and per-axis delta chips when a previous attempt exists.
+/// Note: `active_idx` is the direct index into `analyses`; clicking pill `i` dispatches
+/// `Msg.SelectFreeHistory(n - 1 - i)` to match `state.blood`'s reverse-indexed `free_history_idx`.
+pub fn draw_free_speech_history_chart(
+    mut v: ui.View<Msg>,
+    p: Palette,
+    analyses: [domain.FreeSpeechAnalysisRecord],
+    active_idx: u64,
+) {
+    let n = analyses.len()
+    if n == 0 { return }
+    let safe_idx = if active_idx >= n { n - 1 } else { active_idx }
+    let rec = analyses[safe_idx]
+    let deltas = domain.compute_free_speech_deltas(analyses, safe_idx)
+
+    let hd_st = v.style(ui.Style {
+        color: .Some(p.ink_muted)
+        font: ui.Font.sized(10.5, ui.FACE_BOLD)
+    })
+    let ts_st = v.style(ui.Style {
+        color: .Some(p.ink_secondary)
+        font: ui.Font.sized(11.0, ui.FACE_MEDIUM)
+    })
+    let card_st = v.style(ui.Style {
+        bg: .Some(p.bg_subtle)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 10.0
+        pad: ui.Insets.all(10.0)
+    })
+    let pill_act = v.style(ui.Style {
+        bg: .Some(p.accent_soft)
+        hover_bg: .Some(p.accent_soft)
+        border: .Some(p.accent_primary)
+        border_w: 1.0
+        radius: 999.0
+        pad: ui.Insets.xy(8.0, 0.0)
+    })
+    let pill_idl = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        hover_bg: .Some(p.bg_hover)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 999.0
+        pad: ui.Insets.xy(8.0, 0.0)
+    })
+    let pill_act_t = v.style(ui.Style {
+        color: .Some(p.accent_primary)
+        font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD)
+    })
+    let pill_idl_t = v.style(ui.Style {
+        color: .Some(p.ink_secondary)
+        font: ui.Font.sized(11.0, ui.FACE_MEDIUM)
+    })
+
+    let scores: Vec<i64> = []
+    for a in analyses {
+        scores.push(a.overall_score)
+    }
+
+    let avail = v.width() - 526.0
+    let spark_w = if avail > 498.0 { 498.0 } else if avail < 240.0 { 240.0 } else { avail }
+
+    v.col("fs_hist_chart", ui.Box { w: .Fill, gap: 8.0, style: card_st }) { mut v =>
+        // Header row: SCORE HISTORY + timestamp + overall delta pill
+        v.row("fsh_hd", ui.Box { w: .Fill, h: .Fixed(22.0), align: .Center, gap: 8.0 }) { mut v =>
+            v.text("fsh_t", "SCORE HISTORY", hd_st)
+            v.text("fsh_ts", domain.format_timestamp_short(rec.created_at), ts_st)
+            v.space()
+            if deltas is .Some(d) {
+                let (dbg, dfg) = ch_delta_colors(p, d.overall)
+                ch_pill(mut v, "fsh_ovd", "${ch_fmt_delta(d.overall)} pts", dbg, dfg)
+            }
+        }
+
+        // Chronological score sparkline
+        ch_draw_sparkline_canvas(mut v, "fsh_cv", scores, safe_idx.to_i64(), spark_w, 48.0, p.accent_primary, p)
+
+        // Clickable history pills (show most recent up to 6 attempts to prevent horizontal overflow)
+        let start_i: u64 = if n > 6 { n - 6 } else { 0 }
+        v.row("fsh_pills", ui.Box { w: .Fill, h: .Fixed(26.0), align: .Center, gap: 6.0 }) { mut v =>
+            for i in start_i..n {
+                let is_act = i == safe_idx
+                let lbl = "#${i + 1} · ${analyses[i].overall_score}"
+                let rev_target = n - 1 - i
+                ch_btn(
+                    mut v,
+                    "fp_$i",
+                    lbl,
+                    .Hug,
+                    .Fixed(24.0),
+                    if is_act { pill_act } else { pill_idl },
+                    if is_act { pill_act_t } else { pill_idl_t },
+                    Msg.SelectFreeHistory(rev_target),
+                )
+            }
+        }
+
+        // Per-axis delta chips when a previous analysis exists
+        if deltas is .Some(d) {
+            v.row("fsh_ax", ui.Box { w: .Fill, h: .Fixed(22.0), align: .Center, gap: 6.0 }) { mut v =>
+                ch_axis_delta_chip(mut v, "ad_v", "Vowels", d.vowels, p)
+                ch_axis_delta_chip(mut v, "ad_c", "Consonants", d.consonants_and_non_rhoticity, p)
+                ch_axis_delta_chip(mut v, "ad_s", "Stress", d.stress_and_weak_forms, p)
+                ch_axis_delta_chip(mut v, "ad_l", "Linking", d.linking_and_rhythm, p)
+                ch_axis_delta_chip(mut v, "ad_i", "Intonation", d.intonation, p)
+            }
+        }
+    }
+}
+
+/// Polished 28-day activity heatmap (2 rows × 14 columns) matching `02-home-seeded-dark.png`
+/// and `03-home-seeded-light.png`: crisp 12×12 rounded cells (`radius: 3.0`, `gap: 4.0`),
+/// subtle empty-cell border for contrast, aligned `28d` label, and optional `Less · More` legend.
+/// Fixed row height guarantees zero CLS.
+pub fn draw_heatmap_28_chart(
+    mut v: ui.View<Msg>,
+    p: Palette,
+    counts: [i64],
+    show_legend: bool,
+) {
+    let empty_border = ui.Color.with_alpha(p.border_strong, if p.dark { 0.42 } else { 0.55 })
+    let floor_border = ui.Color.with_alpha(p.heat_target, if p.dark { 0.35 } else { 0.25 })
+    let target_border = ui.Color.with_alpha(p.accent_hover, if p.dark { 0.45 } else { 0.22 })
+
+    let empty_st = v.style(ui.Style {
+        bg: .Some(p.heat_empty)
+        border: .Some(empty_border)
+        border_w: 1.0
+        radius: 3.0
+    })
+    let floor_st = v.style(ui.Style {
+        bg: .Some(p.heat_floor)
+        border: .Some(floor_border)
+        border_w: 1.0
+        radius: 3.0
+    })
+    let target_st = v.style(ui.Style {
+        bg: .Some(p.heat_target)
+        border: .Some(target_border)
+        border_w: 1.0
+        radius: 3.0
+    })
+    let lbl_st = v.style(ui.Style {
+        color: .Some(p.ink_muted)
+        font: ui.Font.sized(11.0, ui.FACE_MEDIUM)
+    })
+    let leg_st = v.style(ui.Style {
+        color: .Some(p.ink_weak)
+        font: ui.Font.sized(10.0, ui.FACE_MEDIUM)
+    })
+    let leg_empty = v.style(ui.Style {
+        bg: .Some(p.heat_empty)
+        border: .Some(empty_border)
+        border_w: 1.0
+        radius: 2.0
+    })
+    let leg_floor = v.style(ui.Style { bg: .Some(p.heat_floor), radius: 2.0 })
+    let leg_target = v.style(ui.Style { bg: .Some(p.heat_target), radius: 2.0 })
+
+    let cell: f32 = 12.0
+    let gap: f32 = 4.0
+    let grid_h: f32 = cell * 2.0 + gap
+    let n = counts.len()
+
+    v.row("hm28_bar", ui.Box {
+        w: if show_legend { .Fill } else { .Hug }
+        h: .Fixed(grid_h + 2.0)
+        align: .Center
+        gap: 10.0
+    }) { mut v =>
+        v.row("hm28_lbl_box", ui.Box { w: .Fixed(26.0), h: .Fixed(grid_h), align: .Center, justify: .Start }) { mut v =>
+            v.text("hm28_lbl", "28d", lbl_st)
+        }
+        v.col("hm28_grid", ui.Box { w: .Hug, h: .Fixed(grid_h), gap }) { mut v =>
+            v.row("hm28_r1", ui.Box { w: .Hug, h: .Fixed(cell), gap }) { mut v =>
+                for i in 0..14u64 {
+                    let cnt = if i < n { counts[i] } else { 0 }
+                    let st = if cnt >= 2 { target_st } else if cnt == 1 { floor_st } else { empty_st }
+                    v.rect("hm1_$i", ui.Box { w: .Fixed(cell), h: .Fixed(cell), style: st })
+                }
+            }
+            v.row("hm28_r2", ui.Box { w: .Hug, h: .Fixed(cell), gap }) { mut v =>
+                for i in 14..28u64 {
+                    let cnt = if i < n { counts[i] } else { 0 }
+                    let st = if cnt >= 2 { target_st } else if cnt == 1 { floor_st } else { empty_st }
+                    v.rect("hm2_$i", ui.Box { w: .Fixed(cell), h: .Fixed(cell), style: st })
+                }
+            }
+        }
+        if show_legend {
+            v.space()
+            v.row("hm28_leg", ui.Box { w: .Hug, h: .Fixed(grid_h), align: .Center, gap: 4.0 }) { mut v =>
+                v.text("lg_less", "Less", leg_st)
+                v.rect("lg_0", ui.Box { w: .Fixed(9.0), h: .Fixed(9.0), style: leg_empty })
+                v.rect("lg_1", ui.Box { w: .Fixed(9.0), h: .Fixed(9.0), style: leg_floor })
+                v.rect("lg_2", ui.Box { w: .Fixed(9.0), h: .Fixed(9.0), style: leg_target })
+                v.text("lg_more", "More", leg_st)
+            }
+        }
+    }
+}
+
+/// Convenience wrapper computing the last 28 days of counts directly from `DailyActivity`.
+pub fn draw_heatmap_28_from_activity(
+    mut v: ui.View<Msg>,
+    p: Palette,
+    activity: [domain.DailyActivity],
+    today_key: str,
+    show_legend: bool,
+) {
+    let counts: Vec<i64> = []
+    for idx in 0..28i64 {
+        let dk = domain.add_days_to_key(today_key, idx - 27)
+        let cnt: i64 = 0
+        for act in activity {
+            if act.date == dk {
+                let sess = act.sessions_completed + act.sprints_completed
+                cnt = if sess > 0 { sess } else if act.active_seconds > 0 { 1 } else { 0 }
+                break
+            }
+        }
+        counts.push(cnt)
+    }
+    draw_heatmap_28_chart(mut v, p, counts, show_legend)
+}

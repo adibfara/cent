@@ -4,7 +4,7 @@ pub struct StorageError {
     pub message: str
 }
 
-/// Complete local state snapshot (mirrored to SQLite and JSON backups).
+/// Complete local state snapshot persisted as atomic JSON.
 pub struct AppSnapshot {
     pub schema_version: i64 = 1
     pub updated_at: i64 = 0
@@ -19,6 +19,9 @@ pub struct AppSnapshot {
     pub free_speech_analyses: Vec<domain.FreeSpeechAnalysisRecord> = []
     pub hidden_clip_ids: Vec<str> = []
     pub clip_text_overrides: Vec<domain.ClipTextOverrideRecord> = []
+    pub clip_srs: Vec<domain.ClipSrsRecord> = []
+    pub clip_reference_maps: Vec<domain.ClipReferenceMapRecord> = []
+    pub audio_recordings: Vec<domain.AudioRecording> = []
 }
 
 priv fn esc(s: str) -> str {
@@ -52,12 +55,54 @@ priv fn features_json(feats: [domain.FeatureTag]) -> str {
     out
 }
 
-/// Export an `AppSnapshot` to portable JSON (compatible with web backup re-import).
+priv fn str_vec_json(items: [str]) -> str {
+    let out = "["
+    for i in 0..items.len() {
+        if i > 0 { out.push(",") }
+        out.push("\"${esc(items[i])}\"")
+    }
+    out.push("]")
+    out
+}
+
+priv fn matches_json(groups: [domain.FeatureMatchGroup]) -> str {
+    let out = "{"
+    for i in 0..groups.len() {
+        if i > 0 { out.push(",") }
+        out.push("\"${groups[i].feature.slug()}\":${str_vec_json(groups[i].words)}")
+    }
+    out.push("}")
+    out
+}
+
+priv fn srs_json(srs: domain.SrsState) -> str {
+    let hist = "["
+    for i in 0..srs.history.len() {
+        if i > 0 { hist.push(",") }
+        let h = srs.history[i]
+        hist.push("{\"at\":${h.at},\"rating\":\"${h.rating.as_str()}\"}")
+    }
+    hist.push("]")
+    "{\"intervalDays\":${srs.interval},\"ease\":${srs.ease},\"repetitions\":${srs.repetitions},\"dueAt\":${srs.due_at},\"history\":$hist}"
+}
+
+priv fn has_non_default_srs(srs: domain.SrsState) -> bool {
+    srs.repetitions > 0 || srs.interval > 0 || srs.history.len() > 0 || srs.due_at > 0
+}
+
+/// Export an `AppSnapshot` to portable JSON (excludes secrets by default).
 pub fn export_snapshot_json(snap: AppSnapshot) -> str {
+    export_snapshot_json_with_secrets(snap, false)
+}
+
+/// Export an `AppSnapshot` to portable JSON with explicit control over including secrets.
+pub fn export_snapshot_json_with_secrets(snap: AppSnapshot, include_secrets: bool) -> str {
     let b = std.bytes.Bytes.with_capacity(4096)
+    let api_key_out = if include_secrets { snap.preferences.gemini_api_key } else { "" }
+    let refresh_tok_out = if include_secrets { snap.preferences.sync_refresh_token } else { "" }
     b.push_str("{\"schemaVersion\":${snap.schema_version},\"updatedAt\":${snap.updated_at},")
     b.push_str("\"userProgress\":{\"sessionCounter\":${snap.progress.session_counter},\"streakCount\":${snap.progress.streak_count},\"lastActiveDate\":${opt_str_json(snap.progress.last_active_date)}},")
-    b.push_str("\"preferences\":{\"theme\":\"${esc(snap.preferences.theme)}\",\"loopEnabled\":${if snap.preferences.loop_enabled { "true" } else { "false" }},\"playbackRate\":${snap.preferences.playback_rate},\"defaultSpeechTabMode\":\"${esc(snap.preferences.default_speech_tab_mode)}\",\"geminiApiKey\":\"${esc(snap.preferences.gemini_api_key)}\",\"geminiModelId\":\"${esc(snap.preferences.gemini_model_id)}\",\"geminiEvalModelId\":\"${esc(snap.preferences.gemini_eval_model_id)}\",\"geminiTranscriptionModelId\":\"${esc(snap.preferences.gemini_transcription_model_id)}\"},")
+    b.push_str("\"preferences\":{\"theme\":\"${esc(snap.preferences.theme)}\",\"loopEnabled\":${if snap.preferences.loop_enabled { "true" } else { "false" }},\"playbackRate\":${snap.preferences.playback_rate},\"defaultSpeechTabMode\":\"${esc(snap.preferences.default_speech_tab_mode)}\",\"durationByCard\":${if snap.preferences.duration_by_card { "true" } else { "false" }},\"freeSpeechTabMode\":\"${esc(snap.preferences.free_speech_tab_mode)}\",\"geminiApiKey\":\"${esc(api_key_out)}\",\"geminiModelId\":\"${esc(snap.preferences.gemini_model_id)}\",\"geminiEvalModelId\":\"${esc(snap.preferences.gemini_eval_model_id)}\",\"geminiTranscriptionModelId\":\"${esc(snap.preferences.gemini_transcription_model_id)}\",\"syncUid\":\"${esc(snap.preferences.sync_uid)}\",\"syncEmail\":\"${esc(snap.preferences.sync_email)}\",\"syncRefreshToken\":\"${esc(refresh_tok_out)}\"},")
 
     // dailyActivity
     b.push_str("\"dailyActivity\":[")
@@ -141,6 +186,102 @@ pub fn export_snapshot_json(snap: AppSnapshot) -> str {
         let ov = snap.clip_text_overrides[i]
         b.push_str("{\"clipId\":\"${esc(ov.clip_id)}\",\"transcript\":\"${esc(ov.transcript)}\",\"updatedAt\":${ov.updated_at}}")
     }
+    b.push_str("],")
+
+    // videoClips (custom clips only; corpus clips are bundled separately)
+    b.push_str("\"videoClips\":[")
+    let vc_count: u64 = 0
+    for i in 0..snap.clips.len() {
+        let c = snap.clips[i]
+        if !(c.source is .Custom) { continue }
+        if vc_count > 0 { b.push_byte(',') }
+        vc_count += 1
+        b.push_str("{\"id\":\"${esc(c.id)}\",\"source\":\"${c.source.as_str()}\",\"videoUrl\":\"${esc(c.video_url)}\",\"videoId\":${opt_str_json(c.video_id)},\"startSec\":${c.start_sec},\"endSec\":${c.end_sec},\"speaker\":${opt_str_json(c.speaker)},\"chapter\":${opt_str_json(c.chapter)},\"transcript\":${opt_str_json(c.transcript)},\"primaryFeat\":\"${c.primary_feat.slug()}\",\"secondaryFeats\":${features_json(c.secondary_feats)},\"matches\":${matches_json(c.matches)},\"listenFor\":${opt_str_json(c.listen_for)},\"triggerWords\":${str_vec_json(c.trigger_words)},\"srs\":${srs_json(c.srs)},\"createdAt\":${c.created_at},\"updatedAt\":${c.updated_at}}")
+    }
+    b.push_str("],")
+
+    // clipSrs (explicit records plus any practiced clip not yet mirrored in snap.clip_srs)
+    b.push_str("\"clipSrs\":[")
+    let exported_srs_ids: Set<str> = []
+    let srs_count: u64 = 0
+    for i in 0..snap.clip_srs.len() {
+        let rec = snap.clip_srs[i]
+        if srs_count > 0 { b.push_byte(',') }
+        srs_count += 1
+        exported_srs_ids.insert(rec.clip_id.clone())
+        let srs_val = domain.SrsState {
+            interval: rec.interval
+            ease: rec.ease
+            repetitions: rec.repetitions
+            due_at: rec.due_at
+            history: rec.history
+        }
+        b.push_str("{\"clipId\":\"${esc(rec.clip_id)}\",\"intervalDays\":${srs_val.interval},\"ease\":${srs_val.ease},\"repetitions\":${srs_val.repetitions},\"dueAt\":${srs_val.due_at},\"history\":")
+        b.push_str("[")
+        for hi in 0..srs_val.history.len() {
+            if hi > 0 { b.push_byte(',') }
+            let h = srs_val.history[hi]
+            b.push_str("{\"at\":${h.at},\"rating\":\"${h.rating.as_str()}\"}")
+        }
+        b.push_str("],\"updatedAt\":${rec.updated_at}}")
+    }
+    for i in 0..snap.clips.len() {
+        let c = snap.clips[i]
+        if exported_srs_ids.contains(c.id) || !has_non_default_srs(c.srs) { continue }
+        if srs_count > 0 { b.push_byte(',') }
+        srs_count += 1
+        exported_srs_ids.insert(c.id.clone())
+        b.push_str("{\"clipId\":\"${esc(c.id)}\",\"intervalDays\":${c.srs.interval},\"ease\":${c.srs.ease},\"repetitions\":${c.srs.repetitions},\"dueAt\":${c.srs.due_at},\"history\":[")
+        for hi in 0..c.srs.history.len() {
+            if hi > 0 { b.push_byte(',') }
+            let h = c.srs.history[hi]
+            b.push_str("{\"at\":${h.at},\"rating\":\"${h.rating.as_str()}\"}")
+        }
+        b.push_str("],\"updatedAt\":${c.updated_at}}")
+    }
+    b.push_str("],")
+
+    // clipReferenceMaps
+    b.push_str("\"clipReferenceMaps\":[")
+    for i in 0..snap.clip_reference_maps.len() {
+        if i > 0 { b.push_byte(',') }
+        let rec = snap.clip_reference_maps[i]
+        let rm = rec.reference_map
+        b.push_str("{\"clipId\":\"${esc(rec.clip_id)}\",\"promptVersion\":\"${esc(rec.prompt_version)}\",\"transcript\":\"${esc(rec.transcript)}\",\"modelId\":\"${esc(rec.model_id)}\",\"referenceMap\":{\"annotatedTranscript\":\"${esc(rm.annotated_transcript)}\",\"functionWords\":[")
+        for fi in 0..rm.function_words.len() {
+            if fi > 0 { b.push_byte(',') }
+            let fw = rm.function_words[fi]
+            b.push_str("{\"word\":\"${esc(fw.word)}\",\"context\":\"${esc(fw.context)}\",\"form\":\"${esc(fw.form)}\",\"heardAs\":\"${esc(fw.heard_as)}\"}")
+        }
+        b.push_str("],\"linkingBoundaries\":[")
+        for li in 0..rm.linking_boundaries.len() {
+            if li > 0 { b.push_byte(',') }
+            let lb = rm.linking_boundaries[li]
+            b.push_str("{\"pair\":\"${esc(lb.pair)}\",\"status\":\"${esc(lb.status)}\",\"heardAs\":\"${esc(lb.heard_as)}\"}")
+        }
+        b.push_str("],\"notableFeatures\":[")
+        for ni in 0..rm.notable_features.len() {
+            if ni > 0 { b.push_byte(',') }
+            let nf = rm.notable_features[ni]
+            b.push_str("{\"word\":\"${esc(nf.word)}\",\"feature\":\"${esc(nf.feature)}\",\"heardAs\":\"${esc(nf.heard_as)}\"}")
+        }
+        b.push_str("]},\"createdAt\":${rec.created_at},\"updatedAt\":${rec.updated_at}}")
+    }
+    b.push_str("],")
+
+    // audioRecordings
+    b.push_str("\"audioRecordings\":[")
+    for i in 0..snap.audio_recordings.len() {
+        if i > 0 { b.push_byte(',') }
+        let rec = snap.audio_recordings[i]
+        b.push_str("{\"id\":\"${esc(rec.id)}\",\"sessionId\":${opt_str_json(rec.session_id)},\"clipId\":${opt_str_json(rec.clip_id)},\"kind\":\"${esc(rec.kind)}\",\"prompt\":${opt_str_json(rec.prompt)},\"filePath\":\"${esc(rec.file_path)}\",\"durationSec\":${rec.duration_sec},\"selfChecks\":[")
+        for sci in 0..rec.self_checks.len() {
+            if sci > 0 { b.push_byte(',') }
+            let sc = rec.self_checks[sci]
+            b.push_str("{\"feature\":\"${sc.feature.slug()}\",\"rating\":\"${sc.rating.as_str()}\"}")
+        }
+        b.push_str("],\"createdAt\":${rec.created_at}}")
+    }
     b.push_str("]}")
     b.to_str() ?? "{}"
 }
@@ -180,6 +321,54 @@ priv fn j_bool(obj: std.json.Value, key: str, fallback: bool) -> bool {
     }
 }
 
+priv fn j_srs_history(obj: std.json.Value) -> Vec<domain.SrsHistoryEntry> {
+    let hist: Vec<domain.SrsHistoryEntry> = []
+    if obj.get_view("history") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let h = items.get(i)
+            hist.push(domain.SrsHistoryEntry {
+                at: j_i64(h, "at")
+                rating: domain.rating_from_str(j_str(h, "rating"))
+            })
+        }
+    }
+    hist
+}
+
+priv fn j_srs(obj: std.json.Value) -> domain.SrsState {
+    let interval = match obj.get_view("intervalDays") {
+        .Some(.Number(n)) => domain.round_f64_to_i64(std.num.parse_f64(n.text) ?? 0.0)
+        _ => j_i64(obj, "interval")
+    }
+    domain.SrsState {
+        interval
+        ease: j_f64(obj, "ease", 2.5)
+        repetitions: j_i64(obj, "repetitions")
+        due_at: j_i64(obj, "dueAt")
+        history: j_srs_history(obj)
+    }
+}
+
+priv fn j_matches(val: std.json.Value) -> Vec<domain.FeatureMatchGroup> {
+    let out: Vec<domain.FeatureMatchGroup> = []
+    if val is .Object { keys, values } {
+        for i in 0..keys.len() {
+            let slug = keys.get(i)
+            let .Some(feat) = domain.feature_from_slug(slug) else { continue }
+            let words: Vec<str> = []
+            if values.get(i) is .List { items } {
+                for j in 0..items.len() {
+                    if items.get(j) is .Str(w) { words.push(w.clone()) }
+                }
+            }
+            if words.len() > 0 {
+                out.push(domain.FeatureMatchGroup { feature: feat, words })
+            }
+        }
+    }
+    out
+}
+
 /// Import an `AppSnapshot` from JSON (supports legacy web backups and native exports).
 pub fn import_snapshot_json(raw_json: str) -> AppSnapshot fails { StorageError } {
     let root = std.json.decode_value_bytes(raw_json, 32) catch {
@@ -187,7 +376,7 @@ pub fn import_snapshot_json(raw_json: str) -> AppSnapshot fails { StorageError }
     }
     let snap = AppSnapshot {}
     snap.schema_version = j_i64(root, "schemaVersion")
-    if snap.schema_version == 0 { snap.schema_version = 1 }
+    if snap.schema_version == 0 { snap.schema_version = JSON_SCHEMA_VERSION }
     snap.updated_at = j_i64(root, "updatedAt")
 
     if root.get_view("userProgress") is .Some(up_v) {
@@ -203,19 +392,28 @@ pub fn import_snapshot_json(raw_json: str) -> AppSnapshot fails { StorageError }
         let pr = pr_v.to_owned()
         let th = j_str(pr, "theme")
         let st = j_str(pr, "defaultSpeechTabMode")
+        let fst = j_str(pr, "freeSpeechTabMode")
         let gkey = j_str(pr, "geminiApiKey")
         let gmod = j_str(pr, "geminiModelId")
         let gevm = j_str(pr, "geminiEvalModelId")
         let gtrm = j_str(pr, "geminiTranscriptionModelId")
+        let suid = j_str(pr, "syncUid")
+        let semail = j_str(pr, "syncEmail")
+        let sref = j_str(pr, "syncRefreshToken")
         snap.preferences = domain.UserPreferences {
             theme: if th.is_empty() { "dark" } else { th }
             loop_enabled: j_bool(pr, "loopEnabled", true)
             playback_rate: j_f64(pr, "playbackRate", 1.0)
             default_speech_tab_mode: if st.is_empty() { "rhythm" } else { st }
+            duration_by_card: j_bool(pr, "durationByCard", false)
+            free_speech_tab_mode: if fst.is_empty() { "rhythm" } else { fst }
             gemini_api_key: gkey
             gemini_model_id: if gmod.is_empty() { "gemini-flash-latest" } else { gmod }
             gemini_eval_model_id: if gevm.is_empty() { "gemini-helium" } else { gevm }
             gemini_transcription_model_id: if gtrm.is_empty() { "gemini-flash-lite-latest" } else { gtrm }
+            sync_uid: suid
+            sync_email: semail
+            sync_refresh_token: sref
         }
     }
 
@@ -400,13 +598,252 @@ pub fn import_snapshot_json(raw_json: str) -> AppSnapshot fails { StorageError }
         }
     }
 
+    if root.get_view("videoClips") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            let id = j_str(it, "id")
+            let url = j_str(it, "videoUrl")
+            if id.is_empty() || url.is_empty() { continue }
+            let secondary_feats: Vec<domain.FeatureTag> = []
+            if it.get_view("secondaryFeats") is .Some(.List { items: fl }) {
+                for j in 0..fl.len() {
+                    if fl.get(j) is .Str(slug) {
+                        if domain.feature_from_slug(slug) is .Some(ft) { secondary_feats.push(ft) }
+                    }
+                }
+            }
+            let trigger_words: Vec<str> = []
+            if it.get_view("triggerWords") is .Some(.List { items: tw }) {
+                for j in 0..tw.len() {
+                    if tw.get(j) is .Str(w) { trigger_words.push(w.clone()) }
+                }
+            }
+            let matches: Vec<domain.FeatureMatchGroup> = match it.get_view("matches") {
+                .Some(mv) => j_matches(mv.to_owned())
+                .None => []
+            }
+            let srs = match it.get_view("srs") {
+                .Some(sv) => j_srs(sv.to_owned())
+                .None => domain.SrsState {}
+            }
+            let primary_feat = domain.feature_from_slug(j_str(it, "primaryFeat")) ?? .WeakForms
+            let src_raw = j_str(it, "source")
+            let source = if src_raw.is_empty() { domain.ClipSource.Custom } else { domain.clip_source_from_str(src_raw) }
+            snap.clips.push(domain.VideoClip {
+                id
+                source
+                video_url: url
+                video_id: j_opt_str(it, "videoId")
+                start_sec: j_f64(it, "startSec", 0.0)
+                end_sec: j_f64(it, "endSec", 0.0)
+                speaker: j_opt_str(it, "speaker")
+                chapter: j_opt_str(it, "chapter")
+                transcript: j_opt_str(it, "transcript")
+                primary_feat
+                secondary_feats
+                matches
+                listen_for: j_opt_str(it, "listenFor")
+                trigger_words
+                hidden: false
+                srs
+                created_at: j_i64(it, "createdAt")
+                updated_at: j_i64(it, "updatedAt")
+            })
+        }
+    }
+
+    if root.get_view("clipSrs") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            let cid = j_str(it, "clipId")
+            if cid.is_empty() { continue }
+            let srs = j_srs(it)
+            let updated_at = j_i64(it, "updatedAt")
+            snap.clip_srs.push(domain.ClipSrsRecord {
+                clip_id: cid.clone()
+                interval: srs.interval
+                ease: srs.ease
+                repetitions: srs.repetitions
+                due_at: srs.due_at
+                history: srs.history.clone()
+                updated_at
+            })
+            for ci in 0..snap.clips.len() {
+                if snap.clips[ci].id == cid {
+                    snap.clips[ci].srs = srs.clone()
+                    if updated_at > 0 { snap.clips[ci].updated_at = updated_at }
+                    break
+                }
+            }
+        }
+    }
+
+    if root.get_view("clipReferenceMaps") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            let cid = j_str(it, "clipId")
+            if cid.is_empty() { continue }
+            let ref_map = match it.get_view("referenceMap") {
+                .Some(rv) => {
+                    let r = rv.to_owned()
+                    let fws: Vec<domain.ReferenceFunctionWord> = []
+                    if r.get_view("functionWords") is .Some(.List { items: fw_items }) {
+                        for fi in 0..fw_items.len() {
+                            let fw = fw_items.get(fi)
+                            fws.push(domain.ReferenceFunctionWord {
+                                word: j_str(fw, "word")
+                                context: j_str(fw, "context")
+                                form: j_str(fw, "form")
+                                heard_as: j_str(fw, "heardAs")
+                            })
+                        }
+                    }
+                    let lbs: Vec<domain.ReferenceLinkingBoundary> = []
+                    if r.get_view("linkingBoundaries") is .Some(.List { items: lb_items }) {
+                        for li in 0..lb_items.len() {
+                            let lb = lb_items.get(li)
+                            lbs.push(domain.ReferenceLinkingBoundary {
+                                pair: j_str(lb, "pair")
+                                status: j_str(lb, "status")
+                                heard_as: j_str(lb, "heardAs")
+                            })
+                        }
+                    }
+                    let nfs: Vec<domain.ReferenceNotableFeature> = []
+                    if r.get_view("notableFeatures") is .Some(.List { items: nf_items }) {
+                        for ni in 0..nf_items.len() {
+                            let nf = nf_items.get(ni)
+                            nfs.push(domain.ReferenceNotableFeature {
+                                word: j_str(nf, "word")
+                                feature: j_str(nf, "feature")
+                                heard_as: j_str(nf, "heardAs")
+                            })
+                        }
+                    }
+                    domain.ReferenceDeliveryMap {
+                        annotated_transcript: j_str(r, "annotatedTranscript")
+                        function_words: fws
+                        linking_boundaries: lbs
+                        notable_features: nfs
+                    }
+                }
+                .None => domain.ReferenceDeliveryMap { annotated_transcript: "" }
+            }
+            snap.clip_reference_maps.push(domain.ClipReferenceMapRecord {
+                clip_id: cid
+                prompt_version: j_str(it, "promptVersion")
+                transcript: j_str(it, "transcript")
+                model_id: j_str(it, "modelId")
+                reference_map: ref_map
+                created_at: j_i64(it, "createdAt")
+                updated_at: j_i64(it, "updatedAt")
+            })
+        }
+    }
+
+    if root.get_view("audioRecordings") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            let it = items.get(i)
+            let id = j_str(it, "id")
+            let file_path = j_str(it, "filePath")
+            if id.is_empty() || file_path.is_empty() { continue }
+            let kind_raw = j_str(it, "kind")
+            let self_checks: Vec<domain.AudioRecordingSelfCheck> = []
+            if it.get_view("selfChecks") is .Some(.List { items: sc_items }) {
+                for sci in 0..sc_items.len() {
+                    let sc = sc_items.get(sci)
+                    if domain.feature_from_slug(j_str(sc, "feature")) is .Some(ft) {
+                        self_checks.push(domain.AudioRecordingSelfCheck {
+                            feature: ft
+                            rating: domain.rating_from_str(j_str(sc, "rating"))
+                        })
+                    }
+                }
+            }
+            snap.audio_recordings.push(domain.AudioRecording {
+                id
+                session_id: j_opt_str(it, "sessionId")
+                clip_id: j_opt_str(it, "clipId")
+                kind: if kind_raw.is_empty() { "free_speech" } else { kind_raw }
+                prompt: j_opt_str(it, "prompt")
+                file_path
+                duration_sec: j_i64(it, "durationSec")
+                self_checks
+                created_at: j_i64(it, "createdAt")
+            })
+        }
+    }
+
     snap
 }
 
+priv fn write_text_atomic(path: str, content: str) needs { std.sys.Fs } fails { StorageError } {
+    let tmp_path = "${path}.tmp"
+    std.sys.write_text(tmp_path, content) catch {
+        std.sys.IoError { .. } => {
+            let _ = std.sys.Fs.remove(tmp_path) catch { std.sys.IoError { .. } => () }
+            fail StorageError { message: "Could not write temporary backup file to $tmp_path." }
+        }
+    }
+    let renamed = try {
+        std.sys.Fs.rename(tmp_path, path)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+    if !renamed {
+        // On Windows, renaming onto an existing target can fail; fall back to
+        // remove+rename (only while tmp exists), then direct write if needed.
+        if std.sys.Fs.exists(tmp_path) ?? false {
+            let _ = std.sys.Fs.remove(path) catch { std.sys.IoError { .. } => () }
+            let replaced = try {
+                std.sys.Fs.rename(tmp_path, path)?
+                true
+            } catch {
+                std.sys.IoError { .. } => false
+            }
+            if replaced { return }
+        }
+        let direct_ok = try {
+            std.sys.write_text(path, content)?
+            true
+        } catch {
+            std.sys.IoError { .. } => false
+        }
+        let _ = std.sys.Fs.remove(tmp_path) catch { std.sys.IoError { .. } => () }
+        if !direct_ok {
+            fail StorageError { message: "Could not write backup file to $path." }
+        }
+    }
+}
+
+/// Write a backup JSON file atomically (excludes secrets by default).
 pub fn save_backup_file(path: str, snap: AppSnapshot) needs { std.sys.Fs } fails { StorageError } {
-    let json = export_snapshot_json(snap)
-    std.sys.write_text(path, json) catch {
-        _ => fail StorageError { message: "Could not write backup file to $path." }
+    save_backup_file_with_secrets(path, snap, false)?
+}
+
+/// Write a backup JSON file atomically with explicit control over including secrets.
+pub fn save_backup_file_with_secrets(path: str, snap: AppSnapshot, include_secrets: bool) needs { std.sys.Fs } fails { StorageError } {
+    let json = export_snapshot_json_with_secrets(snap, include_secrets)
+    write_text_atomic(path, json)?
+}
+
+/// Merge `ClipReferenceMapRecord` entries by `clip_id`, keeping the newer `updated_at`.
+pub fn merge_clip_reference_maps(mut snap: AppSnapshot, incoming: [domain.ClipReferenceMapRecord]) {
+    for inc in incoming {
+        let found = false
+        for i in 0..snap.clip_reference_maps.len() {
+            if snap.clip_reference_maps[i].clip_id == inc.clip_id {
+                if inc.updated_at >= snap.clip_reference_maps[i].updated_at {
+                    snap.clip_reference_maps[i] = inc.clone()
+                }
+                found = true
+                break
+            }
+        }
+        if !found {
+            snap.clip_reference_maps.push(inc.clone())
+        }
     }
 }
 
@@ -431,8 +868,32 @@ pub fn apply_clip_rating_to_snapshot(
         if snap.clips[i].id == clip_id {
             matched_feat = snap.clips[i].primary_feat
             let next_srs = domain.apply_rating(snap.clips[i].srs, rating, now_ms)
-            snap.clips[i].srs = next_srs
+            snap.clips[i].srs = next_srs.clone()
             snap.clips[i].updated_at = now_ms
+            let found_srs = false
+            for si in 0..snap.clip_srs.len() {
+                if snap.clip_srs[si].clip_id == clip_id {
+                    snap.clip_srs[si].interval = next_srs.interval
+                    snap.clip_srs[si].ease = next_srs.ease
+                    snap.clip_srs[si].repetitions = next_srs.repetitions
+                    snap.clip_srs[si].due_at = next_srs.due_at
+                    snap.clip_srs[si].history = next_srs.history.clone()
+                    snap.clip_srs[si].updated_at = now_ms
+                    found_srs = true
+                    break
+                }
+            }
+            if !found_srs {
+                snap.clip_srs.push(domain.ClipSrsRecord {
+                    clip_id: clip_id.clone()
+                    interval: next_srs.interval
+                    ease: next_srs.ease
+                    repetitions: next_srs.repetitions
+                    due_at: next_srs.due_at
+                    history: next_srs.history
+                    updated_at: now_ms
+                })
+            }
             break
         }
     }

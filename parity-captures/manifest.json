@@ -1,0 +1,1420 @@
+{
+  "old_commit": "03a4f09 (main)",
+  "new_commit": "122e5af (migrate/blood-desktop)",
+  "logical_viewport": "1160x820",
+  "counts": {
+    "total": 60,
+    "paired": 55,
+    "old_only": 4,
+    "new_only": 1,
+    "blank_old": 0,
+    "blank_new": 0
+  },
+  "entries": [
+    {
+      "slug": "01-home-default-fresh",
+      "status": "paired",
+      "diff_pct": 99.8,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 79162,
+        "std": 44.94,
+        "mean": 236.28,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 125597,
+        "std": 27.23,
+        "mean": 31.81,
+        "is_blank": false
+      },
+      "old_note": "Fresh profile (defaults to Light theme)",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Fresh profile (defaults to Dark theme)",
+      "side_by_side": "side-by-side/01-home-default-fresh.png"
+    },
+    {
+      "slug": "02-home-seeded-dark",
+      "status": "paired",
+      "diff_pct": 22.0,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 81985,
+        "std": 30.68,
+        "mean": 32.83,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 129380,
+        "std": 27.62,
+        "mean": 32.09,
+        "is_blank": false
+      },
+      "old_note": "Seeded Home (Dark mode)",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Seeded Home (Dark mode)",
+      "side_by_side": "side-by-side/02-home-seeded-dark.png"
+    },
+    {
+      "slug": "03-home-seeded-light",
+      "status": "paired",
+      "diff_pct": 27.2,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 79540,
+        "std": 45.66,
+        "mean": 235.92,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 119681,
+        "std": 40.02,
+        "mean": 238.3,
+        "is_blank": false
+      },
+      "old_note": "Seeded Home (Light mode)",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Seeded Home (Light mode)",
+      "side_by_side": "side-by-side/03-home-seeded-light.png"
+    },
+    {
+      "slug": "04-home-5m-express",
+      "status": "paired",
+      "diff_pct": 21.6,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 80566,
+        "std": 30.58,
+        "mean": 32.78,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 128648,
+        "std": 27.61,
+        "mean": 32.03,
+        "is_blank": false
+      },
+      "old_note": "Switched to 5m Express mode",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Switched to 5m Express mode",
+      "side_by_side": "side-by-side/04-home-5m-express.png"
+    },
+    {
+      "slug": "05-home-dropdown-feature",
+      "status": "paired",
+      "diff_pct": 22.9,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 82863,
+        "std": 31.07,
+        "mean": 33.07,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 146725,
+        "std": 23.05,
+        "mean": 26.26,
+        "is_blank": false
+      },
+      "old_note": "Quick Focused Practice filter controls (native <select>)",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Overlay dropdown for feature filter",
+      "side_by_side": "side-by-side/05-home-dropdown-feature.png"
+    },
+    {
+      "slug": "06-home-dropdown-speaker",
+      "status": "paired",
+      "diff_pct": 24.3,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 82863,
+        "std": 31.07,
+        "mean": 33.07,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 135623,
+        "std": 23.49,
+        "mean": 26.5,
+        "is_blank": false
+      },
+      "old_note": "Speaker filter <select> (alphabetical sort)",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Overlay dropdown for speaker filter",
+      "side_by_side": "side-by-side/06-home-dropdown-speaker.png"
+    },
+    {
+      "slug": "07-home-duration-by-card",
+      "status": "paired",
+      "diff_pct": 16.6,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 86352,
+        "std": 19.53,
+        "mean": 29.12,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 106175,
+        "std": 26.53,
+        "mean": 31.32,
+        "is_blank": false
+      },
+      "old_note": "Practice Duration toggled to By Card",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Practice Duration scrolled view",
+      "side_by_side": "side-by-side/07-home-duration-by-card.png"
+    },
+    {
+      "slug": "08-home-chart-hover-tooltip",
+      "status": "old-only",
+      "diff_pct": null,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 86963,
+        "std": 19.22,
+        "mean": 29.04,
+        "is_blank": false
+      },
+      "new": null,
+      "old_note": "Hover tooltip on SVG chart",
+      "new_note": "",
+      "side_by_side": "side-by-side/08-home-chart-hover-tooltip.png"
+    },
+    {
+      "slug": "09-shell-mobile-viewport",
+      "status": "old-only",
+      "diff_pct": null,
+      "old": {
+        "width": 390,
+        "height": 844,
+        "bytes": 61042,
+        "std": 38.89,
+        "mean": 39.72,
+        "is_blank": false
+      },
+      "new": null,
+      "old_note": "Mobile responsive layout with bottom nav",
+      "new_note": "",
+      "side_by_side": "side-by-side/09-shell-mobile-viewport.png"
+    },
+    {
+      "slug": "10-session-card-default",
+      "status": "paired",
+      "diff_pct": 33.0,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 256229,
+        "std": 41.02,
+        "mean": 39.62,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 347340,
+        "std": 36.61,
+        "mean": 38.41,
+        "is_blank": false
+      },
+      "old_note": "Default Practice Card (Video tabMode default in main)",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Practice Card default (Rhythm + WebView2)",
+      "side_by_side": "side-by-side/10-session-card-default.png"
+    },
+    {
+      "slug": "11-session-card-mode-video",
+      "status": "paired",
+      "diff_pct": 33.0,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 256229,
+        "std": 41.02,
+        "mean": 39.62,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 347849,
+        "std": 36.61,
+        "mean": 38.42,
+        "is_blank": false
+      },
+      "old_note": "Video tab mode",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Video tab mode",
+      "side_by_side": "side-by-side/11-session-card-mode-video.png"
+    },
+    {
+      "slug": "12-session-card-mode-plain",
+      "status": "paired",
+      "diff_pct": 31.9,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 256092,
+        "std": 41.01,
+        "mean": 39.61,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 345773,
+        "std": 37.34,
+        "mean": 38.47,
+        "is_blank": false
+      },
+      "old_note": "Plain tab mode",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Plain tab mode",
+      "side_by_side": "side-by-side/12-session-card-mode-plain.png"
+    },
+    {
+      "slug": "13-session-card-mode-cues",
+      "status": "paired",
+      "diff_pct": 34.2,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 259466,
+        "std": 39.46,
+        "mean": 39.4,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 347889,
+        "std": 36.6,
+        "mean": 38.41,
+        "is_blank": false
+      },
+      "old_note": "Cues tab mode",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Cues tab mode",
+      "side_by_side": "side-by-side/13-session-card-mode-cues.png"
+    },
+    {
+      "slug": "14-session-card-mode-rhythm",
+      "status": "paired",
+      "diff_pct": 34.2,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 258866,
+        "std": 39.48,
+        "mean": 39.4,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 347340,
+        "std": 36.61,
+        "mean": 38.41,
+        "is_blank": false
+      },
+      "old_note": "Rhythm tab mode",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Rhythm tab mode",
+      "side_by_side": "side-by-side/14-session-card-mode-rhythm.png"
+    },
+    {
+      "slug": "15-session-card-transport-state",
+      "status": "paired",
+      "diff_pct": 32.1,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 261540,
+        "std": 39.6,
+        "mean": 39.71,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 347340,
+        "std": 36.61,
+        "mean": 38.41,
+        "is_blank": false
+      },
+      "old_note": "Speed 0.75x + loop toggled",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Speed 0.75x + loop toggled",
+      "side_by_side": "side-by-side/15-session-card-transport-state.png"
+    },
+    {
+      "slug": "16-session-card-copy-feedback",
+      "status": "paired",
+      "diff_pct": 32.1,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 261540,
+        "std": 39.6,
+        "mean": 39.71,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 347340,
+        "std": 36.61,
+        "mean": 38.41,
+        "is_blank": false
+      },
+      "old_note": "Copy button pressed state",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Copy clip link feedback",
+      "side_by_side": "side-by-side/16-session-card-copy-feedback.png"
+    },
+    {
+      "slug": "17-session-card-guide-open",
+      "status": "paired",
+      "diff_pct": 32.2,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 282641,
+        "std": 39.39,
+        "mean": 39.12,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 363228,
+        "std": 36.72,
+        "mean": 38.59,
+        "is_blank": false
+      },
+      "old_note": "Reading Guide popover open",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Reading Guide popover pinned",
+      "side_by_side": "side-by-side/17-session-card-guide-open.png"
+    },
+    {
+      "slug": "18-session-card-edit-transcript",
+      "status": "paired",
+      "diff_pct": 31.0,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 240498,
+        "std": 38.9,
+        "mean": 39.0,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 316904,
+        "std": 35.99,
+        "mean": 38.54,
+        "is_blank": false
+      },
+      "old_note": "Inline transcript editor open",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Inline transcript editor",
+      "side_by_side": "side-by-side/18-session-card-edit-transcript.png"
+    },
+    {
+      "slug": "19-session-card-menu",
+      "status": "paired",
+      "diff_pct": 32.4,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 261930,
+        "std": 39.27,
+        "mean": 39.39,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 190263,
+        "std": 21.13,
+        "mean": 26.89,
+        "is_blank": false
+      },
+      "old_note": "Card actions menu open",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Card actions menu overlay",
+      "side_by_side": "side-by-side/19-session-card-menu.png"
+    },
+    {
+      "slug": "20-session-card-ai-analysis",
+      "status": "paired",
+      "diff_pct": 29.8,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 265331,
+        "std": 38.76,
+        "mean": 39.94,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 344604,
+        "std": 35.99,
+        "mean": 38.6,
+        "is_blank": false
+      },
+      "old_note": "Seeded 4-axis AI analysis panel + sparkline",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Seeded 4-axis AI analysis panel",
+      "side_by_side": "side-by-side/20-session-card-ai-analysis.png"
+    },
+    {
+      "slug": "21-session-card-slip-badge",
+      "status": "paired",
+      "diff_pct": 36.5,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 258559,
+        "std": 39.5,
+        "mean": 39.41,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 301891,
+        "std": 33.28,
+        "mean": 36.13,
+        "is_blank": false
+      },
+      "old_note": "Slip Buster queue card with slip badge",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Slip Buster card with slip badge",
+      "side_by_side": "side-by-side/21-session-card-slip-badge.png"
+    },
+    {
+      "slug": "22-session-word-popover",
+      "status": "paired",
+      "diff_pct": 35.5,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 258559,
+        "std": 39.5,
+        "mean": 39.41,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 192414,
+        "std": 21.47,
+        "mean": 21.88,
+        "is_blank": false
+      },
+      "old_note": "WordQuickPopover open",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 WordQuickPopover modal",
+      "side_by_side": "side-by-side/22-session-word-popover.png"
+    },
+    {
+      "slug": "23-session-card-graded-next",
+      "status": "paired",
+      "diff_pct": 31.3,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 52250,
+        "std": 24.99,
+        "mean": 26.32,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 303789,
+        "std": 40.25,
+        "mean": 36.86,
+        "is_blank": false
+      },
+      "old_note": "After rating Clean (advanced to Card 2)",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 After rating Clean (advanced card)",
+      "side_by_side": "side-by-side/23-session-card-graded-next.png"
+    },
+    {
+      "slug": "24-session-live-transfer",
+      "status": "paired",
+      "diff_pct": 7.0,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 52250,
+        "std": 24.99,
+        "mean": 26.32,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 66440,
+        "std": 17.2,
+        "mean": 23.98,
+        "is_blank": false
+      },
+      "old_note": "60s Live Transfer step",
+      "new_note": "",
+      "side_by_side": "side-by-side/24-session-live-transfer.png"
+    },
+    {
+      "slug": "25-session-delayed-audit",
+      "status": "paired",
+      "diff_pct": 15.5,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 57690,
+        "std": 51.52,
+        "mean": 40.29,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 59470,
+        "std": 15.01,
+        "mean": 23.69,
+        "is_blank": false
+      },
+      "old_note": "Delayed Audit with previous-session WAV recording",
+      "new_note": "",
+      "side_by_side": "side-by-side/25-session-delayed-audit.png"
+    },
+    {
+      "slug": "26-session-summary-standard",
+      "status": "paired",
+      "diff_pct": 5.6,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 45197,
+        "std": 19.78,
+        "mean": 25.51,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 49946,
+        "std": 14.2,
+        "mean": 23.47,
+        "is_blank": false
+      },
+      "old_note": "Standard session summary",
+      "new_note": "",
+      "side_by_side": "side-by-side/26-session-summary-standard.png"
+    },
+    {
+      "slug": "27-session-summary-single-sprint",
+      "status": "paired",
+      "diff_pct": 5.3,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 42316,
+        "std": 18.67,
+        "mean": 25.14,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 53019,
+        "std": 14.58,
+        "mean": 23.54,
+        "is_blank": false
+      },
+      "old_note": "1-Card Sprint summary with Next Card",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 1-Card Sprint summary with Next Card",
+      "side_by_side": "side-by-side/27-session-summary-single-sprint.png"
+    },
+    {
+      "slug": "30-dictionary-default",
+      "status": "paired",
+      "diff_pct": 99.8,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 51152,
+        "std": 15.84,
+        "mean": 242.76,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 157167,
+        "std": 22.28,
+        "mean": 29.69,
+        "is_blank": false
+      },
+      "old_note": "Default Dictionary landing (frequent words)",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Default Dictionary (pre-selects 'world')",
+      "side_by_side": "side-by-side/30-dictionary-default.png"
+    },
+    {
+      "slug": "31-dictionary-suggest-dropdown",
+      "status": "paired",
+      "diff_pct": 12.2,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 71085,
+        "std": 19.91,
+        "mean": 27.6,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 176439,
+        "std": 20.05,
+        "mean": 25.5,
+        "is_blank": false
+      },
+      "old_note": "Autocomplete suggestion dropdown for \"wat\"",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Dictionary autocomplete for 'wat'",
+      "side_by_side": "side-by-side/31-dictionary-suggest-dropdown.png"
+    },
+    {
+      "slug": "32-dictionary-lookup-world",
+      "status": "paired",
+      "diff_pct": 30.3,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 437662,
+        "std": 50.53,
+        "mean": 45.45,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 158859,
+        "std": 22.32,
+        "mean": 29.71,
+        "is_blank": false
+      },
+      "old_note": "Dictionary entry for \"world\"",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Dictionary entry for 'world'",
+      "side_by_side": "side-by-side/32-dictionary-lookup-world.png"
+    },
+    {
+      "slug": "33-dictionary-youglish",
+      "status": "paired",
+      "diff_pct": 33.6,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 219552,
+        "std": 73.96,
+        "mean": 59.4,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 182217,
+        "std": 21.81,
+        "mean": 31.07,
+        "is_blank": false
+      },
+      "old_note": "Embedded YouGlish UK widget section",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 YouGlish UK static card",
+      "side_by_side": "side-by-side/33-dictionary-youglish.png"
+    },
+    {
+      "slug": "34-dictionary-speaker-filter",
+      "status": "paired",
+      "diff_pct": 32.0,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 219552,
+        "std": 73.96,
+        "mean": 59.4,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 187600,
+        "std": 21.79,
+        "mean": 32.41,
+        "is_blank": false
+      },
+      "old_note": "Spoken examples + speaker filter",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Spoken examples + speaker filter",
+      "side_by_side": "side-by-side/34-dictionary-speaker-filter.png"
+    },
+    {
+      "slug": "35-dictionary-show-all",
+      "status": "old-only",
+      "diff_pct": null,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 125930,
+        "std": 35.18,
+        "mean": 33.31,
+        "is_blank": false
+      },
+      "new": null,
+      "old_note": "Expanded spoken examples list",
+      "new_note": "",
+      "side_by_side": "side-by-side/35-dictionary-show-all.png"
+    },
+    {
+      "slug": "36-dictionary-missing-word",
+      "status": "old-only",
+      "diff_pct": null,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 77619,
+        "std": 20.88,
+        "mean": 27.4,
+        "is_blank": false
+      },
+      "new": null,
+      "old_note": "Nonexistent word lookup state",
+      "new_note": "",
+      "side_by_side": "side-by-side/36-dictionary-missing-word.png"
+    },
+    {
+      "slug": "40-freespeech-empty",
+      "status": "paired",
+      "diff_pct": 99.8,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 73550,
+        "std": 34.24,
+        "mean": 239.05,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 130719,
+        "std": 25.84,
+        "mean": 29.57,
+        "is_blank": false
+      },
+      "old_note": "Empty Free Speech history",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Empty Free Speech history",
+      "side_by_side": "side-by-side/40-freespeech-empty.png"
+    },
+    {
+      "slug": "41-freespeech-random-prompt",
+      "status": "paired",
+      "diff_pct": 22.0,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 120893,
+        "std": 30.01,
+        "mean": 33.67,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 201352,
+        "std": 28.23,
+        "mean": 33.21,
+        "is_blank": false
+      },
+      "old_note": "Random sentence prompt loaded",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Random sentence loaded",
+      "side_by_side": "side-by-side/41-freespeech-random-prompt.png"
+    },
+    {
+      "slug": "42-freespeech-mode-cues",
+      "status": "paired",
+      "diff_pct": 22.1,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 119159,
+        "std": 27.97,
+        "mean": 33.11,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 201644,
+        "std": 28.27,
+        "mean": 33.19,
+        "is_blank": false
+      },
+      "old_note": "Free Speech preview in Full Cues mode",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Free Speech preview Full Cues",
+      "side_by_side": "side-by-side/42-freespeech-mode-cues.png"
+    },
+    {
+      "slug": "43-freespeech-mode-plain",
+      "status": "paired",
+      "diff_pct": 22.1,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 119159,
+        "std": 27.97,
+        "mean": 33.11,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 201628,
+        "std": 28.29,
+        "mean": 33.2,
+        "is_blank": false
+      },
+      "old_note": "Free Speech preview in Plain mode",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Free Speech preview Plain",
+      "side_by_side": "side-by-side/43-freespeech-mode-plain.png"
+    },
+    {
+      "slug": "44-freespeech-guide-open",
+      "status": "paired",
+      "diff_pct": 20.8,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 136848,
+        "std": 27.81,
+        "mean": 32.89,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 201785,
+        "std": 28.29,
+        "mean": 33.2,
+        "is_blank": false
+      },
+      "old_note": "Free Speech guide popover",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Free Speech guide popover",
+      "side_by_side": "side-by-side/44-freespeech-guide-open.png"
+    },
+    {
+      "slug": "45-freespeech-history-seeded",
+      "status": "paired",
+      "diff_pct": 19.8,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 108699,
+        "std": 27.83,
+        "mean": 32.63,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 175294,
+        "std": 27.27,
+        "mean": 32.06,
+        "is_blank": false
+      },
+      "old_note": "Seeded Free Speech 5-axis history + ScoreTrendChart",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Seeded Free Speech 5-axis history",
+      "side_by_side": "side-by-side/45-freespeech-history-seeded.png"
+    },
+    {
+      "slug": "46-freespeech-history-nav",
+      "status": "paired",
+      "diff_pct": 20.3,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 118590,
+        "std": 30.05,
+        "mean": 33.66,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 175330,
+        "std": 27.27,
+        "mean": 32.06,
+        "is_blank": false
+      },
+      "old_note": "Cycled to older Free Speech attempt",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Cycled to older Free Speech attempt",
+      "side_by_side": "side-by-side/46-freespeech-history-nav.png"
+    },
+    {
+      "slug": "50-library-clips-all",
+      "status": "paired",
+      "diff_pct": 17.1,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 115602,
+        "std": 28.6,
+        "mean": 32.1,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 203510,
+        "std": 22.41,
+        "mean": 30.43,
+        "is_blank": false
+      },
+      "old_note": "Library default Clips tab (All Clips)",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Library default Clips tab (All Clips)",
+      "side_by_side": "side-by-side/50-library-clips-all.png"
+    },
+    {
+      "slug": "51-library-clips-search",
+      "status": "paired",
+      "diff_pct": 14.4,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 115602,
+        "std": 28.6,
+        "mean": 32.1,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 114728,
+        "std": 17.91,
+        "mean": 26.39,
+        "is_blank": false
+      },
+      "old_note": "Filtered clips by query \"medium\"",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Filtered clips by query 'medium'",
+      "side_by_side": "side-by-side/51-library-clips-search.png"
+    },
+    {
+      "slug": "52-library-clips-filter-dropdown",
+      "status": "paired",
+      "diff_pct": 23.6,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 115602,
+        "std": 28.6,
+        "mean": 32.1,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 202381,
+        "std": 19.79,
+        "mean": 25.56,
+        "is_blank": false
+      },
+      "old_note": "Library filter bar (native <select>)",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Library speaker filter overlay",
+      "side_by_side": "side-by-side/52-library-clips-filter-dropdown.png"
+    },
+    {
+      "slug": "53-library-clips-custom",
+      "status": "paired",
+      "diff_pct": 10.0,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 64982,
+        "std": 19.89,
+        "mean": 25.77,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 130685,
+        "std": 19.19,
+        "mean": 26.86,
+        "is_blank": false
+      },
+      "old_note": "Custom Clips scope",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Library Custom Clips scope",
+      "side_by_side": "side-by-side/53-library-clips-custom.png"
+    },
+    {
+      "slug": "54-library-clips-hidden",
+      "status": "paired",
+      "diff_pct": 10.5,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 66919,
+        "std": 22.54,
+        "mean": 26.36,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 125600,
+        "std": 18.75,
+        "mean": 26.59,
+        "is_blank": false
+      },
+      "old_note": "Hidden Clips scope",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Library Hidden Clips scope",
+      "side_by_side": "side-by-side/54-library-clips-hidden.png"
+    },
+    {
+      "slug": "55-library-accents-tab",
+      "status": "paired",
+      "diff_pct": 11.0,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 83124,
+        "std": 25.59,
+        "mean": 28.94,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 149384,
+        "std": 21.72,
+        "mean": 27.28,
+        "is_blank": false
+      },
+      "old_note": "Accents tab with ScoreTrendSparkline",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Library Accents tab (no sparkline)",
+      "side_by_side": "side-by-side/55-library-accents-tab.png"
+    },
+    {
+      "slug": "56-library-accents-practice-modal",
+      "status": "paired",
+      "diff_pct": 44.5,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 243729,
+        "std": 41.69,
+        "mean": 37.08,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 347340,
+        "std": 36.61,
+        "mean": 38.41,
+        "is_blank": false
+      },
+      "old_note": "Inline ClipPracticeCard modal in Accents tab",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Navigates to Session (no modal in Blood)",
+      "side_by_side": "side-by-side/56-library-accents-practice-modal.png"
+    },
+    {
+      "slug": "57-library-slips-tab",
+      "status": "paired",
+      "diff_pct": 14.1,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 106410,
+        "std": 23.28,
+        "mean": 31.97,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 113010,
+        "std": 15.92,
+        "mean": 26.04,
+        "is_blank": false
+      },
+      "old_note": "Slip Log tab (queued + mastered)",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Library Slip Log tab",
+      "side_by_side": "side-by-side/57-library-slips-tab.png"
+    },
+    {
+      "slug": "58-library-progress-tab",
+      "status": "paired",
+      "diff_pct": 15.3,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 91895,
+        "std": 23.27,
+        "mean": 32.04,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 151213,
+        "std": 18.96,
+        "mean": 33.5,
+        "is_blank": false
+      },
+      "old_note": "Feature Progress Drill vs Live matrix",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Library Feature Progress matrix",
+      "side_by_side": "side-by-side/58-library-progress-tab.png"
+    },
+    {
+      "slug": "59-library-minimal-pairs-open",
+      "status": "paired",
+      "diff_pct": 15.2,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 84626,
+        "std": 19.61,
+        "mean": 31.56,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 124604,
+        "std": 16.08,
+        "mean": 33.64,
+        "is_blank": false
+      },
+      "old_note": "Expanded Minimal Pairs Quick Reference",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Minimal Pairs expanded",
+      "side_by_side": "side-by-side/59-library-minimal-pairs-open.png"
+    },
+    {
+      "slug": "60-clipper-empty",
+      "status": "paired",
+      "diff_pct": 99.9,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 36284,
+        "std": 12.41,
+        "mean": 243.56,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 69727,
+        "std": 15.54,
+        "mean": 25.47,
+        "is_blank": false
+      },
+      "old_note": "Empty Quick Clipper",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Empty Quick Clipper",
+      "side_by_side": "side-by-side/60-clipper-empty.png"
+    },
+    {
+      "slug": "61-clipper-prefilled-from-dict",
+      "status": "paired",
+      "diff_pct": 32.3,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 392181,
+        "std": 47.3,
+        "mean": 43.0,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 85608,
+        "std": 17.22,
+        "mean": 25.76,
+        "is_blank": false
+      },
+      "old_note": "Clipper prefilled from Dictionary example",
+      "new_note": "",
+      "side_by_side": "side-by-side/61-clipper-prefilled-from-dict.png"
+    },
+    {
+      "slug": "62-clipper-edit-custom",
+      "status": "paired",
+      "diff_pct": 34.3,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 394082,
+        "std": 47.85,
+        "mean": 43.37,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 130685,
+        "std": 19.19,
+        "mean": 26.86,
+        "is_blank": false
+      },
+      "old_note": "Clipper editing custom clip",
+      "new_note": "",
+      "side_by_side": "side-by-side/62-clipper-edit-custom.png"
+    },
+    {
+      "slug": "63-clipper-feature-dropdown",
+      "status": "paired",
+      "diff_pct": 32.3,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 396162,
+        "std": 47.72,
+        "mean": 43.85,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 74529,
+        "std": 16.02,
+        "mean": 25.52,
+        "is_blank": false
+      },
+      "old_note": "Clipper primary & secondary feature controls",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Clipper feature dropdown overlay",
+      "side_by_side": "side-by-side/63-clipper-feature-dropdown.png"
+    },
+    {
+      "slug": "70-modal-log-slip",
+      "status": "paired",
+      "diff_pct": 16.5,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 114789,
+        "std": 20.64,
+        "mean": 20.1,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 132021,
+        "std": 19.99,
+        "mean": 20.35,
+        "is_blank": false
+      },
+      "old_note": "Log Slip modal open",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Log Slip modal open",
+      "side_by_side": "side-by-side/70-modal-log-slip.png"
+    },
+    {
+      "slug": "71-modal-log-slip-feature-dropdown",
+      "status": "new-only",
+      "diff_pct": null,
+      "old": null,
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 136218,
+        "std": 19.01,
+        "mean": 17.65,
+        "is_blank": false
+      },
+      "old_note": "",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Feature dropdown inside Log Slip modal",
+      "side_by_side": "side-by-side/71-modal-log-slip-feature-dropdown.png"
+    },
+    {
+      "slug": "72-modal-log-slip-submitted",
+      "status": "paired",
+      "diff_pct": 29.4,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 131408,
+        "std": 22.51,
+        "mean": 21.5,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 131340,
+        "std": 19.2,
+        "mean": 26.87,
+        "is_blank": false
+      },
+      "old_note": "Post-submit confirmation with matching clips",
+      "new_note": "",
+      "side_by_side": "side-by-side/72-modal-log-slip-submitted.png"
+    },
+    {
+      "slug": "73-modal-account-sync",
+      "status": "paired",
+      "diff_pct": 23.9,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 125685,
+        "std": 27.81,
+        "mean": 24.49,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 143499,
+        "std": 21.81,
+        "mean": 21.13,
+        "is_blank": false
+      },
+      "old_note": "Cloud Sync & Account modal (includes AiSettingsForm)",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 Cloud Sync modal",
+      "side_by_side": "side-by-side/73-modal-account-sync.png"
+    },
+    {
+      "slug": "74-modal-ai-settings",
+      "status": "paired",
+      "diff_pct": 24.9,
+      "old": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 121219,
+        "std": 27.45,
+        "mean": 24.05,
+        "is_blank": false
+      },
+      "new": {
+        "width": 1160,
+        "height": 820,
+        "bytes": 132577,
+        "std": 19.5,
+        "mean": 19.89,
+        "is_blank": false
+      },
+      "old_note": "AI Settings form inside Cloud Sync modal",
+      "new_note": "1740x1230->1160x820 (scale=1.50) \u00b7 AI Settings modal",
+      "side_by_side": "side-by-side/74-modal-ai-settings.png"
+    }
+  ]
+}

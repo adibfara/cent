@@ -12,6 +12,20 @@ pub struct SpokenExamplesResult {
     pub inflection_indices: Vec<u64>
 }
 
+pub struct CorpusExample {
+    pub segment_index: u64
+    pub inflection_form: Option<str>
+}
+
+pub struct CorpusSearchResult {
+    pub examples: Vec<CorpusExample>
+    pub total_count: u64
+    pub exact_count: u64
+    pub inflection_count: u64
+    pub matched_inflections: Vec<str>
+    pub available_speakers: Vec<str>
+}
+
 pub fn tokenize_words(text: str) -> Vec<str> {
     let out: Vec<str> = []
     let tok = ""
@@ -64,26 +78,112 @@ pub fn corpus_word_count(index: CorpusIndex, raw_word: str) -> u64 {
     if index.counts.get_view(key) is .Some(v) { v.to_owned() } else { 0 }
 }
 
-priv fn inflection_candidates(base: str) -> Vec<str> {
+pub fn slip_clip_count(index: CorpusIndex, clips: [domain.VideoClip], raw_word: str) -> u64 {
+    let corpus_n = corpus_word_count(index, raw_word)
+    let q = domain.ascii_lower(raw_word.trim())
+    let clip_n: u64 = 0
+    if !q.is_empty() {
+        for c in clips {
+            if !c.hidden && domain.ascii_lower(c.transcript ?? "").contains(q) {
+                clip_n += 1
+            }
+        }
+    }
+    if corpus_n > clip_n { corpus_n } else { clip_n }
+}
+
+priv fn is_ascii_lower(b: u8) -> bool {
+    b >= 'a' && b <= 'z'
+}
+
+priv fn is_ascii_vowel(b: u8) -> bool {
+    b == 'a' || b == 'e' || b == 'i' || b == 'o' || b == 'u'
+}
+
+priv fn str_lt(a: str, b: str) -> bool {
+    let min_n = if a.len() < b.len() { a.len() } else { b.len() }
+    for i in 0..min_n {
+        let ba = a.byte(i)
+        let bb = b.byte(i)
+        if ba != bb { return ba < bb }
+    }
+    a.len() < b.len()
+}
+
+priv fn sort_strings(mut items: Vec<str>) {
+    for i in 1..items.len() {
+        let j = i
+        loop {
+            if j == 0 { break }
+            let a = items[j - 1]
+            let b = items[j]
+            if !str_lt(b, a) { break }
+            let tmp = items[j - 1].clone()
+            items[j - 1] = items[j].clone()
+            items[j] = tmp
+            j -= 1
+        }
+    }
+}
+
+priv fn push_unique_str(mut out: Vec<str>, s: str, skip: str) {
+    if s == skip { return }
+    for existing in out {
+        if existing == s { return }
+    }
+    out.push(s.clone())
+}
+
+pub fn inflection_candidates(raw_base: str) -> Vec<str> {
+    let base = normalize_word_key(raw_base)
     if base.len() < 2 { return [] }
-    let cands: Vec<str> = [
-        "${base}s", "${base}es", "${base}ed", "${base}d",
-        "${base}ing", "${base}er", "${base}est", "${base}ly",
-    ]
-    if base.ends_with("y") && base.len() > 2 {
-        let stem = base[..base.len() - 1]
-        cands.push("${stem}ies")
-        cands.push("${stem}ied")
-        cands.push("${stem}ier")
-        cands.push("${stem}iest")
+    let out: Vec<str> = []
+    push_unique_str(mut out, "${base}s", base)
+    push_unique_str(mut out, "${base}es", base)
+    push_unique_str(mut out, "${base}ed", base)
+    push_unique_str(mut out, "${base}d", base)
+    push_unique_str(mut out, "${base}ing", base)
+    push_unique_str(mut out, "${base}er", base)
+    push_unique_str(mut out, "${base}est", base)
+    push_unique_str(mut out, "${base}ly", base)
+
+    let n = base.len()
+    if base.ends_with("y") && n > 2 {
+        let stem = base[..n - 1]
+        push_unique_str(mut out, "${stem}ies", base)
+        push_unique_str(mut out, "${stem}ied", base)
+        push_unique_str(mut out, "${stem}ier", base)
+        push_unique_str(mut out, "${stem}iest", base)
+        push_unique_str(mut out, "${stem}ily", base)
     }
-    if base.ends_with("e") && base.len() > 2 {
-        let stem = base[..base.len() - 1]
-        cands.push("${stem}ing")
-        cands.push("${stem}ed")
-        cands.push("${stem}er")
+    if base.ends_with("e") && n > 2 {
+        let stem = base[..n - 1]
+        push_unique_str(mut out, "${stem}ing", base)
+        push_unique_str(mut out, "${stem}ed", base)
+        push_unique_str(mut out, "${stem}er", base)
+        push_unique_str(mut out, "${stem}est", base)
     }
-    cands
+    if n >= 3 {
+        let b2 = base.byte(n - 1)
+        let b1 = base.byte(n - 2)
+        let b0 = base.byte(n - 3)
+        let can_double = is_ascii_lower(b0) && is_ascii_lower(b1) && is_ascii_lower(b2)
+            && !is_ascii_vowel(b0) && is_ascii_vowel(b1) && !is_ascii_vowel(b2)
+            && b2 != 'w' && b2 != 'x' && b2 != 'y'
+        if can_double {
+            let dbl_buf = std.bytes.Bytes.new()
+            dbl_buf.push_str(base)
+            dbl_buf.push_byte(b2)
+            let dbl = dbl_buf.to_str() ?? ""
+            if !dbl.is_empty() {
+                push_unique_str(mut out, "${dbl}ed", base)
+                push_unique_str(mut out, "${dbl}ing", base)
+                push_unique_str(mut out, "${dbl}er", base)
+                push_unique_str(mut out, "${dbl}est", base)
+            }
+        }
+    }
+    out
 }
 
 pub fn find_spoken_examples(index: CorpusIndex, raw_word: str) -> SpokenExamplesResult {
@@ -119,4 +219,170 @@ pub fn find_spoken_examples(index: CorpusIndex, raw_word: str) -> SpokenExamples
         inflection_forms: inf_forms
         inflection_indices: inf_indices
     }
+}
+
+/// Returns spoken examples for `word`, optionally including morphological inflections.
+/// Pass `limit == 0` to return all matching examples with no cap.
+pub fn find_examples_with_inflections(
+    corpus: CorpusIndex,
+    word: str,
+    include_inflections: bool,
+    speaker_filter: str,
+    limit: u64,
+) -> CorpusSearchResult {
+    let key = normalize_word_key(word)
+    if key.is_empty() {
+        return CorpusSearchResult {
+            examples: []
+            total_count: 0
+            exact_count: 0
+            inflection_count: 0
+            matched_inflections: []
+            available_speakers: []
+        }
+    }
+
+    let raw = find_spoken_examples(corpus, key)
+    let sp_filter = speaker_filter.trim()
+    let all_speakers = sp_filter.is_empty()
+
+    let examples: Vec<CorpusExample> = []
+    let matched_inflections: Vec<str> = []
+    let speaker_set: Set<str> = []
+    let exact_count: u64 = 0
+    let inflection_count: u64 = 0
+
+    for idx in raw.exact_indices {
+        let seg = corpus.all_segments[idx]
+        if !seg.speaker.is_empty() {
+            speaker_set.insert(seg.speaker.clone())
+        }
+        if all_speakers || seg.speaker == sp_filter {
+            exact_count += 1
+            if limit == 0 || examples.len() < limit {
+                examples.push(CorpusExample { segment_index: idx, inflection_form: .None })
+            }
+        }
+    }
+
+    for i in 0..raw.inflection_indices.len() {
+        let idx = raw.inflection_indices[i]
+        let form = raw.inflection_forms[i]
+        let seg = corpus.all_segments[idx]
+        if !seg.speaker.is_empty() {
+            speaker_set.insert(seg.speaker.clone())
+        }
+        if all_speakers || seg.speaker == sp_filter {
+            inflection_count += 1
+            push_unique_str(mut matched_inflections, form, key)
+            if include_inflections && (limit == 0 || examples.len() < limit) {
+                examples.push(CorpusExample {
+                    segment_index: idx
+                    inflection_form: .Some(form.clone())
+                })
+            }
+        }
+    }
+
+    let available_speakers: Vec<str> = []
+    for sp in speaker_set.items_view() {
+        available_speakers.push(sp.clone())
+    }
+    sort_strings(mut available_speakers)
+
+    let total_count = if include_inflections {
+        exact_count + inflection_count
+    } else {
+        exact_count
+    }
+
+    CorpusSearchResult {
+        examples
+        total_count
+        exact_count
+        inflection_count
+        matched_inflections
+        available_speakers
+    }
+}
+
+priv fn is_stop_word(w: str) -> bool {
+    match w {
+        "the" | "and" | "that" | "for" | "with" | "you" | "are" | "but" | "not" | "this"
+        | "have" | "from" | "they" | "was" | "been" | "has" | "had" | "can" | "will" | "one"
+        | "all" | "out" | "its" | "our" | "your" | "who" | "she" | "him" | "her" | "his"
+        | "into" | "than" | "then" | "them" | "were" | "what" | "when" | "where" | "which"
+        | "there" | "their" | "these" | "those" | "does" | "did" | "also" | "just" | "very"
+        | "too" | "off" | "any" | "own" | "why" | "how" | "now" | "say" | "may" | "let"
+        | "two" | "few" | "got" | "get" | "etc" | "yes" | "yeah" | "yep" | "okay" | "hey"
+        | "it's" | "don't" | "can't" | "i'm" | "we're" | "you're" | "that's" | "they're"
+        | "isn't" | "won't" | "didn't" | "doesn't" | "he's" | "she's" | "what's" | "there's"
+        | "i've" | "you've" | "we've" | "they've" | "i'll" | "you'll" | "we'll" | "they'll"
+        | "i'd" | "you'd" | "we'd" | "they'd" | "wasn't" | "weren't" | "aren't" | "wouldn't"
+        | "couldn't" | "shouldn't" | "haven't" | "hasn't" | "hadn't" | "let's" | "gonna"
+        | "wanna" | "gotta" => true
+        _ => false
+    }
+}
+
+priv fn is_alpha_word(w: str) -> bool {
+    if w.len() < 3 { return false }
+    if !is_ascii_lower(w.byte(0)) { return false }
+    for i in 0..w.len() {
+        let b = w.byte(i)
+        if b >= '0' && b <= '9' { return false }
+    }
+    true
+}
+
+priv struct RankedWord {
+    word: str
+    count: u64
+    in_dict: bool
+}
+
+priv fn candidate_beats(in_dict: bool, count: u64, word: str, other: RankedWord) -> bool {
+    if in_dict != other.in_dict {
+        in_dict
+    } else if count != other.count {
+        count > other.count
+    } else {
+        str_lt(word, other.word)
+    }
+}
+
+/// Returns up to `limit` high-frequency non-stop content words from `corpus`,
+/// prioritizing words present in `dict`, then frequency desc, then alphabetical order.
+pub fn top_frequent_words(corpus: CorpusIndex, dict: DictionaryIndex, limit: u64) -> Vec<str> {
+    if limit == 0 { return [] }
+    let top: Vec<RankedWord> = []
+    for w in corpus.counts.keys_view() {
+        if !is_alpha_word(w) || is_stop_word(w) { continue }
+        let count: u64 = if corpus.counts.get_view(w) is .Some(v) { v.to_owned() } else { 0 }
+        if count == 0 { continue }
+        let in_dict = dict.entries.contains(w)
+        if top.len() == limit && !candidate_beats(in_dict, count, w, top[top.len() - 1]) {
+            continue
+        }
+        top.push(RankedWord { word: w.clone(), count, in_dict })
+        let j = top.len() - 1
+        loop {
+            if j == 0 { break }
+            let a = top[j - 1]
+            let b = top[j]
+            if !candidate_beats(b.in_dict, b.count, b.word, a) { break }
+            let tmp = top[j - 1].clone()
+            top[j - 1] = top[j].clone()
+            top[j] = tmp
+            j -= 1
+        }
+        if top.len() > limit {
+            top.truncate(limit)
+        }
+    }
+    let out: Vec<str> = []
+    for item in top {
+        out.push(item.word.clone())
+    }
+    out
 }

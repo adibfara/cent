@@ -366,7 +366,11 @@ priv fn day_point_for(
 
     let tooltip = match score {
         .None => "$date_key: no AI-scored cards"
-        .Some(s) => "$date_key: avg $s/100 across $card_count card(s) ($analysis_count analysis(es))"
+        .Some(s) => {
+            let cw = if card_count == 1 { "card" } else { "cards" }
+            let aw = if analysis_count == 1 { "analysis" } else { "analyses" }
+            "$date_key: avg $s/100 across $card_count $cw ($analysis_count $aw)"
+        }
     }
     let label = if date_key.len() >= 5 { date_key[5..].clone() } else { date_key.clone() }
     ProficiencyDayPoint {
@@ -425,4 +429,239 @@ pub fn compute_proficiency_analytics(
         month_delta: compute_delta(month_avg ?? 0, prev_month_avg ?? 0)
         series
     }
+}
+
+/// Y-axis bounds and tick marks for Home smooth line charts and sparklines.
+pub struct ChartDomain {
+    pub min_y: i64
+    pub max_y: i64
+    pub ticks: Vec<i64>
+}
+
+pub fn compute_proficiency_chart_domain() -> ChartDomain {
+    ChartDomain {
+        min_y: 0
+        max_y: 100
+        ticks: [0, 50, 100]
+    }
+}
+
+pub fn compute_duration_chart_domain(summary: DurationPeriodSummary) -> ChartDomain {
+    let peak: i64 = 1
+    if summary.week_avg_sec > peak { peak = summary.week_avg_sec }
+    if summary.month_avg_sec > peak { peak = summary.month_avg_sec }
+    for pt in summary.series {
+        if pt.seconds > peak { peak = pt.seconds }
+    }
+    let mid = round_f64_to_i64(peak.to_f64() * 0.5)
+    ChartDomain {
+        min_y: 0
+        max_y: peak
+        ticks: [0, mid, peak]
+    }
+}
+
+pub fn compute_sparkline_y_domain(scores: [i64]) -> ChartDomain {
+    if scores.len() == 0 {
+        return ChartDomain {
+            min_y: 0
+            max_y: 100
+            ticks: [0, 100]
+        }
+    }
+    let first = if scores[0] < 0 { 0 } else if scores[0] > 100 { 100 } else { scores[0] }
+    let raw_min = first
+    let raw_max = first
+    for s in scores {
+        let cs = if s < 0 { 0 } else if s > 100 { 100 } else { s }
+        if cs < raw_min { raw_min = cs }
+        if cs > raw_max { raw_max = cs }
+    }
+    let y_min = if raw_min - 10 > 0 { raw_min - 10 } else { 0 }
+    let raw_y_max = if raw_max + 20 < 100 { raw_max + 20 } else { 100 }
+    let y_max = if raw_y_max <= y_min { y_min + 1 } else { raw_y_max }
+    ChartDomain {
+        min_y: y_min
+        max_y: y_max
+        ticks: [y_min, y_max]
+    }
+}
+
+/// Chronological score trend for ScoreTrendSparkline (Session AI card and Library Accents tab).
+pub struct ClipScoreTrend {
+    pub scores: Vec<i64>
+    pub latest: i64
+    pub best: i64
+    pub delta: i64
+    pub count: u64
+    pub timestamps: Vec<i64>
+}
+
+priv fn build_score_trend_from_indices(
+    analyses: [ClipAnalysisRecord],
+    order: [u64],
+) -> Option<ClipScoreTrend> {
+    if order.len() == 0 {
+        return .None
+    }
+    let sorted: Vec<u64> = []
+    for idx in order {
+        sorted.push(idx)
+    }
+    for i in 1..sorted.len() {
+        let j = i
+        loop {
+            if j == 0 { break }
+            if analyses[sorted[j]].created_at >= analyses[sorted[j - 1]].created_at { break }
+            let tmp = sorted[j - 1]
+            sorted[j - 1] = sorted[j]
+            sorted[j] = tmp
+            j -= 1
+        }
+    }
+    let scores: Vec<i64> = []
+    let timestamps: Vec<i64> = []
+    let best = analyses[sorted[0]].overall_score
+    for idx in sorted {
+        let sc = analyses[idx].overall_score
+        scores.push(sc)
+        timestamps.push(analyses[idx].created_at)
+        if sc > best { best = sc }
+    }
+    let count = scores.len()
+    let latest = scores[count - 1]
+    let delta: i64 = if count >= 2 { latest - scores[count - 2] } else { 0 }
+    .Some(ClipScoreTrend {
+        scores
+        latest
+        best
+        delta
+        count
+        timestamps
+    })
+}
+
+pub fn compute_clip_score_trend(
+    analyses: [ClipAnalysisRecord],
+    clip_id: str,
+) -> Option<ClipScoreTrend> {
+    let order: Vec<u64> = []
+    for i in 0..analyses.len() {
+        if analyses[i].clip_id == clip_id {
+            order.push(i)
+        }
+    }
+    build_score_trend_from_indices(analyses, order)
+}
+
+pub fn compute_feature_score_trend(
+    analyses: [ClipAnalysisRecord],
+    clips: [VideoClip],
+    feat: FeatureTag,
+) -> Option<ClipScoreTrend> {
+    let matching_clips: Set<str> = []
+    for c in clips {
+        if c.primary_feat == feat {
+            matching_clips.insert(c.id.clone())
+        }
+    }
+    if matching_clips.len() == 0 {
+        return .None
+    }
+    let order: Vec<u64> = []
+    for i in 0..analyses.len() {
+        if matching_clips.contains(analyses[i].clip_id) {
+            order.push(i)
+        }
+    }
+    build_score_trend_from_indices(analyses, order)
+}
+
+/// Per-axis and overall score deltas between a Free Speech analysis and the previous attempt.
+@derive(Copy, Eq)
+pub struct FreeSpeechAxisDeltas {
+    pub vowels: i64
+    pub consonants_and_non_rhoticity: i64
+    pub stress_and_weak_forms: i64
+    pub linking_and_rhythm: i64
+    pub intonation: i64
+    pub overall: i64
+}
+
+pub fn compute_free_speech_deltas(
+    analyses: [FreeSpeechAnalysisRecord],
+    idx: u64,
+) -> Option<FreeSpeechAxisDeltas> {
+    if idx >= analyses.len() || analyses.len() < 2 {
+        return .None
+    }
+    let order: Vec<u64> = []
+    for i in 0..analyses.len() {
+        order.push(i)
+    }
+    for i in 1..order.len() {
+        let j = i
+        loop {
+            if j == 0 { break }
+            if analyses[order[j]].created_at >= analyses[order[j - 1]].created_at { break }
+            let tmp = order[j - 1]
+            order[j - 1] = order[j]
+            order[j] = tmp
+            j -= 1
+        }
+    }
+    let pos: u64 = 0
+    let found = false
+    for k in 0..order.len() {
+        if order[k] == idx {
+            pos = k
+            found = true
+            break
+        }
+    }
+    if !found || pos == 0 {
+        return .None
+    }
+    let prev_idx = order[pos - 1]
+    .Some(FreeSpeechAxisDeltas {
+        vowels: analyses[idx].rubric.vowels - analyses[prev_idx].rubric.vowels
+        consonants_and_non_rhoticity: analyses[idx].rubric.consonants_and_non_rhoticity - analyses[prev_idx].rubric.consonants_and_non_rhoticity
+        stress_and_weak_forms: analyses[idx].rubric.stress_and_weak_forms - analyses[prev_idx].rubric.stress_and_weak_forms
+        linking_and_rhythm: analyses[idx].rubric.linking_and_rhythm - analyses[prev_idx].rubric.linking_and_rhythm
+        intonation: analyses[idx].rubric.intonation - analyses[prev_idx].rubric.intonation
+        overall: analyses[idx].overall_score - analyses[prev_idx].overall_score
+    })
+}
+
+/// Formats an epoch timestamp in milliseconds as UTC "Mon D, HH:MM" without external deps.
+pub fn format_timestamp_short(ms: i64) -> str {
+    let day_ms: i64 = 86_400_000
+    let days = if ms >= 0 {
+        ms / day_ms
+    } else {
+        (ms - (day_ms - 1)) / day_ms
+    }
+    let rem_ms = ms - days * day_ms
+    let total_min = rem_ms / 60_000
+    let hour = total_min / 60
+    let minute = total_min % 60
+    let p = civil_from_days(days)
+    let month_name = match p.month {
+        1 => "Jan"
+        2 => "Feb"
+        3 => "Mar"
+        4 => "Apr"
+        5 => "May"
+        6 => "Jun"
+        7 => "Jul"
+        8 => "Aug"
+        9 => "Sep"
+        10 => "Oct"
+        11 => "Nov"
+        12 => "Dec"
+        _ => "Jan"
+    }
+    let hh = if hour < 10 { "0$hour" } else { "$hour" }
+    let mm = if minute < 10 { "0$minute" } else { "$minute" }
+    "$month_name ${p.day}, $hh:$mm"
 }

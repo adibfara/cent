@@ -1,5 +1,46 @@
 namespace transcript_cli
 
+priv fn test_dict() -> BritishIpaDictionary {
+    let en_uk = """
+        water	/wˈɔːtə/
+        better	/bˈɛtə/
+        little	/lˈɪtəl/
+        world	/wˈɜːld/
+        like	/lˈaɪk/
+        apple	/ˈæpəl/
+        platform	/plˈætfɔːm/
+        control	/kəntrˈəʊl/
+        student	/stjˈuːdənt/
+        street	/strˈiːt/
+        next	/nˈɛkst/
+        asked	/ˈɑːskt/
+        car	/kˈɑː/
+        is	/ˈɪz/
+        for	/fˈɔː/
+        a	/ə/
+        the	/ðə/
+        to	/tˈuː/
+        cat	/kˈæt/
+        food	/fˈuːd/
+        thought	/θˈɔːt/
+        park	/pˈɑːk/
+        seat	/sˈiːt/
+        get	/ɡˈɛt/
+        up	/ˈʌp/
+        out	/ˈaʊt/
+        of	/ˈɒv/
+        in	/ˈɪn/
+        room	/rˈuːm/
+        play	/plˈeɪ/
+        time	/tˈaɪm/
+        you	/jˈuː/
+        """
+    let custom = """
+        { "hello": "/həˈləʊ/" }
+        """
+    BritishIpaDictionary.from_text(en_uk, custom)
+}
+
 test "process_summary counts clips and segments" {
     let files: Vec<phonetics.TranscriptFile> = [
         phonetics.TranscriptFile {
@@ -20,4 +61,162 @@ test "process_summary counts clips and segments" {
         }
     ]
     assert process_summary(files) == "Processed 1 transcript file(s): 1 clips, 2 segments."
+}
+
+test "ipa_dictionary lookup priority and inflections" {
+    let dict = test_dict()
+    assert dict.en_uk_size() > 10
+    assert dict.custom_size() == 1
+
+    let .Some(h) = dict.lookup("Hello!") else { assert false; return }
+    assert h.source == .Custom
+
+    let .Some(w) = dict.lookup("water") else { assert false; return }
+    assert w.source == .EnUk
+    assert w.analysis.ends_with_vowel
+
+    let .Some(fb) = dict.lookup("don't") else { assert false; return }
+    assert fb.source == .CoreFallback
+
+    let .Some(pl) = dict.lookup("cats") else { assert false; return }
+    assert pl.source == .Inflection
+    assert pl.primary.ends_with("s")
+
+    let .Some(ed) = dict.lookup("asked") else { assert false; return }
+    assert ed.source == .EnUk
+
+    let .Some(cmp) = dict.lookup("car-park") else { assert false; return }
+    assert cmp.source == .Inflection
+}
+
+test "ipa_dictionary analyzes both stress conventions" {
+    let espeak = analyze_ipa("plˈætfɔːm")
+    assert espeak.primary_stressed_vowel_indices.len() == 1
+    let v0 = espeak.primary_stressed_vowel_indices[0]
+    let .Some(on0) = espeak.primary_stressed_onsets.get_cloned(v0) else { assert false; return }
+    assert on0.len() == 2 && on0[0] == "p" && on0[1] == "l"
+
+    let trad = analyze_ipa("ˈplætfɔːm")
+    assert trad.primary_stressed_vowel_indices.len() == 1
+    let v1 = trad.primary_stressed_vowel_indices[0]
+    let .Some(on1) = trad.primary_stressed_onsets.get_cloned(v1) else { assert false; return }
+    assert on1.len() == 2 && on1[0] == "p" && on1[1] == "l"
+}
+
+test "phonetic_rules detects core SSB features" {
+    let dict = test_dict()
+    let td = detect_phonetic_features("The car is in the room, and the cat sat next to the park.", mut dict)
+    let m = td.detection.matches
+
+    assert (m.get_cloned(.LinkingR) ?? []).len() >= 1
+    assert (m.get_cloned(.WeakForms) ?? []).len() >= 2
+    assert (m.get_cloned(.Clusters) ?? []).len() >= 1
+    assert td.detection.dense_cluster_words.len() >= 1
+    assert (m.get_cloned(.TrapA) ?? []).len() >= 1
+
+    let triggers = derive_trigger_words(.LinkingR, td.tokens, td.detection)
+    assert triggers.len() == 1
+    assert triggers[0] == "car is"
+}
+
+test "phonetic_rules handles dark-l, glottal-t, aspiration, clipping, goose, thought" {
+    let dict = test_dict()
+
+    let td_l = detect_phonetic_features("world apple", mut dict)
+    let ml = td_l.detection.matches
+    assert (ml.get_cloned(.DarkL) ?? []).len() == 2
+
+    let td_t = detect_phonetic_features("platform get up", mut dict)
+    let mt = td_t.detection.matches
+    assert (mt.get_cloned(.GlottalT) ?? []).len() == 1
+
+    let td_v = detect_phonetic_features("time food thought seat", mut dict)
+    let mv = td_v.detection.matches
+    assert (mv.get_cloned(.Aspiration) ?? []).len() >= 1
+    assert (mv.get_cloned(.GooseFront) ?? []).len() >= 1
+    assert (mv.get_cloned(.ThoughtCure) ?? []).len() >= 1
+    assert (mv.get_cloned(.Clipping) ?? []).len() >= 1
+}
+
+test "clip_selector target count and transcript processing" {
+    let short_t = compute_target_clip_count(180.0)
+    assert short_t.min == 5 && short_t.max == 10
+
+    let mid_t = compute_target_clip_count(600.0)
+    assert mid_t.min == 10 && mid_t.max == 18
+
+    let long_t = compute_target_clip_count(1800.0)
+    assert long_t.min == 20 && long_t.max == 30
+
+    let dict = test_dict()
+    let raw = RawTranscriptFile {
+        video_id: "vid1"
+        youtube_url: "https://youtube.com/watch?v=vid1"
+        name: "Test Speaker"
+        speaker: ""
+        chapters: [
+            RawChapter { title: "Intro", start_sec: 0.0 },
+            RawChapter { title: "Main Topic", start_sec: 10.0 },
+        ]
+        transcription: [
+            RawTranscriptionSegment { start_sec: 0.0, text: "Hello welcome to the show." },
+            RawTranscriptionSegment { start_sec: 10.0, text: "The car is in the room next to the park." },
+            RawTranscriptionSegment { start_sec: 16.0, text: "The better water thought is good for you." },
+            RawTranscriptionSegment { start_sec: 22.0, text: "A little food time on the platform street." },
+        ]
+    }
+    let res = process_transcript(raw, mut dict)
+    assert res.output.video_id == "vid1"
+    assert res.output.speaker == "Test Speaker"
+    assert res.output.clips.len() >= 1
+    assert res.output.segments.len() == 4
+
+    let json = encode_transcript_file_json(res.output)
+    let .Some(parsed) = phonetics.parse_transcript_file(json) else { assert false; return }
+    assert parsed.video_id == "vid1"
+    assert parsed.clips.len() == res.output.clips.len()
+}
+
+test "lexicon_builder converts UK IPA and builds JSON" {
+    let ssb_world = convert_uk_ipa_to_ssb("wˈɜːld")
+    assert ssb_world.contains("əː")
+    assert ssb_world.contains("ɫ")
+
+    let en_uk = "water\t/wˈɔːtə/\nworld\t/wˈɜːld/\ncat\t/kˈæt/\nfood\t/fˈuːd/\n"
+    let freq = "water 1000\nworld 900\ncat 800\nfood 700\n"
+    let built = build_ssb_lexicon_from_text(en_uk, freq, 50, 2)
+    assert built.words.len() == 2
+    assert built.words[0].w == "water"
+    assert built.words_json.contains("\"w\":\"water\"")
+    assert built.lookup_json.contains("\"cat\":")
+}
+
+test "parse_cli_args supports summary, process, lexicon, and help" {
+    let def_cmd = parse_cli_args([])
+    assert def_cmd.mode == .Summary
+    assert def_cmd.input_path == "data/transcripts"
+
+    let help_cmd = parse_cli_args(["--help"])
+    assert help_cmd.mode == .Help
+
+    let sum_cmd = parse_cli_args(["summary", "my_dir"])
+    assert sum_cmd.mode == .Summary
+    assert sum_cmd.input_path == "my_dir"
+
+    let proc_cmd = parse_cli_args(["process", "raw", "out", "--force", "--dry-run", "--file=a.json"])
+    assert proc_cmd.mode == .Process
+    assert proc_cmd.input_path == "raw"
+    assert proc_cmd.output_path == "out"
+    assert proc_cmd.force
+    assert proc_cmd.dry_run
+    assert proc_cmd.file == "a.json"
+
+    let lex_cmd = parse_cli_args(["lexicon", "data/lexicon/en_UK.txt", "out_dir", "--freq", "en_50k.txt"])
+    assert lex_cmd.mode == .Lexicon
+    assert lex_cmd.input_path == "data/lexicon/en_UK.txt"
+    assert lex_cmd.output_path == "out_dir"
+    assert lex_cmd.freq_path == "en_50k.txt"
+
+    let bad_cmd = parse_cli_args(["process"])
+    assert !bad_cmd.error.is_empty()
 }

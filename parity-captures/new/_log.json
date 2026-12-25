@@ -1,0 +1,302 @@
+[
+  {
+    "slug": "01-home-default-fresh",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Fresh profile (defaults to Dark theme)"
+  },
+  {
+    "slug": "40-freespeech-empty",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Empty Free Speech history"
+  },
+  {
+    "slug": "30-dictionary-default",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Default Dictionary (pre-selects 'world')"
+  },
+  {
+    "slug": "60-clipper-empty",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Empty Quick Clipper"
+  },
+  {
+    "slug": "02-home-seeded-dark",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Seeded Home (Dark mode)"
+  },
+  {
+    "slug": "04-home-5m-express",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Switched to 5m Express mode"
+  },
+  {
+    "slug": "05-home-dropdown-feature",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Overlay dropdown for feature filter"
+  },
+  {
+    "slug": "06-home-dropdown-speaker",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Overlay dropdown for speaker filter"
+  },
+  {
+    "slug": "07-home-duration-by-card",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Practice Duration scrolled view"
+  },
+  {
+    "slug": "03-home-seeded-light",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Seeded Home (Light mode)"
+  },
+  {
+    "slug": "63-clipper-feature-dropdown",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Clipper feature dropdown overlay"
+  },
+  {
+    "slug": "50-library-clips-all",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Library default Clips tab (All Clips)"
+  },
+  {
+    "slug": "51-library-clips-search",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Filtered clips by query 'medium'"
+  },
+  {
+    "slug": "52-library-clips-filter-dropdown",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Library speaker filter overlay"
+  },
+  {
+    "slug": "53-library-clips-custom",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Library Custom Clips scope"
+  },
+  {
+    "slug": "54-library-clips-hidden",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Library Hidden Clips scope"
+  },
+  {
+    "slug": "55-library-accents-tab",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Library Accents tab (no sparkline)"
+  },
+  {
+    "slug": "57-library-slips-tab",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Library Slip Log tab"
+  },
+  {
+    "slug": "58-library-progress-tab",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Library Feature Progress matrix"
+  },
+  {
+    "slug": "59-library-minimal-pairs-open",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Minimal Pairs expanded"
+  },
+  {
+    "slug": "10-session-card-default",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Practice Card default (Rhythm + WebView2)"
+  },
+  {
+    "slug": "56-library-accents-practice-modal",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Navigates to Session (no modal in Blood)"
+  },
+  {
+    "slug": "11-session-card-mode-video",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Video tab mode"
+  },
+  {
+    "slug": "12-session-card-mode-plain",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Plain tab mode"
+  },
+  {
+    "slug": "13-session-card-mode-cues",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Cues tab mode"
+  },
+  {
+    "slug": "14-session-card-mode-rhythm",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Rhythm tab mode"
+  },
+  {
+    "slug": "15-session-card-transport-state",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Speed 0.75x + loop toggled"
+  },
+  {
+    "slug": "16-session-card-copy-feedback",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Copy clip link feedback"
+  },
+  {
+    "slug": "17-session-card-guide-open",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Reading Guide popover pinned"
+  },
+  {
+    "slug": "18-session-card-edit-transcript",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Inline transcript editor"
+  },
+  {
+    "slug": "19-session-card-menu",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Card actions menu overlay"
+  },
+  {
+    "slug": "20-session-card-ai-analysis",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Seeded 4-axis AI analysis panel"
+  },
+  {
+    "slug": "22-session-word-popover",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 WordQuickPopover modal"
+  },
+  {
+    "slug": "21-session-card-slip-badge",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Slip Buster card with slip badge"
+  },
+  {
+    "slug": "23-session-card-graded-next",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 After rating Clean (advanced card)"
+  },
+  {
+    "slug": "27-session-summary-single-sprint",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 1-Card Sprint summary with Next Card"
+  },
+  {
+    "slug": "32-dictionary-lookup-world",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Dictionary entry for 'world'"
+  },
+  {
+    "slug": "31-dictionary-suggest-dropdown",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Dictionary autocomplete for 'wat'"
+  },
+  {
+    "slug": "33-dictionary-youglish",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 YouGlish UK static card"
+  },
+  {
+    "slug": "34-dictionary-speaker-filter",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Spoken examples + speaker filter"
+  },
+  {
+    "slug": "45-freespeech-history-seeded",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Seeded Free Speech 5-axis history"
+  },
+  {
+    "slug": "41-freespeech-random-prompt",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Random sentence loaded"
+  },
+  {
+    "slug": "42-freespeech-mode-cues",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Free Speech preview Full Cues"
+  },
+  {
+    "slug": "43-freespeech-mode-plain",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Free Speech preview Plain"
+  },
+  {
+    "slug": "44-freespeech-guide-open",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Free Speech guide popover"
+  },
+  {
+    "slug": "46-freespeech-history-nav",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Cycled to older Free Speech attempt"
+  },
+  {
+    "slug": "70-modal-log-slip",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Log Slip modal open"
+  },
+  {
+    "slug": "71-modal-log-slip-feature-dropdown",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Feature dropdown inside Log Slip modal"
+  },
+  {
+    "slug": "73-modal-account-sync",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 Cloud Sync modal"
+  },
+  {
+    "slug": "74-modal-ai-settings",
+    "app": "new",
+    "status": "ok",
+    "note": "1740x1230->1160x820 (scale=1.50) \u00b7 AI Settings modal"
+  }
+]

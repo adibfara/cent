@@ -1,0 +1,936 @@
+namespace transcript_cli
+
+pub struct LexiconWordEntry {
+    pub w: str
+    pub r: u64
+    pub ipa: str
+    pub tab: str
+    pub f: Vec<str>
+    pub wf: bool
+    pub v_start: bool
+    pub link_r: bool
+    pub t_end: bool
+    pub elide: bool
+}
+
+pub struct BuiltLexicon {
+    pub words: Vec<LexiconWordEntry>
+    pub lookup_count: u64
+    pub words_json: str
+    pub lookup_json: str
+    pub feat_counts: Map<str, u64>
+}
+
+priv fn curated_ipa_override(word: str) -> Option<str> {
+    match word {
+        "a" => .Some("ə")
+        "i" => .Some("ɑj")
+        "the" => .Some("ðə")
+        "to" => .Some("tə")
+        "for" => .Some("fə")
+        "of" => .Some("əv")
+        "and" => .Some("ənd")
+        "in" => .Some("ɪn")
+        "that" => .Some("ðat")
+        "it" => .Some("ɪt")
+        "is" => .Some("ɪz")
+        "was" => .Some("wəz")
+        "were" => .Some("wə")
+        "are" => .Some("ɑː")
+        "can" => .Some("kan")
+        "could" => .Some("kʰʊd")
+        "would" => .Some("wʊd")
+        "should" => .Some("ʃʊd")
+        "have" => .Some("hav")
+        "has" => .Some("haz")
+        "had" => .Some("had")
+        "you" => .Some("jʉw")
+        "your" => .Some("joː")
+        "we" => .Some("wɪj")
+        "they" => .Some("ðɛj")
+        "them" => .Some("ðɛm")
+        "their" => .Some("ðɛː")
+        "there" => .Some("ðɛː")
+        "here" => .Some("hɪə")
+        "where" => .Some("wɛː")
+        "what" => .Some("wɒt")
+        "when" => .Some("wɛn")
+        "why" => .Some("wɑj")
+        "who" => .Some("hʉw")
+        "how" => .Some("hɑw")
+        "quite" => .Some("kwɑjt")
+        "actually" => .Some("ˈakʃəlɪj")
+        "probably" => .Some("ˈpɹɒbəblɪj")
+        "definitely" => .Some("ˈdɛfɪnətlɪj")
+        "literally" => .Some("ˈlɪtɹəlɪj")
+        "comfortable" => .Some("ˈkʰʌmftəbəɫ")
+        "schedule" => .Some("ˈʃɛdjʉwɫ")
+        "water" => .Some("ˈwoːtə")
+        "better" => .Some("ˈbɛtə")
+        "little" => .Some("ˈlɪtəɫ")
+        "bottle" => .Some("ˈbɒtəɫ")
+        "people" => .Some("ˈpʰɪjpəɫ")
+        "world" => .Some("wəːɫd")
+        "really" => .Some("ˈɹɪəlɪj")
+        "because" => .Some("bɪˈkʰɒz")
+        "evening" => .Some("ˈɪjvnɪŋ")
+        "morning" => .Some("ˈmoːnɪŋ")
+        "afternoon" => .Some("ˌɑːftəˈnʉwn")
+        "monday" => .Some("ˈmʌndɛj")
+        "tuesday" => .Some("ˈtʃʉwzdɛj")
+        "wednesday" => .Some("ˈwɛnzdɛj")
+        "thursday" => .Some("ˈθəːzdɛj")
+        "friday" => .Some("ˈfɹɑjdɛj")
+        "saturday" => .Some("ˈsatədɛj")
+        "sunday" => .Some("ˈsʌndɛj")
+        "today" => .Some("təˈdɛj")
+        "tomorrow" => .Some("təˈmɒɹəw")
+        "tonight" => .Some("təˈnɑjt")
+        "yesterday" => .Some("ˈjɛstədɛj")
+        "always" => .Some("ˈoːɫwɛjz")
+        "often" => .Some("ˈɒfən")
+        "again" => .Some("əˈgɛn")
+        "against" => .Some("əˈgɛnst")
+        "already" => .Some("oːɫˈɹɛdɪj")
+        "almost" => .Some("ˈoːɫməwst")
+        "although" => .Some("oːɫˈðəw")
+        "through" => .Some("θɹʉw")
+        "though" => .Some("ðəw")
+        "thought" => .Some("θoːt")
+        "enough" => .Some("ɪˈnʌf")
+        "sure" => .Some("ʃoː")
+        "poor" => .Some("pʰoː")
+        "tour" => .Some("tʰoː")
+        "pure" => .Some("pʰjoː")
+        "idea" => .Some("ɑjˈdɪə")
+        "area" => .Some("ˈɛːɹɪə")
+        "don't" => .Some("dəwnt")
+        "can't" => .Some("kʰɑːnt")
+        "won't" => .Some("wəwnt")
+        "didn't" => .Some("ˈdɪdənt")
+        "doesn't" => .Some("ˈdʌzənt")
+        "isn't" => .Some("ˈɪzənt")
+        "aren't" => .Some("ɑːnt")
+        "wasn't" => .Some("ˈwɒzənt")
+        "weren't" => .Some("wəːnt")
+        "haven't" => .Some("ˈhavənt")
+        "hasn't" => .Some("ˈhazənt")
+        "hadn't" => .Some("ˈhadənt")
+        "wouldn't" => .Some("ˈwʊdənt")
+        "couldn't" => .Some("ˈkʰʊdənt")
+        "shouldn't" => .Some("ˈʃʊdənt")
+        "i'm" => .Some("ɑjm")
+        "i've" => .Some("ɑjv")
+        "i'll" => .Some("ɑjɫ")
+        "i'd" => .Some("ɑjd")
+        "you're" => .Some("joː")
+        "you've" => .Some("jʉwv")
+        "you'll" => .Some("jʉwɫ")
+        "you'd" => .Some("jʉwd")
+        "we're" => .Some("wɪə")
+        "we've" => .Some("wɪjv")
+        "we'll" => .Some("wɪjɫ")
+        "they're" => .Some("ðɛː")
+        "they've" => .Some("ðɛjv")
+        "they'll" => .Some("ðɛjɫ")
+        "it's" => .Some("ɪts")
+        "that's" => .Some("ðats")
+        "what's" => .Some("wɒts")
+        "there's" => .Some("ðɛːz")
+        "here's" => .Some("hɪəz")
+        "he's" => .Some("hɪjz")
+        "she's" => .Some("ʃɪjz")
+        "let's" => .Some("lɛts")
+        "going" => .Some("ˈgəwɪŋ")
+        "doing" => .Some("ˈdʉwɪŋ")
+        "saying" => .Some("ˈsɛjɪŋ")
+        "getting" => .Some("ˈgɛtɪŋ")
+        "putting" => .Some("ˈpʰʊtɪŋ")
+        "looking" => .Some("ˈlʊkɪŋ")
+        "making" => .Some("ˈmɛjkɪŋ")
+        "taking" => .Some("ˈtʰɛjkɪŋ")
+        "coming" => .Some("ˈkʰʌmɪŋ")
+        "trying" => .Some("ˈtɹɑjɪŋ")
+        "working" => .Some("ˈwəːkɪŋ")
+        "talking" => .Some("ˈtʰoːkɪŋ")
+        "thinking" => .Some("ˈθɪŋkɪŋ")
+        "feeling" => .Some("ˈfɪjlɪŋ")
+        "everything" => .Some("ˈɛvɹɪjθɪŋ")
+        "something" => .Some("ˈsʌmθɪŋ")
+        "anything" => .Some("ˈɛnɪjθɪŋ")
+        "nothing" => .Some("ˈnʌθɪŋ")
+        "everyone" => .Some("ˈɛvɹɪjwʌn")
+        "someone" => .Some("ˈsʌmwʌn")
+        "anyone" => .Some("ˈɛnɪjwʌn")
+        "everyone's" => .Some("ˈɛvɹɪjwʌnz")
+        "everybody" => .Some("ˈɛvɹɪjbɒdɪj")
+        "somebody" => .Some("ˈsʌmbɒdɪj")
+        "anybody" => .Some("ˈɛnɪjbɒdɪj")
+        "nobody" => .Some("ˈnəwbɒdɪj")
+        "somewhere" => .Some("ˈsʌmwɛː")
+        "anywhere" => .Some("ˈɛnɪjwɛː")
+        "everywhere" => .Some("ˈɛvɹɪjwɛː")
+        "okay" => .Some("əwˈkʰɛj")
+        "yeah" => .Some("jɛː")
+        "hey" => .Some("hɛj")
+        "hello" => .Some("həˈləw")
+        "please" => .Some("pʰlɪjz")
+        "thanks" => .Some("θaŋks")
+        "sorry" => .Some("ˈsɒɹɪj")
+        "maybe" => .Some("ˈmɛjbɪj")
+        "alright" => .Some("oːɫˈɹɑjt")
+        "anyway" => .Some("ˈɛnɪjwɛj")
+        "whatever" => .Some("wɒtˈɛvə")
+        "whenever" => .Some("wɛnˈɛvə")
+        "wherever" => .Some("wɛːɹˈɛvə")
+        "however" => .Some("hɑwˈɛvə")
+        "especially" => .Some("ɪˈspɛʃəlɪj")
+        "different" => .Some("ˈdɪfɹənt")
+        "important" => .Some("ɪmˈpʰoːtənt")
+        "interesting" => .Some("ˈɪntɹəstɪŋ")
+        "restaurant" => .Some("ˈɹɛstɹɒnt")
+        "government" => .Some("ˈgʌvənmənt")
+        "environment" => .Some("ɪnˈvɑjɹənmənt")
+        "experience" => .Some("ɪkˈspɪəɹɪəns")
+        "understand" => .Some("ˌʌndəˈstand")
+        "remember" => .Some("ɹɪˈmɛmbə")
+        "together" => .Some("təˈgɛðə")
+        "another" => .Some("əˈnʌðə")
+        "without" => .Some("wɪðˈɑwt")
+        "between" => .Some("bɪˈtwɪjn")
+        "around" => .Some("əˈɹɑwnd")
+        "about" => .Some("əˈbɑwt")
+        "before" => .Some("bɪˈfoː")
+        "after" => .Some("ˈɑːftə")
+        "under" => .Some("ˈʌndə")
+        "over" => .Some("ˈəwvə")
+        "never" => .Some("ˈnɛvə")
+        "ever" => .Some("ˈɛvə")
+        "every" => .Some("ˈɛvɹɪj")
+        "very" => .Some("ˈvɛɹɪj")
+        "only" => .Some("ˈəwnlɪj")
+        "also" => .Some("ˈoːɫsəw")
+        "into" => .Some("ˈɪntʉw")
+        "onto" => .Some("ˈɒntʉw")
+        "until" => .Some("ənˈtʰɪɫ")
+        "example" => .Some("ɪgˈzɑːmpəɫ")
+        "problem" => .Some("ˈpʰɹɒbləm")
+        "question" => .Some("ˈkwɛstʃən")
+        "minute" => .Some("ˈmɪnɪt")
+        "minutes" => .Some("ˈmɪnɪts")
+        "second" => .Some("ˈsɛkənd")
+        "seconds" => .Some("ˈsɛkəndz")
+        "hour" => .Some("ɑwə")
+        "hours" => .Some("ɑwəz")
+        "video" => .Some("ˈvɪdɪjəw")
+        "camera" => .Some("ˈkʰamɹə")
+        "family" => .Some("ˈfaməlɪj")
+        "company" => .Some("ˈkʰʌmpənɪj")
+        "country" => .Some("ˈkʰʌntɹɪj")
+        "business" => .Some("ˈbɪznəs")
+        "beautiful" => .Some("ˈbjʉwtɪfəɫ")
+        "wonderful" => .Some("ˈwʌndəfəɫ")
+        "terrible" => .Some("ˈtʰɛɹəbəɫ")
+        "horrible" => .Some("ˈhɒɹəbəɫ")
+        "possible" => .Some("ˈpʰɒsəbəɫ")
+        "available" => .Some("əˈvɛjləbəɫ")
+        "usually" => .Some("ˈjʉwʒəlɪj")
+        "finally" => .Some("ˈfɑjnəlɪj")
+        "suddenly" => .Some("ˈsʌdənlɪj")
+        "recently" => .Some("ˈɹɪjsəntlɪj")
+        "certainly" => .Some("ˈsəːtənlɪj")
+        "exactly" => .Some("ɪgˈzaklɪj")
+        "basically" => .Some("ˈbɛjsɪklɪj")
+        "obviously" => .Some("ˈɒbvɪjəslɪj")
+        "seriously" => .Some("ˈsɪəɹɪjəslɪj")
+        _ => .None
+    }
+}
+
+priv const CURATED_KEYS: [str; 166] = [
+    "a", "i", "the", "to", "for", "of", "and", "in", "that", "it",
+    "is", "was", "were", "are", "can", "could", "would", "should", "have", "has",
+    "had", "you", "your", "we", "they", "them", "their", "there", "here", "where",
+    "what", "when", "why", "who", "how", "quite", "actually", "probably", "definitely", "literally",
+    "comfortable", "schedule", "water", "better", "little", "bottle", "people", "world", "really", "because",
+    "evening", "morning", "afternoon", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+    "today", "tomorrow", "tonight", "yesterday", "always", "often", "again", "against", "already", "almost",
+    "although", "through", "though", "thought", "enough", "sure", "poor", "tour", "pure", "idea",
+    "area", "don't", "can't", "won't", "didn't", "doesn't", "isn't", "aren't", "wasn't", "weren't",
+    "haven't", "hasn't", "hadn't", "wouldn't", "couldn't", "shouldn't", "i'm", "i've", "i'll", "i'd",
+    "you're", "you've", "you'll", "you'd", "we're", "we've", "we'll", "they're", "they've", "they'll",
+    "it's", "that's", "what's", "there's", "here's", "he's", "she's", "let's", "going", "doing",
+    "saying", "getting", "putting", "looking", "making", "taking", "coming", "trying", "working", "talking",
+    "thinking", "feeling", "everything", "something", "anything", "nothing", "everyone", "someone", "anyone", "everyone's",
+    "everybody", "somebody", "anybody", "nobody", "somewhere", "anywhere", "everywhere", "okay", "yeah", "hey",
+    "hello", "please", "thanks", "sorry", "maybe", "alright", "anyway", "whatever", "whenever", "wherever",
+    "however", "especially", "different", "important", "interesting", "restaurant",
+]
+
+priv fn is_lexicon_weak_form(w: str) -> bool {
+    match w {
+        "a" | "an" | "and" | "are" | "as" | "at" | "be" | "been" | "but" | "by"
+        | "can" | "could" | "do" | "does" | "for" | "from" | "had" | "has" | "have"
+        | "he" | "her" | "him" | "his" | "me" | "must" | "of" | "or" | "our"
+        | "shall" | "she" | "should" | "some" | "than" | "that" | "the" | "them"
+        | "there" | "to" | "us" | "was" | "we" | "were" | "who" | "will" | "would"
+        | "you" | "your" => true
+        _ => false
+    }
+}
+
+priv fn is_excluded_word(w: str) -> bool {
+    match w {
+        "uh" | "um" | "ah" | "oh" | "eh" | "hm" | "hmm" | "ha" | "haha" | "huh" | "wow" | "ooh" | "whoa" | "ya" | "yo"
+        | "mr" | "mrs" | "ms" | "dr" | "st" | "sir" | "ma'am" | "ok" | "tv" | "la" | "de" | "el" | "en" | "le" | "un"
+        | "fuck" | "fucking" | "fucked" | "shit" | "bitch" | "ass" | "asshole" | "damn" | "crap" | "bastard" | "dick" | "piss" | "cunt"
+        | "gonna" | "wanna" | "gotta" | "kinda" | "sorta" | "ain't" | "y'all" | "em" | "til" | "cause"
+        | "jack" | "john" | "mike" | "sam" | "tom" | "david" | "james" | "paul" | "peter" | "mark" | "chris" | "alex"
+        | "michael" | "george" | "henry" | "frank" | "harry" | "charlie" | "sarah" | "mary" | "anna" | "jane" | "kate"
+        | "lisa" | "emily" | "claire" | "rachel" | "max" | "ben" | "dan" | "joe" | "bob" | "bill" | "jim" | "nick" | "steve"
+        | "tony" | "ray" | "lee" | "jay" | "ed" | "al" | "god" | "jesus" | "christ" | "lord" | "america" | "american"
+        | "london" | "english" | "british" | "french" | "german" | "chinese" | "russian" | "spanish"
+        | "th" | "rd" | "nd" | "ll" | "ve" | "re" | "d" | "m" | "s" | "t" | "o" | "c" | "b" | "e" | "f" | "g" | "h" | "j" | "k"
+        | "l" | "n" | "p" | "q" | "r" | "u" | "v" | "w" | "x" | "y" | "z" => true
+        _ => false
+    }
+}
+
+priv fn is_ssb_vowel_cp(cp: u32) -> bool {
+    match cp {
+        'a' | 0x0251 | 0x0252 | 0x0254 | 'e' | 0x025B | 0x0259 | 0x025C
+        | 'i' | 0x026A | 'o' | 0x028A | 'u' | 0x0289 | 0x028C | 0x00E6 | 0x0250 => true
+        _ => false
+    }
+}
+
+priv fn is_intrusive_r_word(w: str) -> bool {
+    match w {
+        "idea" | "area" | "saw" | "law" | "draw" | "raw" | "media" | "drama"
+        | "data" | "extra" | "sofa" | "pizza" | "china" | "india" | "africa"
+        | "america" | "australia" => true
+        _ => false
+    }
+}
+
+priv fn ends_with_intrusive_r_vowel(plain: str) -> bool {
+    plain.ends_with("ə") || plain.ends_with("ɑː") || plain.ends_with("oː")
+        || plain.ends_with("ɪə") || plain.ends_with("ɛː")
+}
+
+priv fn ends_with_coda_elision(plain: str) -> bool {
+    plain.ends_with("st") || plain.ends_with("nd") || plain.ends_with("nt")
+        || plain.ends_with("ft") || plain.ends_with("kt") || plain.ends_with("pt")
+}
+
+priv fn strip_stress_and_asp(ipa: str) -> str {
+    let out = ""
+    for cp in ipa.chars() {
+        if cp == 0x02C8 || cp == 0x02CC || cp == 0x02B0 { continue }
+        out.push(domain.encode_cp(cp))
+    }
+    out
+}
+
+priv fn cp_vec(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for cp in s.chars() {
+        out.push(domain.encode_cp(cp))
+    }
+    out
+}
+
+pub fn count_syllables_ipa(ipa: str) -> u64 {
+    let count: u64 = 0
+    let in_vowel = false
+    for cp in ipa.chars() {
+        if cp == 0x02C8 || cp == 0x02CC || cp == 0x02D0 || cp == 0x02B0 { continue }
+        if is_ssb_vowel_cp(cp) {
+            if !in_vowel {
+                count += 1
+                in_vowel = true
+            }
+        } else {
+            in_vowel = false
+        }
+    }
+    count
+}
+
+priv const ONSET_CLUSTERS_3: [str; 5] = ["stɹ", "spɹ", "skɹ", "spl", "skw"]
+priv const ONSET_CLUSTERS_2: [str; 23] = [
+    "sp", "st", "sk", "sm", "sn", "sl", "sw",
+    "pɹ", "tɹ", "kɹ", "bɹ", "dɹ", "gɹ", "fɹ", "θɹ", "ʃɹ",
+    "pl", "kl", "bl", "gl", "fl", "tw", "kw",
+]
+
+pub fn fix_stress_placement(s: str) -> str {
+    let idx = s.find("ˈ") catch { NotFound { .. } => return s.clone() }
+    if idx == 0 { return s.clone() }
+    let before = s[0..idx].clone()
+    let after = s[idx + "ˈ".len()..s.len()].clone()
+
+    let has_vowel = for cp in before.chars() {
+        if is_ssb_vowel_cp(cp) { break true }
+    } else { false }
+    if !has_vowel {
+        return "ˈ${before}${after}"
+    }
+
+    for cl in ONSET_CLUSTERS_3 {
+        if before.ends_with(cl) {
+            let cut = before.len() - cl.len()
+            return "${before[0..cut]}ˈ${cl}${after}"
+        }
+    }
+    for cl in ONSET_CLUSTERS_2 {
+        if before.ends_with(cl) {
+            let cut = before.len() - cl.len()
+            return "${before[0..cut]}ˈ${cl}${after}"
+        }
+    }
+    if before.ends_with("dw") {
+        let cut = before.len() - "dw".len()
+        return "${before[0..cut]}ˈdw${after}"
+    }
+    if before.ends_with("tʃ") || before.ends_with("dʒ") {
+        let cut = before.len() - "tʃ".len()
+        return "${before[0..cut]}ˈ${before[cut..before.len()]}${after}"
+    }
+
+    let cps = cp_vec(before)
+    if cps.len() == 0 { return s.clone() }
+    let last = cps[cps.len() - 1]
+    let last_is_vowel = false
+    for c in last.chars() {
+        if is_ssb_vowel_cp(c) { last_is_vowel = true }
+    }
+    if !last_is_vowel && last != "ŋ" && last != "ː" && last != "ˌ" {
+        let prefix = before[0..before.len() - last.len()]
+        return "${prefix}ˈ${last}${after}"
+    }
+    s.clone()
+}
+
+pub fn add_aspiration(s: str) -> str {
+    let cps = cp_vec(s)
+    if cps.len() == 0 { return s.clone() }
+    let has_stress = s.contains("ˈ")
+    let out = ""
+    let i: u64 = 0
+    loop {
+        if i >= cps.len() { break }
+        let cur = cps[i]
+        if cur == "ˈ" && i + 2 < cps.len() {
+            let cons = cps[i + 1]
+            let nxt = cps[i + 2]
+            if (cons == "p" || cons == "t" || cons == "k")
+                && nxt != "ʰ" && nxt != "ʃ" && nxt != "s"
+            {
+                out.push("ˈ")
+                out.push(cons)
+                out.push("ʰ")
+                i += 2
+                continue
+            }
+        }
+        if !has_stress && i == 0 && cps.len() >= 2 {
+            let cons = cps[0]
+            let nxt = cps[1]
+            if (cons == "p" || cons == "t" || cons == "k")
+                && nxt != "ʰ" && nxt != "ʃ" && nxt != "s"
+            {
+                out.push(cons)
+                out.push("ʰ")
+                i += 1
+                continue
+            }
+        }
+        out.push(cur)
+        i += 1
+    }
+    out
+}
+
+pub fn convert_uk_ipa_to_ssb(raw_ipa: str) -> str {
+    let s = raw_ipa.trim().replace("ɡ", "g").replace("ɐ", "ə")
+    s = s.replace("eɪ", "ɛj")
+    s = s.replace("aɪ", "ɑj")
+    s = s.replace("əʊ", "əw")
+    s = s.replace("aʊ", "ɑw")
+    s = s.replace("ɔɪ", "oj")
+    s = s.replace("ʊə", "oː")
+    s = s.replace("eə", "ɛː")
+    s = s.replace("ɛə", "ɛː")
+    s = s.replace("iː", "ɪj")
+    s = s.replace("uː", "ʉw")
+    s = s.replace("ɔː", "oː")
+    s = s.replace("ɜː", "əː")
+    s = s.replace("æ", "a")
+
+    // Happy vowel: word-final or prevocalic 'i' (not followed by ː) -> 'ɪj'
+    let cps_i = cp_vec(s)
+    let happy = ""
+    for i in 0..cps_i.len() {
+        let cur = cps_i[i]
+        let nxt = if i + 1 < cps_i.len() { cps_i[i + 1].clone() } else { "" }
+        if cur == "i" && (nxt.is_empty() || nxt != "ː") {
+            happy.push("ɪj")
+        } else {
+            happy.push(cur)
+        }
+    }
+
+    let stressed = fix_stress_placement(happy)
+
+    // Dark L: any 'l' NOT immediately followed by a vowel or 'j'
+    let cps_l = cp_vec(stressed)
+    let dark_out = ""
+    for i in 0..cps_l.len() {
+        let cur = cps_l[i]
+        if cur == "l" {
+            let nxt = if i + 1 < cps_l.len() { cps_l[i + 1].clone() } else { "" }
+            if (nxt == "ˈ" || nxt == "ˌ") && i + 2 < cps_l.len() {
+                nxt = cps_l[i + 2].clone()
+            }
+            let nxt_is_v = false
+            for c in nxt.chars() {
+                if is_ssb_vowel_cp(c) { nxt_is_v = true }
+            }
+            if nxt.is_empty() || (!nxt_is_v && nxt != "j") {
+                dark_out.push("ɫ")
+            } else {
+                dark_out.push("l")
+            }
+        } else {
+            dark_out.push(cur)
+        }
+    }
+
+    let asp = add_aspiration(dark_out)
+    if count_syllables_ipa(asp) <= 1 {
+        return asp.replace("ˈ", "").replace("ˌ", "")
+    }
+    asp
+}
+
+priv fn has_coda_cluster(plain: str) -> bool {
+    plain.ends_with("st") || plain.ends_with("sp") || plain.ends_with("sk")
+        || plain.ends_with("ts") || plain.ends_with("ks") || plain.ends_with("ps")
+        || plain.ends_with("nd") || plain.ends_with("nt") || plain.ends_with("kt")
+        || plain.ends_with("ft") || plain.ends_with("ɫd") || plain.ends_with("ɫt")
+        || plain.ends_with("ŋk") || plain.ends_with("mp")
+}
+
+priv fn has_clipping_ending(plain: str) -> bool {
+    let cps = cp_vec(plain)
+    let n = cps.len()
+    if n < 2 { return false }
+    let end = n
+    // Optional trailing s/t
+    if cps[end - 1] == "s" || cps[end - 1] == "t" {
+        if end >= 3 {
+            let prev = cps[end - 2]
+            if prev == "p" || prev == "t" || prev == "k" || prev == "f"
+                || prev == "θ" || prev == "s" || prev == "ʃ"
+            {
+                end -= 1
+            }
+        }
+    }
+    let obs_len: u64 = 0
+    if end >= 2 && cps[end - 2] == "t" && cps[end - 1] == "ʃ" {
+        obs_len = 2
+    } else if end >= 1 {
+        let last = cps[end - 1]
+        if last == "p" || last == "t" || last == "k" || last == "f"
+            || last == "θ" || last == "s" || last == "ʃ"
+        {
+            obs_len = 1
+        }
+    }
+    if obs_len == 0 || end <= obs_len { return false }
+    let v_pos = end - obs_len
+    let before = cps[v_pos - 1]
+    if (before == "ː" || before == "j" || before == "w") && v_pos >= 2 {
+        let vv = cps[v_pos - 2]
+        for c in vv.chars() {
+            if is_ssb_vowel_cp(c) { return true }
+        }
+        return false
+    }
+    for c in before.chars() {
+        if is_ssb_vowel_cp(c) { return true }
+    }
+    false
+}
+
+priv fn has_glottal_t_coda(plain: str) -> bool {
+    let cps = cp_vec(plain)
+    if cps.len() < 2 { return false }
+    // Word-final /t/ after vowel/sonorant
+    if cps[cps.len() - 1] == "t" {
+        let prev = cps[cps.len() - 2]
+        let prev_ok = prev == "ː" || prev == "j" || prev == "w" || prev == "ɫ" || prev == "n"
+        if !prev_ok {
+            for c in prev.chars() {
+                if is_ssb_vowel_cp(c) { prev_ok = true }
+            }
+        }
+        if prev_ok { return true }
+    }
+    // Pre-consonantal internal /t/
+    for i in 0..cps.len() - 1 {
+        if cps[i] == "t" {
+            let nxt = cps[i + 1]
+            if match nxt {
+                "b" | "d" | "f" | "g" | "k" | "l" | "m" | "n" | "p"
+                | "r" | "s" | "v" | "w" | "z" | "ð" | "θ" | "ʃ" | "ʒ" => true
+                _ => false
+            } {
+                return true
+            }
+        }
+    }
+    false
+}
+
+pub fn detect_lexicon_features(word: str, ipa: str) -> Vec<str> {
+    let feats: Vec<str> = []
+    let plain = strip_stress_and_asp(ipa)
+    let no_asp = ipa.replace("ʰ", "")
+
+    if ipa.contains("ɫ") { feats.push("dark-l") }
+    if ipa.contains("ʰ") { feats.push("aspiration") }
+
+    let has_cl = has_coda_cluster(plain)
+    if !has_cl {
+        for cl in ONSET_CLUSTERS_3 {
+            if plain.starts_with(cl) || no_asp.contains("ˈ${cl}") {
+                has_cl = true
+                break
+            }
+        }
+    }
+    if !has_cl {
+        for cl in ONSET_CLUSTERS_2 {
+            if plain.starts_with(cl) || no_asp.contains("ˈ${cl}") {
+                has_cl = true
+                break
+            }
+        }
+    }
+    if !has_cl && (plain.starts_with("dw") || no_asp.contains("ˈdw")) {
+        has_cl = true
+    }
+    if has_cl { feats.push("clusters") }
+
+    if has_clipping_ending(plain) { feats.push("clipping") }
+    if plain.contains("a") { feats.push("trap-a") }
+    if plain.contains("ʉw") { feats.push("goose-front") }
+    if plain.contains("oː") { feats.push("thought-cure") }
+
+    let schwa_check = plain.replace("əː", "").replace("əw", "")
+    if schwa_check.contains("ə") { feats.push("schwa") }
+
+    if is_lexicon_weak_form(word) { feats.push("weak-forms") }
+    if has_glottal_t_coda(plain) { feats.push("glottal-t") }
+    if ends_with_coda_elision(plain) { feats.push("elision") }
+
+    if feats.len() == 0 { feats.push("schwa") }
+    feats
+}
+
+priv fn replace_first_dark_l(w: str) -> str {
+    let n = w.len()
+    for i in 0..n {
+        if w.byte(i) == 'l' && i + 1 < n {
+            let nxt = w.byte(i + 1)
+            if nxt == 'd' || nxt == 't' || nxt == 'k' || nxt == 'p' || nxt == 's'
+                || nxt == 'm' || nxt == 'n' || nxt == 'f' || nxt == 'v' || nxt == 'z'
+            {
+                return "${w[0..i]}ɫ${w[i + 1..n]}"
+            }
+        }
+    }
+    w.clone()
+}
+
+pub fn build_speech_tab(word: str, ipa: str, feats: [str]) -> str {
+    if is_lexicon_weak_form(word) {
+        return "~${word}~"
+    }
+    let w = word.clone()
+    let has_asp = false
+    let has_dark = false
+    let has_clip = false
+    let has_schwa = false
+    for f in feats {
+        if f == "aspiration" { has_asp = true }
+        else if f == "dark-l" { has_dark = true }
+        else if f == "clipping" { has_clip = true }
+        else if f == "schwa" { has_schwa = true }
+    }
+
+    if has_asp {
+        let ipa_onset = ipa.clone()
+        loop {
+            if ipa_onset.starts_with("ˈ") {
+                ipa_onset = ipa_onset["ˈ".len()..ipa_onset.len()].clone()
+            } else if ipa_onset.starts_with("ˌ") {
+                ipa_onset = ipa_onset["ˌ".len()..ipa_onset.len()].clone()
+            } else {
+                break
+            }
+        }
+        if ipa_onset.starts_with("pʰ") && w.starts_with("p") && !w.starts_with("ph") {
+            w = "pʰ${w[1..w.len()]}"
+        } else if ipa_onset.starts_with("tʰ") && w.starts_with("t") && !w.starts_with("th") {
+            w = "tʰ${w[1..w.len()]}"
+        } else if ipa_onset.starts_with("kʰ") {
+            if w.starts_with("k") && !w.starts_with("kn") {
+                w = "kʰ${w[1..w.len()]}"
+            } else if w.starts_with("c") && !w.starts_with("ch") && !w.starts_with("ce")
+                && !w.starts_with("ci") && !w.starts_with("cy")
+            {
+                w = "cʰ${w[1..w.len()]}"
+            }
+        }
+    }
+
+    if has_dark {
+        if w.ends_with("ll") {
+            w = "${w[0..w.len() - 2]}ɫ"
+        } else if w.ends_with("le") && w.len() > 3 {
+            w = "${w[0..w.len() - 2]}~le~"
+        } else if w.ends_with("l") {
+            w = "${w[0..w.len() - 1]}ɫ"
+        } else {
+            w = replace_first_dark_l(w)
+        }
+    }
+
+    if has_clip && !w.ends_with("~") {
+        w = "${w}¦"
+    }
+
+    if w.ends_with("~le~") {
+        let stem = w[0..w.len() - "~le~".len()]
+        return "**${stem}**~le~"
+    }
+
+    let suffixes: [str; 8] = ["tion", "sion", "ment", "ness", "able", "ible", "er", "ers"]
+    if has_schwa {
+        for suf in suffixes {
+            if word.len() > suf.len() + 2 && word.ends_with(suf) {
+                let has_bar = w.ends_with("¦")
+                let trim_len = suf.len() + (if has_bar { "¦".len() } else { 0 })
+                if w.len() > trim_len {
+                    let base = w[0..w.len() - trim_len]
+                    let tail = if has_bar { "${suf}¦" } else { suf.clone() }
+                    return "**${base}**~${tail}~"
+                }
+            }
+        }
+    }
+
+    "**${w}**"
+}
+
+priv fn is_valid_lexicon_word(w: str) -> bool {
+    if w.is_empty() { return false }
+    let seen_apos = false
+    let apos_idx: u64 = 0
+    for i in 0..w.len() {
+        let b = w.byte(i)
+        if b >= 'a' && b <= 'z' { continue }
+        if b == '\'' && !seen_apos && i > 0 && i + 1 < w.len() {
+            seen_apos = true
+            apos_idx = i
+            continue
+        }
+        return false
+    }
+    if seen_apos && apos_idx == 0 { return false }
+    true
+}
+
+priv fn push_lex_json_str(mut b: std.bytes.Bytes, s: str) {
+    std.json.push_str_with(mut b, s, std.json.PutStrOptions {})
+}
+
+priv fn compute_flags(word: str, ipa: str) -> (bool, bool, bool, bool, bool) {
+    let plain = strip_stress_and_asp(ipa)
+    let wf = is_lexicon_weak_form(word)
+
+    let v_start = false
+    for cp in plain.chars() {
+        v_start = is_ssb_vowel_cp(cp)
+        break
+    }
+
+    let link_r = ((word.ends_with("r") || word.ends_with("re")) && ends_with_intrusive_r_vowel(plain))
+        || is_intrusive_r_word(word)
+
+    let cps = cp_vec(plain)
+    let t_end = false
+    if cps.len() >= 2 && cps[cps.len() - 1] == "t" {
+        let prev = cps[cps.len() - 2]
+        t_end = prev == "ː" || prev == "j" || prev == "w" || prev == "ɫ" || prev == "n"
+        if !t_end {
+            for c in prev.chars() {
+                if is_ssb_vowel_cp(c) { t_end = true }
+            }
+        }
+    }
+
+    let elide = ends_with_coda_elision(plain)
+    (wf, v_start, link_r, t_end, elide)
+}
+
+pub fn build_ssb_lexicon_from_text(
+    en_uk_text: str,
+    freq_text: str,
+    max_words: u64,
+    top_count: u64,
+) -> BuiltLexicon {
+    let uk: Map<str, str> = Map.new()
+    for line in en_uk_text.lines() {
+        let trimmed = line.trim()
+        if trimmed.is_empty() { continue }
+        let tab_idx = trimmed.find("\t") catch { NotFound { .. } => continue }
+        let w = domain.ascii_lower(trimmed[0..tab_idx].trim())
+        let rhs = trimmed[tab_idx + 1..trimmed.len()].clone()
+        let first_var = rhs.split(",")[0].clone()
+        let ipa = normalize_ipa_string(first_var).replace("ɡ", "g")
+        if !w.is_empty() && !ipa.is_empty() && !uk.contains(w) {
+            uk.insert(w, ipa)
+        }
+    }
+
+    let ranked_words: Vec<str> = []
+    let seen: Set<str> = Set.new()
+
+    if !freq_text.is_empty() {
+        for line in freq_text.lines() {
+            let trimmed = line.trim()
+            if trimmed.is_empty() { continue }
+            let w_raw = trimmed.split(" ")[0].split("\t")[0]
+            let w = domain.ascii_lower(w_raw)
+            if seen.contains(w) || is_excluded_word(w) || !is_valid_lexicon_word(w) { continue }
+            if curated_ipa_override(w).is_some() || uk.contains(w) {
+                seen.insert(w.clone())
+                ranked_words.push(w)
+            }
+            if ranked_words.len() >= max_words { break }
+        }
+    } else {
+        // Fallback when no frequency list is supplied: take dictionary entries directly
+        for w in uk.keys_view() {
+            if seen.contains(w) || is_excluded_word(w) || !is_valid_lexicon_word(w) { continue }
+            seen.insert(w.clone())
+            ranked_words.push(w.clone())
+            if ranked_words.len() >= max_words { break }
+        }
+    }
+
+    for cw in CURATED_KEYS {
+        if !seen.contains(cw) && !is_excluded_word(cw) {
+            seen.insert(cw.clone())
+            ranked_words.push(cw.clone())
+        }
+    }
+
+    let words: Vec<LexiconWordEntry> = []
+    let feat_counts: Map<str, u64> = Map.new()
+    let words_b = std.bytes.Bytes.new()
+    let lookup_b = std.bytes.Bytes.new()
+    words_b.push_str("[")
+    lookup_b.push_str("{")
+    let lookup_count: u64 = 0
+
+    for idx in 0..ranked_words.len() {
+        let rank = idx + 1
+        let w = ranked_words[idx]
+        let ssb = if curated_ipa_override(w) is .Some(ov) {
+            ov
+        } else {
+            convert_uk_ipa_to_ssb(uk.get_cloned(w) ?? "")
+        }
+        let feats = detect_lexicon_features(w, ssb)
+        let tab = build_speech_tab(w, ssb, feats)
+        let flags = compute_flags(w, ssb)
+        let wf = flags.0
+        let v_start = flags.1
+        let link_r = flags.2
+        let t_end = flags.3
+        let elide = flags.4
+
+        if rank <= top_count {
+            if words.len() > 0 { words_b.push_str(",") }
+            words_b.push_str("{\"w\":")
+            push_lex_json_str(mut words_b, w)
+            words_b.push_str(",\"r\":${rank},\"ipa\":")
+            push_lex_json_str(mut words_b, ssb)
+            words_b.push_str(",\"tab\":")
+            push_lex_json_str(mut words_b, tab)
+            words_b.push_str(",\"f\":[")
+            for fi in 0..feats.len() {
+                if fi > 0 { words_b.push_str(",") }
+                push_lex_json_str(mut words_b, feats[fi])
+                let prev = feat_counts.get_cloned(feats[fi]) ?? 0
+                feat_counts.insert(feats[fi].clone(), prev + 1)
+            }
+            words_b.push_str("]")
+            if wf { words_b.push_str(",\"wf\":true") }
+            if v_start { words_b.push_str(",\"vStart\":true") }
+            if link_r { words_b.push_str(",\"linkR\":true") }
+            if t_end { words_b.push_str(",\"tEnd\":true") }
+            if elide { words_b.push_str(",\"elide\":true") }
+            words_b.push_str("}")
+
+            words.push(LexiconWordEntry {
+                w: w.clone()
+                r: rank
+                ipa: ssb
+                tab
+                f: feats
+                wf
+                v_start
+                link_r
+                t_end
+                elide
+            })
+        } else {
+            let bits: u64 = (if wf { 1 } else { 0 })
+                + (if v_start { 2 } else { 0 })
+                + (if link_r { 4 } else { 0 })
+                + (if t_end { 8 } else { 0 })
+                + (if elide { 16 } else { 0 })
+            if lookup_count > 0 { lookup_b.push_str(",") }
+            push_lex_json_str(mut lookup_b, w)
+            lookup_b.push_str(":[")
+            push_lex_json_str(mut lookup_b, ssb)
+            lookup_b.push_str(",")
+            push_lex_json_str(mut lookup_b, tab)
+            lookup_b.push_str(",[")
+            for fi in 0..feats.len() {
+                if fi > 0 { lookup_b.push_str(",") }
+                push_lex_json_str(mut lookup_b, feats[fi])
+            }
+            lookup_b.push_str("],${bits}]")
+            lookup_count += 1
+        }
+    }
+
+    words_b.push_str("]")
+    lookup_b.push_str("}")
+
+    BuiltLexicon {
+        words
+        lookup_count
+        words_json: words_b.to_str() catch { Malformed { .. } => "[]" }
+        lookup_json: lookup_b.to_str() catch { Malformed { .. } => "{}" }
+        feat_counts
+    }
+}

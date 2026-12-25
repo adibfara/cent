@@ -103,10 +103,16 @@ test "slip logging, +1, delete, and theme toggle update state cleanly" {
     apply_msg(mut s, .ToggleTheme)
     assert !s.dark_mode
 
+    apply_msg(mut s, .OpenModal(.LogSlip))
     apply_msg(mut s, .SetSlipWord("schedule"))
     apply_msg(mut s, .SubmitSlip)
     assert queued_slip_count(s) == 1
+    assert s.modal == .LogSlip
+    assert s.slip_just_submitted
+    assert s.slip_submitted_word == "schedule"
+    apply_msg(mut s, .CloseModal)
     assert s.modal == .None
+    assert !s.slip_just_submitted
 
     apply_msg(mut s, .IncrementSlip(0))
     assert s.snap.slips[0].count == 2
@@ -118,7 +124,7 @@ test "slip logging, +1, delete, and theme toggle update state cleanly" {
     assert s.snap.slips.len() == 0
 }
 
-test "backup round-trip preserves Gemini API key, nailed, and MAJOR/MINOR tips" {
+test "backup round-trip excludes API key by default and includes it with secrets" {
     let snap = storage.AppSnapshot {}
     snap.preferences.gemini_api_key = "AIza-test-key"
     snap.preferences.gemini_eval_model_id = "gemini-helium"
@@ -154,11 +160,11 @@ test "backup round-trip preserves Gemini API key, nailed, and MAJOR/MINOR tips" 
         created_at: 200
     }
     storage.record_clip_analysis(mut snap, rec, 200)
-    let json = storage.export_snapshot_json(snap)
-    let loaded = storage.import_snapshot_json(json) catch {
+    let json_default = storage.export_snapshot_json(snap)
+    let loaded = storage.import_snapshot_json(json_default) catch {
         _ => { assert false; return }
     }
-    assert loaded.preferences.gemini_api_key == "AIza-test-key"
+    assert loaded.preferences.gemini_api_key == ""
     assert loaded.preferences.gemini_eval_model_id == "gemini-helium"
     assert loaded.clip_text_overrides.len() == 1
     assert loaded.clip_text_overrides[0].transcript == "Edited line"
@@ -169,6 +175,12 @@ test "backup round-trip preserves Gemini API key, nailed, and MAJOR/MINOR tips" 
     assert loaded.clip_analyses[0].tips.len() == 2
     assert loaded.clip_analyses[0].tips[0].severity == .Some(.Major)
     assert loaded.clip_analyses[0].tips[1].severity == .Some(.Minor)
+
+    let json_secrets = storage.export_snapshot_json_with_secrets(snap, true)
+    let loaded_sec = storage.import_snapshot_json(json_secrets) catch {
+        _ => { assert false; return }
+    }
+    assert loaded_sec.preferences.gemini_api_key == "AIza-test-key"
 }
 
 test "vid_slot rect_of and scroll_sess scroll_of resolve exact coordinates" {
@@ -198,4 +210,656 @@ test "vid_slot rect_of and scroll_sess scroll_of resolve exact coordinates" {
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
     let .Some(r1) = w.rect_of(vid_id) else { assert false; return }
     assert r1.y == r0.y - 100.0
+}
+
+test "headless CLI arg parser handles flags, size, scale, and errors" {
+    let args: [str; 9] = [
+        "--headless-script", "steps.txt",
+        "--headless-cmd", "shot a.png",
+        "--data", "fixture.json",
+        "--fresh",
+        "--size", "1280x900",
+    ]
+    let cfg = parse_headless_args(args)
+    assert cfg.error.is_empty()
+    assert cfg.active
+    assert cfg.script_path == .Some("steps.txt")
+    assert cfg.inline_cmd == .Some("shot a.png")
+    assert cfg.data_path == .Some("fixture.json")
+    assert cfg.fresh
+    assert cfg.width == 1280.0
+    assert cfg.height == 900.0
+    assert !cfg.scale_2x
+
+    let args2: [str; 4] = ["--headless-cmd", "shot x.png", "--scale", "2x"]
+    let cfg2 = parse_headless_args(args2)
+    assert cfg2.error.is_empty()
+    assert cfg2.scale_2x
+
+    let bad_size: [str; 2] = ["--size", "50x50"]
+    let cfg_bad = parse_headless_args(bad_size)
+    assert !cfg_bad.error.is_empty()
+
+    let missing_val: [str; 1] = ["--headless-script"]
+    let cfg_miss = parse_headless_args(missing_val)
+    assert !cfg_miss.error.is_empty()
+}
+
+test "headless script parser parses actions, inline commands, keys, and errors" {
+    let script = "# comment\nclick 100 200\nclick_text Slip Buster\nclick_text_nth 1 Clean\ntype  two spaces\nkey ctrl+shift+a\nscroll 120\nscroll 300 400 -80\nresize 1024 768\nwait 3\nnav dict\ntheme light\ndump_ui out/ui.txt\nshot out/a.png\n"
+    let steps = parse_headless_script(script)
+    assert steps.len() == 13
+    if steps[0] is .Click { x, y } { assert x == 100.0 && y == 200.0 } else { assert false }
+    if steps[1] is .ClickText { nth, query } { assert nth == 0 && query == "Slip Buster" } else { assert false }
+    if steps[2] is .ClickText { nth, query } { assert nth == 1 && query == "Clean" } else { assert false }
+    if steps[3] is .Type(txt) { assert txt == " two spaces" } else { assert false }
+    if steps[4] is .Key { key, mods } {
+        assert key == ui.KeyIn.Char { ch: 97u32 }
+        assert mods.cmd && mods.shift && !mods.opt && !mods.ctrl
+    } else {
+        assert false
+    }
+    if steps[5] is .Scroll { has_pos, dy, .. } { assert !has_pos && dy == 120.0 } else { assert false }
+    if steps[6] is .Scroll { has_pos, x, y, dy } { assert has_pos && x == 300.0 && y == 400.0 && dy == -80.0 } else { assert false }
+    if steps[7] is .Resize { w, h } { assert w == 1024.0 && h == 768.0 } else { assert false }
+    if steps[8] is .Wait(n) { assert n == 3 } else { assert false }
+    if steps[9] is .Nav(r) { assert r == .Dictionary } else { assert false }
+    if steps[10] is .Theme(dark) { assert !dark } else { assert false }
+    if steps[11] is .DumpUi(opt) { assert opt == .Some("out/ui.txt") } else { assert false }
+    if steps[12] is .Shot(p) { assert p == "out/a.png" } else { assert false }
+
+    let inline = parse_headless_inline("shot a.png; click_text Dictionary; key enter; bogus_cmd")
+    assert inline.len() == 4
+    if inline[0] is .Shot(p) { assert p == "a.png" } else { assert false }
+    if inline[1] is .ClickText { nth, query } { assert nth == 0 && query == "Dictionary" } else { assert false }
+    if inline[2] is .Key { key, .. } { assert key == ui.KeyIn.Enter } else { assert false }
+    assert inline[3] is .Invalid(_)
+}
+
+test "headless runner drives real clicks, typing, dump_ui, and theme changes on Scene" {
+    let clips: Vec<domain.VideoClip> = [
+        domain.VideoClip {
+            id: "c1"
+            video_url: "https://www.youtube.com/watch?v=0m60QbT85Tc"
+            speaker: .Some("Mark")
+            transcript: .Some("Call me for water")
+            primary_feat: .DarkL
+            srs: domain.create_initial_srs(0)
+        },
+    ]
+    let dict = phonetics.build_dictionary_index("water\t/wˈɔːtə/\nworld\t/wˈɜːld/\n", "{}")
+    let s = make_initial_state(move clips, move dict, phonetics.build_corpus_index([]), "data")
+    let w = ui.Scene.open<Msg>(256, 1160.0, 820.0)
+    let sh = ui.FakeShell {}
+    w.prefer(.Instant)
+    let tick_ns: u64 = 1_000_000_000u64
+
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let dump = format_ui_dump(w)
+    assert dump.contains("Dictionary")
+    assert dump.contains("Library")
+
+    let r1 = apply_headless_step_to_scene(mut s, mut w, .ClickText { nth: 0, query: "Dictionary" }, mut tick_ns)
+    assert r1.is_ok()
+    assert s.route == .Dictionary
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+
+    let r2 = apply_headless_step_to_scene(mut s, mut w, .ClickText { nth: 0, query: "Look up any word" }, mut tick_ns)
+    assert r2.is_ok()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+
+    let r2b = apply_headless_step_to_scene(mut s, mut w, .Key { key: ui.KeyIn.Char { ch: 97u32 }, mods: ui.Mods { cmd: true } }, mut tick_ns)
+    assert r2b.is_ok()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+
+    let r3 = apply_headless_step_to_scene(mut s, mut w, .Type("water"), mut tick_ns)
+    assert r3.is_ok()
+    assert s.dict_query == "water"
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+
+    let r4 = apply_headless_step_to_scene(mut s, mut w, .ClickText { nth: 0, query: "water" }, mut tick_ns)
+    assert r4.is_ok()
+    assert s.dict_selected == "water"
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+
+    let r5 = apply_headless_step_to_scene(mut s, mut w, .Theme(false), mut tick_ns)
+    assert r5.is_ok()
+    assert !s.dark_mode
+
+    let r6 = apply_headless_step_to_scene(mut s, mut w, .ClickId("root_stack/shell/header/header_in/tb_grp/b_slip"), mut tick_ns)
+    assert r6.is_ok()
+    assert s.modal == .LogSlip
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let r6b = apply_headless_step_to_scene(mut s, mut w, .Key { key: ui.KeyIn.Escape, mods: ui.Mods {} }, mut tick_ns)
+    assert r6b.is_ok()
+    assert s.modal is .None
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+
+    let bad = apply_headless_step_to_scene(mut s, mut w, .ClickText { nth: 0, query: "NoSuchButtonAnywhere" }, mut tick_ns)
+    assert bad.is_err()
+}
+
+test "merge_loaded_snapshot persists custom clips, clip_srs, and audio_recordings" {
+    let base_clips: Vec<domain.VideoClip> = [
+        domain.VideoClip {
+            id: "tx-1"
+            source: .Transcript
+            video_url: "https://www.youtube.com/watch?v=0m60QbT85Tc"
+            speaker: .Some("Mark")
+            transcript: .Some("Original line")
+            primary_feat: .DarkL
+            srs: domain.create_initial_srs(0)
+        }
+    ]
+    let s = make_initial_state(move base_clips, phonetics.build_dictionary_index("", "{}"), phonetics.build_corpus_index([]), "data")
+
+    let loaded = storage.AppSnapshot {}
+    loaded.clips.push(domain.VideoClip {
+        id: "custom-99"
+        source: .Custom
+        video_url: "https://www.youtube.com/watch?v=rlmVxrq-3Go"
+        speaker: .Some("Hannah")
+        transcript: .Some("Custom saved line")
+        primary_feat: .GlottalT
+        srs: domain.create_initial_srs(0)
+    })
+    loaded.clip_srs.push(domain.ClipSrsRecord {
+        clip_id: "tx-1"
+        interval: 6
+        ease: 2.6
+        repetitions: 2
+        due_at: 5000
+        history: [domain.SrsHistoryEntry { at: 1000, rating: .Clean }]
+        updated_at: 1000
+    })
+    loaded.audio_recordings.push(domain.AudioRecording {
+        id: "rec-1"
+        session_id: .Some("sess-old")
+        kind: "live_transfer"
+        file_path: "recordings/rec-1.wav"
+        duration_sec: 12
+        created_at: 500
+    })
+    merge_loaded_snapshot(mut s, loaded)
+    assert s.snap.clips.len() == 2
+    assert s.snap.clips[0].id == "tx-1"
+    assert s.snap.clips[0].srs.interval == 6
+    assert s.snap.clips[0].srs.repetitions == 2
+    assert s.snap.clips[1].id == "custom-99"
+    assert s.snap.clips[1].source is .Custom
+    assert s.speakers.len() == 2
+    assert s.snap.audio_recordings.len() == 1
+    assert s.snap.audio_recordings[0].id == "rec-1"
+}
+
+test "queued_slip_count sums slip.count across queued slips" {
+    let s = AppState {}
+    s.snap.slips.push(domain.LoggedSlip {
+        id: "s1"
+        word_or_phrase: "water"
+        status: .Queued
+        count: 2
+    })
+    s.snap.slips.push(domain.LoggedSlip {
+        id: "s2"
+        word_or_phrase: "world"
+        status: .Queued
+        count: 3
+    })
+    s.snap.slips.push(domain.LoggedSlip {
+        id: "s3"
+        word_or_phrase: "better"
+        status: .Mastered
+        count: 4
+    })
+    assert queued_slip_count(s) == 5
+}
+
+test "persistent AudioRecording and Delayed Audit self-checks and inline slips" {
+    let clips: Vec<domain.VideoClip> = [
+        domain.VideoClip {
+            id: "c1"
+            source: .Transcript
+            video_url: "https://www.youtube.com/watch?v=0m60QbT85Tc"
+            speaker: .Some("Mark")
+            transcript: .Some("Call me for water")
+            primary_feat: .DarkL
+            srs: domain.create_initial_srs(0)
+        }
+    ]
+    let s = make_initial_state(move clips, phonetics.build_dictionary_index("", "{}"), phonetics.build_corpus_index([]), "data")
+    s.recordings_dir = "tmp_recs"
+    s.now_ms = 10_000
+
+    // Record first take in session 1
+    apply_msg(mut s, .StartSession(.Standard))
+    apply_msg(mut s, .ToggleRecord)
+    let first_path = s.last_take_path.clone()
+    s.recording_sec = 7
+    apply_msg(mut s, .ToggleRecord)
+    assert s.snap.audio_recordings.len() == 1
+    assert s.snap.audio_recordings[0].duration_sec == 7
+    assert s.snap.audio_recordings[0].file_path == first_path
+
+    // Record second take uses a unique path instead of overwriting
+    s.now_ms = 20_000
+    apply_msg(mut s, .ToggleRecord)
+    assert s.last_take_path != first_path
+    s.recording_sec = 4
+    apply_msg(mut s, .ToggleRecord)
+    assert s.snap.audio_recordings.len() == 2
+
+    // Start new session, advance Live -> Audit; status updates and previous recording is selected
+    s.now_ms = 30_000
+    apply_msg(mut s, .StartSession(.Standard))
+    apply_msg(mut s, .AdvanceSessionStep)
+    assert s.session_step == .Live
+    assert s.status_msg == "Drills complete — live transfer."
+    apply_msg(mut s, .AdvanceSessionStep)
+    assert s.session_step == .Audit
+    assert s.status_msg != "Drills complete — live transfer."
+    assert s.audit_recording_id.is_some()
+
+    // Rate a feature inside Audit -> persists on AudioRecording.self_checks & rating_events
+    apply_msg(mut s, .RateAuditFeature(.DarkL, .Shaky))
+    let .Some(rec) = current_audit_recording(s) else { assert false; return }
+    assert audit_self_check_for(rec, .DarkL) == .Some(.Shaky)
+    assert s.snap.rating_events.len() == 1
+    assert s.snap.rating_events[0].mode == .Live
+    assert s.snap.rating_events[0].rating == .Shaky
+
+    // Flag inline slip inside Audit
+    apply_msg(mut s, .SetAuditSlipWord("call"))
+    apply_msg(mut s, .SetAuditSlipNote("clear L"))
+    apply_msg(mut s, .SubmitAuditSlip)
+    assert s.snap.slips.len() == 1
+    assert s.snap.slips[0].word_or_phrase == "call"
+    assert s.audit_slip_word == ""
+}
+
+test "average_best_score excludes hidden clips, CancelClipEdit resets, Escape dismisses" {
+    let clips: Vec<domain.VideoClip> = [
+        domain.VideoClip { id: "c1", video_url: "https://example.com/1", primary_feat: .DarkL, hidden: false },
+        domain.VideoClip { id: "c2", video_url: "https://example.com/2", primary_feat: .GlottalT, hidden: true },
+    ]
+    let s = make_initial_state(move clips, phonetics.build_dictionary_index("", "{}"), phonetics.build_corpus_index([]), "data")
+    s.snap.clip_best_scores.push(domain.ClipBestScoreRecord { clip_id: "c1", best_score: 80 })
+    s.snap.clip_best_scores.push(domain.ClipBestScoreRecord { clip_id: "c2", best_score: 20 })
+    assert analyzed_clip_count(s) == 1
+    assert average_best_score(s) == .Some(80)
+
+    // Clipper edit cancel
+    s.clipper_editing_id = .Some("custom-1")
+    s.clipper_url = "https://example.com/x"
+    assert is_editing_clip(s)
+    apply_msg(mut s, .CancelClipEdit)
+    assert !is_editing_clip(s)
+    assert s.clipper_url == ""
+
+    // API key reveal toggle resets on modal close
+    apply_msg(mut s, .OpenModal(.AiSettings))
+    assert !s.show_api_key
+    apply_msg(mut s, .ToggleShowApiKey)
+    assert s.show_api_key
+    apply_msg(mut s, .HandleEscape)
+    assert s.modal == .None
+    assert !s.show_api_key
+
+    // Escape order: dropdown -> modal -> guide_pinned
+    s.guide_pinned = true
+    s.modal = .LogSlip
+    s.open_dropdown = .CardMenu
+    apply_msg(mut s, .HandleEscape)
+    assert s.open_dropdown == .None
+    assert s.guide_pinned
+    apply_msg(mut s, .HandleEscape)
+    assert s.modal == .None
+    assert s.guide_pinned
+    apply_msg(mut s, .HandleEscape)
+    assert !s.guide_pinned
+}
+
+test "RateCurrent tracks real elapsed duration instead of hardcoded 15s" {
+    let clips: Vec<domain.VideoClip> = [
+        domain.VideoClip { id: "c1", video_url: "https://example.com/1", primary_feat: .DarkL },
+    ]
+    let s = make_initial_state(move clips, phonetics.build_dictionary_index("", "{}"), phonetics.build_corpus_index([]), "data")
+    s.now_ms = 100_000
+    apply_msg(mut s, .StartSession(.Express))
+    s.now_ms = 142_500 // 42.5s elapsed on this card
+    apply_msg(mut s, .RateCurrent(.Clean))
+    assert s.snap.rating_events.len() == 1
+    assert s.snap.rating_events[0].duration_sec == 42
+    assert s.snap.daily_activity.len() == 1
+    assert s.snap.daily_activity[0].active_seconds == 42
+}
+
+test "Stage 2 state: delivery map, AI drafts, cancel, sync conflict, slips, clipper, and prefs" {
+    let clips: Vec<domain.VideoClip> = [
+        domain.VideoClip {
+            id: "c1"
+            video_url: "https://www.youtube.com/watch?v=0m60QbT85Tc"
+            video_id: .Some("0m60QbT85Tc")
+            speaker: .Some("Zoe")
+            transcript: .Some("Better water today in the world")
+            primary_feat: .GlottalT
+        },
+        domain.VideoClip {
+            id: "c2"
+            video_url: "https://www.youtube.com/watch?v=rlmVxrq-3Go"
+            video_id: .Some("rlmVxrq-3Go")
+            speaker: .Some("adam")
+            transcript: .Some("Call me about the world")
+            primary_feat: .DarkL
+        },
+    ]
+    let s = make_initial_state(move clips, phonetics.build_dictionary_index("", "{}"), phonetics.build_corpus_index([]), "data")
+
+    // 2.10 Alphabetical case-insensitive speaker sorting
+    assert s.speakers.len() == 2
+    assert s.speakers[0] == "adam"
+    assert s.speakers[1] == "Zoe"
+
+    // 2.1 Chart hover + Session AI analysis history pagination
+    apply_msg(mut s, .SetHomeProfHover(3))
+    apply_msg(mut s, .SetHomeDurHover(5))
+    assert s.home_prof_hover_idx == 3
+    assert s.home_dur_hover_idx == 5
+    apply_msg(mut s, .StartClipById("c1"))
+    s.snap.clip_analyses.push(domain.ClipAnalysisRecord { id: "a1", clip_id: "c1", transcript: "Better water today in the world", model_id: "gemini-helium", overall_score: 70, created_at: 100 })
+    s.snap.clip_analyses.push(domain.ClipAnalysisRecord { id: "a2", clip_id: "c1", transcript: "Better water today in the world", model_id: "gemini-helium", overall_score: 85, created_at: 200 })
+    assert current_clip_analyses(s).len() == 2
+    assert current_clip_analyses(s)[0].id == "a2"
+    apply_msg(mut s, .SetClipAnalysisHistoryIdx(1))
+    assert s.clip_analysis_history_idx == 1
+
+    // 2.2 Delivery map toggle & lookup
+    assert current_clip_delivery_map(s).is_none()
+    apply_msg(mut s, .ToggleDeliveryMap)
+    assert s.delivery_map_open
+    s.snap.clip_reference_maps.push(domain.ClipReferenceMapRecord {
+        clip_id: "c1"
+        prompt_version: "v2"
+        transcript: "Better water today in the world"
+        model_id: "gemini-flash-latest"
+        reference_map: domain.ReferenceDeliveryMap { annotated_transcript: "Better | water today in the world" }
+        created_at: 100
+        updated_at: 100
+    })
+    assert current_clip_delivery_map(s).is_some()
+
+    // 2.3 AI Settings drafts, reset, and CancelHttpJob / auto-cancel
+    apply_msg(mut s, .OpenModal(.AiSettings))
+    apply_msg(mut s, .SetModelIdDraft("custom-model"))
+    apply_msg(mut s, .SetEvalModelIdDraft("custom-eval"))
+    apply_msg(mut s, .SetTranscriptionModelIdDraft("custom-tr"))
+    apply_msg(mut s, .ResetModelDraft(1))
+    assert s.eval_model_id_draft == ai.DEFAULT_GEMINI_EVALUATION_MODEL
+    assert s.model_id_draft == "custom-model"
+    apply_msg(mut s, .ResetModelDraft(3))
+    assert s.model_id_draft == ai.DEFAULT_GEMINI_MODEL
+    assert s.transcription_model_id_draft == ai.DEFAULT_GEMINI_TRANSCRIPTION_MODEL
+    apply_msg(mut s, .SaveAiSettings)
+    assert s.snap.preferences.gemini_model_id == ai.DEFAULT_GEMINI_MODEL
+
+    s.http_job_id = 7
+    s.http_job_kind = .ClipAnalyze
+    s.clip_busy_analyze = true
+    apply_msg(mut s, .CancelHttpJob)
+    assert s.pending_cancel_job_id == 7
+    assert s.http_job_id == 0
+    assert !s.clip_busy_analyze
+    assert s.status_msg == "Request canceled."
+
+    s.pending_cancel_job_id = 0
+    s.http_job_id = 9
+    s.http_job_kind = .ClipDeliveryMap
+    s.delivery_map_busy = true
+    apply_msg(mut s, .NextRandomCard)
+    assert s.pending_cancel_job_id == 9
+    assert !s.delivery_map_busy
+
+    // 2.4 Sync conflict resolution & sign-out clears persisted prefs
+    let cloud = storage.AppSnapshot {}
+    cloud.slips.push(domain.LoggedSlip { id: "cl-1", word_or_phrase: "cloudword", status: .Queued, count: 1 })
+    s.sync_cloud_snapshot = .Some(cloud)
+    s.sync_conflict_open = true
+    apply_msg(mut s, .ResolveSyncConflict(.Merge))
+    assert !s.sync_conflict_open
+    assert s.sync_cloud_snapshot.is_none()
+    assert s.snap.slips.len() == 1
+    s.snap.preferences.sync_uid = "u1"
+    s.snap.preferences.sync_email = "a@b.com"
+    s.snap.preferences.sync_refresh_token = "rt-1"
+    apply_msg(mut s, .SignOutSync)
+    assert s.snap.preferences.sync_uid == ""
+    assert s.snap.preferences.sync_email == ""
+    assert s.snap.preferences.sync_refresh_token == ""
+
+    // 2.5 Library slip expand & AccentClipPreview modal
+    apply_msg(mut s, .ToggleSlipExpand("cl-1"))
+    assert s.expanded_slip_id == "cl-1"
+    apply_msg(mut s, .ToggleSlipExpand("cl-1"))
+    assert s.expanded_slip_id == ""
+    apply_msg(mut s, .OpenClipModal("c2"))
+    assert s.modal == .AccentClipPreview
+    assert s.modal_clip_id == "c2"
+    apply_msg(mut s, .CloseClipModal)
+    assert s.modal == .None
+    assert s.modal_clip_id == ""
+
+    // 2.6 Live transfer prompts & default speech tab mode
+    assert LIVE_PROMPTS.len() == 6
+    apply_msg(mut s, .CycleLivePrompt)
+    assert s.live_prompt_idx == 1
+    apply_msg(mut s, .SelectLivePrompt(4))
+    assert s.live_prompt_idx == 4
+    apply_msg(mut s, .SetDefaultSpeechTabMode("video"))
+    assert s.default_tab_mode_pref == .Video
+    assert s.snap.preferences.default_speech_tab_mode == "video"
+
+    // 2.7 Multi-tag Log Slip (max 2) & matching clip IDs
+    apply_msg(mut s, .OpenModal(.LogSlip))
+    apply_msg(mut s, .ToggleSlipFeat(.DarkL))
+    apply_msg(mut s, .ToggleSlipFeat(.GlottalT))
+    apply_msg(mut s, .ToggleSlipFeat(.WeakForms))
+    assert s.slip_selected_feats.len() == 2
+    assert s.slip_selected_feats[0] == .GlottalT
+    assert s.slip_selected_feats[1] == .WeakForms
+    apply_msg(mut s, .SetSlipWord("world"))
+    apply_msg(mut s, .SubmitSlip)
+    assert s.slip_just_submitted
+    assert s.slip_submitted_word == "world"
+    assert s.slip_matching_clip_ids.len() == 2
+    apply_msg(mut s, .ResetLogSlipModal)
+    assert !s.slip_just_submitted
+    assert s.slip_selected_feats.len() == 0
+
+    // 2.8 Dictionary inflections & clear
+    assert s.dict_include_inflections
+    apply_msg(mut s, .ToggleDictInflections)
+    assert !s.dict_include_inflections
+    apply_msg(mut s, .SetDictQuery("water"))
+    apply_msg(mut s, .ClearDictSearch)
+    assert s.dict_query == ""
+
+    // 2.9 Quick Clipper secondary feats, listen_for, existing video auto-speaker
+    apply_msg(mut s, .SelectClipperExistingVideo("https://www.youtube.com/watch?v=0m60QbT85Tc"))
+    assert s.clipper_speaker == "Zoe"
+    apply_msg(mut s, .ToggleClipperSecondaryFeat(.WeakForms))
+    apply_msg(mut s, .SetClipperListenFor("Listen to the glottal T"))
+    apply_msg(mut s, .SaveClipperClip)
+    let saved = s.snap.clips[s.snap.clips.len() - 1]
+    assert saved.secondary_feats.len() == 1
+    assert saved.secondary_feats[0] == .WeakForms
+    assert saved.listen_for == .Some("Listen to the glottal T")
+
+    // 2.10 Preferences persisted
+    apply_msg(mut s, .SetDurationByCard(true))
+    assert s.snap.preferences.duration_by_card
+    apply_msg(mut s, .SetFreeSpeechTabMode(.Cues))
+    assert s.snap.preferences.free_speech_tab_mode == "cues"
+}
+
+test "Stage 3 state: SeekTake clamping, TogglePauseTake, ToggleAutoSync, and Focus wraparound" {
+    let s = AppState {}
+
+    // SeekTake clamping
+    apply_msg(mut s, .SeekTake(-0.5))
+    assert s.play_progress == 0.0
+    apply_msg(mut s, .SeekTake(0.42))
+    assert s.play_progress > 0.41 && s.play_progress < 0.43
+    apply_msg(mut s, .SeekTake(1.8))
+    assert s.play_progress == 1.0
+
+    // TogglePauseTake transitions
+    apply_msg(mut s, .TogglePauseTake)
+    assert !s.is_paused_take
+
+    s.is_playing_take = true
+    apply_msg(mut s, .TogglePauseTake)
+    assert s.is_paused_take
+    apply_msg(mut s, .TogglePauseTake)
+    assert !s.is_paused_take
+
+    s.is_playing_take = false
+    s.audit_playing = true
+    apply_msg(mut s, .TogglePauseTake)
+    assert s.is_paused_take
+    apply_msg(mut s, .TogglePauseTake)
+    assert !s.is_paused_take
+
+    // ToggleAutoSync toggles sync_poller.enabled
+    let initial_auto = s.sync_poller.enabled
+    apply_msg(mut s, .ToggleAutoSync)
+    assert s.sync_poller.enabled == !initial_auto
+    apply_msg(mut s, .ToggleAutoSync)
+    assert s.sync_poller.enabled == initial_auto
+
+    // FocusNext / FocusPrev wraparound across 0..FOCUS_TARGET_COUNT
+    assert s.focus_idx == -1
+    apply_msg(mut s, .FocusNext)
+    assert s.focus_idx == 0
+    apply_msg(mut s, .FocusPrev)
+    assert s.focus_idx == FOCUS_TARGET_COUNT - 1
+    apply_msg(mut s, .FocusNext)
+    assert s.focus_idx == 0
+    for _ in 0..FOCUS_TARGET_COUNT {
+        apply_msg(mut s, .FocusNext)
+    }
+    assert s.focus_idx == 0
+}
+
+test "Stage 3 narrow 390x820 viewport keeps header controls in bounds and stacks cards" {
+    let clips: Vec<domain.VideoClip> = [
+        domain.VideoClip {
+            id: "c1"
+            video_url: "https://www.youtube.com/watch?v=0m60QbT85Tc"
+            speaker: .Some("Mark")
+            transcript: .Some("We could move a game into a different medium.")
+            primary_feat: .DarkL
+            srs: domain.create_initial_srs(0)
+        }
+    ]
+    let dict = phonetics.build_dictionary_index("water\t/wˈɔːtə/\n", "{}")
+    let s = make_initial_state(move clips, move dict, phonetics.build_corpus_index([]), "data")
+    let w = ui.Scene.open<Msg>(256, 390.0, 820.0)
+    let sh = ui.FakeShell {}
+    w.prefer(.Instant)
+
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let dump = format_ui_dump(w)
+    assert dump.contains("Slip")
+
+    let header_in = ui.Id.root().child("root_stack").child("shell").child("header").child("header_in")
+    let nav_grp = header_in.child("nav_grp")
+    let tb_grp = header_in.child("tb_grp")
+    let hdr_ids: [ui.Id; 9] = [
+        nav_grp.child("n_home"),
+        nav_grp.child("n_dict"),
+        nav_grp.child("n_free"),
+        nav_grp.child("n_lib"),
+        tb_grp.child("n_clip"),
+        tb_grp.child("b_sync"),
+        tb_grp.child("b_ai"),
+        tb_grp.child("b_th"),
+        tb_grp.child("b_slip"),
+    ]
+    for hid in hdr_ids {
+        let .Some(r) = w.rect_of(hid) else { assert false; return }
+        assert r.x >= 0.0
+        assert r.x + r.w <= 390.0 + 0.5
+        assert r.y >= 0.0
+        assert r.y + r.h <= 58.0 + 0.5
+    }
+
+    // Smoke check Session and Free Speech stacked layout at 390x820
+    apply_msg(mut s, .StartClipById("c1"))
+    w.invalidate()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let sess_vid = ui.Id.root()
+        .child("root_stack")
+        .child("shell")
+        .child("scroll_sess")
+        .child("sess_outer")
+        .child("sess_wrap")
+        .child("clip_card")
+        .child("left_col")
+        .child("vid_slot")
+    let .Some(vr) = w.rect_of(sess_vid) else { assert false; return }
+    assert vr.x >= 0.0
+    assert vr.x + vr.w <= 390.0 + 0.5
+
+    apply_msg(mut s, .Nav(.FreeSpeech))
+    w.invalidate()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let fs_left = ui.Id.root()
+        .child("root_stack")
+        .child("shell")
+        .child("scroll_free")
+        .child("fs_outer")
+        .child("fs_col")
+        .child("fs_grid")
+        .child("fs_left")
+    let .Some(flr) = w.rect_of(fs_left) else { assert false; return }
+    assert flr.x >= 0.0
+    assert flr.x + flr.w <= 390.0 + 0.5
+}
+
+test "Stage 3 dictionary YouGlish yg_slot renders at exact path when word is selected" {
+    let dict = phonetics.build_dictionary_index("water\t/wˈɔːtə/\n", "{}")
+    let s = make_initial_state([], move dict, phonetics.build_corpus_index([]), "data")
+    apply_msg(mut s, .Nav(.Dictionary))
+    apply_msg(mut s, .SelectDictWord("water"))
+    s.youglish_embed_open = true
+
+    let w = ui.Scene.open<Msg>(256, 1160.0, 820.0)
+    let sh = ui.FakeShell {}
+    w.prefer(.Instant)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+
+    let yg_id = ui.Id.root()
+        .child("root_stack")
+        .child("shell")
+        .child("scroll_dict")
+        .child("dict_outer")
+        .child("dict_col")
+        .child("d_yg_card")
+        .child("yg_slot")
+    let .Some(yr) = w.rect_of(yg_id) else { assert false; return }
+    assert yr.h == 360.0
+    assert yr.w > 200.0
+
+    // Hidden when youglish_embed_open is false
+    s.youglish_embed_open = false
+    w.invalidate()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    assert w.rect_of(yg_id).is_none()
+
+    // Hidden when no word is selected
+    s.youglish_embed_open = true
+    s.dict_selected = ""
+    w.invalidate()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    assert w.rect_of(yg_id).is_none()
 }

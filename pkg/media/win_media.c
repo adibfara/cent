@@ -17,14 +17,241 @@
 #include <windows.h>
 #include <mmsystem.h>
 #include <shellapi.h>
+#include <commdlg.h>
 #include <ole2.h>
+#include <wchar.h>
 #include "WebView2.h"
+
+#ifndef WAVE_FORMAT_IEEE_FLOAT
+#define WAVE_FORMAT_IEEE_FLOAT 0x0003
+#endif
+#ifndef WAVE_FORMAT_EXTENSIBLE
+#define WAVE_FORMAT_EXTENSIBLE 0xFFFE
+#endif
 
 static void copy_cstr(char *dst, size_t cap, const uint8_t *src, size_t len) {
     if (cap == 0) return;
     size_t n = len < (cap - 1) ? len : (cap - 1);
     if (n > 0 && src != NULL) memcpy(dst, src, n);
     dst[n] = '\0';
+}
+
+static int copy_cstr_exact(char *dst, size_t cap, const uint8_t *src, size_t len) {
+    if (cap == 0 || len >= cap) return -1;
+    if (len > 0 && src == NULL) return -1;
+    if (len > 0) memcpy(dst, src, len);
+    dst[len] = '\0';
+    return 0;
+}
+
+static int ssb_has_ctrl_chars(const char *s, size_t len) {
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c < 0x20 || c == 0x7F) return 1;
+    }
+    return 0;
+}
+
+static unsigned char ssb_ascii_lower(unsigned char c) {
+    return (c >= 'A' && c <= 'Z') ? (unsigned char)(c + ('a' - 'A')) : c;
+}
+
+static int ssb_starts_with_ci(const char *s, size_t len, const char *prefix) {
+    size_t plen = strlen(prefix);
+    if (len < plen) return 0;
+    for (size_t i = 0; i < plen; i++) {
+        if (ssb_ascii_lower((unsigned char)s[i]) != ssb_ascii_lower((unsigned char)prefix[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int ssb_is_safe_http_url(const char *url, size_t len, int require_https) {
+    if (!url || len == 0) return 0;
+    if (ssb_has_ctrl_chars(url, len)) return 0;
+    size_t scheme_len = 0;
+    if (ssb_starts_with_ci(url, len, "https://")) {
+        scheme_len = 8;
+    } else if (!require_https && ssb_starts_with_ci(url, len, "http://")) {
+        scheme_len = 7;
+    } else {
+        return 0;
+    }
+    if (len <= scheme_len) return 0;
+    size_t auth_end = scheme_len;
+    while (auth_end < len) {
+        char c = url[auth_end];
+        if (c == '/' || c == '?' || c == '#') break;
+        if (c == ' ' || c == '\\' || c == '"' || c == '\'' || c == '<' || c == '>') return 0;
+        auth_end++;
+    }
+    if (auth_end == scheme_len) return 0;
+    char first = url[scheme_len];
+    if (first == ':' || first == '@') return 0;
+    return 1;
+}
+
+static int ssb_is_valid_http_method(const char *m, size_t len) {
+    if (!m || len == 0 || len > 16) return 0;
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)m[i];
+        if (c < 'A' || c > 'Z') return 0;
+    }
+    return 1;
+}
+
+static int ssb_is_valid_yt_id(const char *vid, size_t len) {
+    if (!vid || len == 0 || len > 64) return 0;
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)vid[i];
+        int ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
+static int ssb_utf8_to_wide_buf(const char *src, size_t len, wchar_t *dst, size_t cap) {
+    if (!dst || cap == 0) return -1;
+    if (!src || len == 0) {
+        dst[0] = L'\0';
+        return 0;
+    }
+    if (len > (size_t)INT_MAX) return -1;
+    int need = MultiByteToWideChar(CP_UTF8, 0, src, (int)len, NULL, 0);
+    if (need <= 0 || (size_t)(need + 1) > cap) return -1;
+    int wrote = MultiByteToWideChar(CP_UTF8, 0, src, (int)len, dst, need);
+    if (wrote <= 0) return -1;
+    dst[wrote] = L'\0';
+    return wrote;
+}
+
+static int ssb_cmdline_append_ch(char *dst, size_t cap, size_t *pos, char ch) {
+    if (*pos + 1 >= cap) return -1;
+    dst[(*pos)++] = ch;
+    dst[*pos] = '\0';
+    return 0;
+}
+
+/* Windows CommandLineToArgvW / MSVCRT argument quoting. */
+static int ssb_cmdline_append_arg(char *dst, size_t cap, size_t *pos, const char *arg) {
+    if (!arg) return -1;
+    if (*pos > 0) {
+        if (ssb_cmdline_append_ch(dst, cap, pos, ' ') != 0) return -1;
+    }
+    size_t alen = strlen(arg);
+    int need_quote = (alen == 0);
+    for (size_t i = 0; i < alen; i++) {
+        char c = arg[i];
+        if (c == ' ' || c == '\t' || c == '"') {
+            need_quote = 1;
+            break;
+        }
+    }
+    if (!need_quote) {
+        for (size_t i = 0; i < alen; i++) {
+            if (ssb_cmdline_append_ch(dst, cap, pos, arg[i]) != 0) return -1;
+        }
+        return 0;
+    }
+    if (ssb_cmdline_append_ch(dst, cap, pos, '"') != 0) return -1;
+    size_t i = 0;
+    while (i < alen) {
+        size_t bs = 0;
+        while (i < alen && arg[i] == '\\') {
+            bs++;
+            i++;
+        }
+        if (i == alen) {
+            for (size_t k = 0; k < bs * 2; k++) {
+                if (ssb_cmdline_append_ch(dst, cap, pos, '\\') != 0) return -1;
+            }
+            break;
+        }
+        if (arg[i] == '"') {
+            for (size_t k = 0; k < bs * 2 + 1; k++) {
+                if (ssb_cmdline_append_ch(dst, cap, pos, '\\') != 0) return -1;
+            }
+            if (ssb_cmdline_append_ch(dst, cap, pos, '"') != 0) return -1;
+        } else {
+            for (size_t k = 0; k < bs; k++) {
+                if (ssb_cmdline_append_ch(dst, cap, pos, '\\') != 0) return -1;
+            }
+            if (ssb_cmdline_append_ch(dst, cap, pos, arg[i]) != 0) return -1;
+        }
+        i++;
+    }
+    if (ssb_cmdline_append_ch(dst, cap, pos, '"') != 0) return -1;
+    return 0;
+}
+
+static void ssb_resolve_curl_exe(char *out_exe, size_t cap) {
+    if (!out_exe || cap == 0) return;
+    out_exe[0] = '\0';
+    char sysdir[MAX_PATH];
+    UINT n = GetSystemDirectoryA(sysdir, (UINT)sizeof(sysdir));
+    if (n > 0 && n < sizeof(sysdir)) {
+        char candidate[MAX_PATH];
+        int wr = snprintf(candidate, sizeof(candidate), "%s\\curl.exe", sysdir);
+        if (wr > 0 && (size_t)wr < sizeof(candidate)) {
+            DWORD attrs = GetFileAttributesA(candidate);
+            if (attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+                if ((size_t)wr < cap) {
+                    memcpy(out_exe, candidate, (size_t)wr + 1);
+                }
+            }
+        }
+    }
+}
+
+static int ssb_build_curl_cmdline(
+    char *cmdline, size_t cap,
+    char *exe_out, size_t exe_cap,
+    const char *method,
+    const char *timeout_s,
+    const char *hdr_path,
+    const char *body_path,
+    const char *out_path,
+    const char *url
+) {
+    if (!cmdline || cap == 0) return -1;
+    cmdline[0] = '\0';
+    ssb_resolve_curl_exe(exe_out, exe_cap);
+    const char *argv0 = (exe_out && exe_out[0] != '\0') ? exe_out : "curl.exe";
+    size_t pos = 0;
+
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, argv0) != 0) return -1;
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, "-sS") != 0) return -1;
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, "--max-time") != 0) return -1;
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, timeout_s) != 0) return -1;
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, "--proto") != 0) return -1;
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, "=http,https") != 0) return -1;
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, "--proto-redir") != 0) return -1;
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, "=http,https") != 0) return -1;
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, "-X") != 0) return -1;
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, method) != 0) return -1;
+
+    if (hdr_path && hdr_path[0] != '\0') {
+        char harg[600];
+        int wr = snprintf(harg, sizeof(harg), "@%s", hdr_path);
+        if (wr <= 0 || (size_t)wr >= sizeof(harg)) return -1;
+        if (ssb_cmdline_append_arg(cmdline, cap, &pos, "-H") != 0) return -1;
+        if (ssb_cmdline_append_arg(cmdline, cap, &pos, harg) != 0) return -1;
+    }
+    if (body_path && body_path[0] != '\0') {
+        char barg[600];
+        int wr = snprintf(barg, sizeof(barg), "@%s", body_path);
+        if (wr <= 0 || (size_t)wr >= sizeof(barg)) return -1;
+        if (ssb_cmdline_append_arg(cmdline, cap, &pos, "--data-binary") != 0) return -1;
+        if (ssb_cmdline_append_arg(cmdline, cap, &pos, barg) != 0) return -1;
+    }
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, "-o") != 0) return -1;
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, out_path) != 0) return -1;
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, "-w") != 0) return -1;
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, "%{http_code}") != 0) return -1;
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, "--") != 0) return -1;
+    if (ssb_cmdline_append_arg(cmdline, cap, &pos, url) != 0) return -1;
+    return 0;
 }
 
 static int ssb_guid_eq(REFIID a, REFIID b) {
@@ -238,70 +465,470 @@ int32_t ssb_win_rec_stop(const uint8_t *path_ptr, size_t path_len) {
 }
 
 /* =========================================================================
- * 2. WAV Playback with Progress & Stop (winmm.dll PlaySoundA)
+ * 2. Seekable WAV Playback (winmm.dll waveOut*)
  * ========================================================================= */
-static volatile LONG g_play_active = 0;
-static ULONGLONG g_play_start_tick = 0;
+#define SSB_PLAY_MAX_WAV_BYTES (64u * 1024u * 1024u)
+
+static CRITICAL_SECTION g_play_cs;
+static LONG g_play_cs_init = 0;
+static HWAVEOUT g_wave_out = NULL;
+static WAVEHDR g_play_hdr;
+static WAVEFORMATEX g_play_wfx;
+static uint8_t *g_play_pcm = NULL;
+static size_t g_play_data_len = 0;
+static size_t g_play_offset = 0;
+static int32_t g_play_state = 0; /* 0=stopped, 1=playing, 2=paused */
 static int64_t g_play_dur_ms = 0;
+static int32_t g_play_hdr_prepared = 0;
+
+static void ensure_play_cs(void) {
+    if (InterlockedCompareExchange(&g_play_cs_init, 1, 0) == 0) {
+        InitializeCriticalSection(&g_play_cs);
+        InterlockedExchange(&g_play_cs_init, 2);
+    } else {
+        while (InterlockedCompareExchange(&g_play_cs_init, 2, 2) != 2) Sleep(1);
+    }
+}
+
+static uint16_t get_u16_le(const uint8_t *p) {
+    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+static uint32_t get_u32_le(const uint8_t *p) {
+    return (uint32_t)p[0]
+        | ((uint32_t)p[1] << 8)
+        | ((uint32_t)p[2] << 16)
+        | ((uint32_t)p[3] << 24);
+}
+
+static int parse_wav_file(
+    const char *path_utf8,
+    WAVEFORMATEX *out_wfx,
+    uint8_t **out_pcm,
+    size_t *out_data_len
+) {
+    wchar_t wpath[4096];
+    if (ssb_utf8_to_wide_buf(path_utf8, strlen(path_utf8), wpath, sizeof(wpath) / sizeof(wpath[0])) <= 0) {
+        return -1;
+    }
+    FILE *fp = _wfopen(wpath, L"rb");
+    if (!fp) return -1;
+    if (fseek(fp, 0, SEEK_END) != 0) { fclose(fp); return -1; }
+    long fsz = ftell(fp);
+    if (fsz < 12 || (uint64_t)fsz > SSB_PLAY_MAX_WAV_BYTES) { fclose(fp); return -1; }
+    if (fseek(fp, 0, SEEK_SET) != 0) { fclose(fp); return -1; }
+
+    size_t flen = (size_t)fsz;
+    uint8_t *buf = (uint8_t *)malloc(flen);
+    if (!buf) { fclose(fp); return -1; }
+    size_t nread = fread(buf, 1, flen, fp);
+    fclose(fp);
+    if (nread < 12) { free(buf); return -1; }
+    if (memcmp(buf, "RIFF", 4) != 0 || memcmp(buf + 8, "WAVE", 4) != 0) {
+        free(buf);
+        return -2;
+    }
+
+    int have_fmt = 0;
+    int have_data = 0;
+    WAVEFORMATEX wfx;
+    memset(&wfx, 0, sizeof(wfx));
+    size_t data_off = 0;
+    size_t data_len = 0;
+
+    size_t pos = 12;
+    while (pos + 8 <= nread) {
+        const uint8_t *cid = buf + pos;
+        uint32_t csz = get_u32_le(buf + pos + 4);
+        size_t payload = pos + 8;
+        size_t avail = nread - payload;
+        size_t actual_sz = (csz <= avail) ? (size_t)csz : avail;
+
+        if (memcmp(cid, "fmt ", 4) == 0 && actual_sz >= 16) {
+            uint16_t tag = get_u16_le(buf + payload + 0);
+            uint16_t ch = get_u16_le(buf + payload + 2);
+            uint32_t sr = get_u32_le(buf + payload + 4);
+            uint32_t abps = get_u32_le(buf + payload + 8);
+            uint16_t align = get_u16_le(buf + payload + 12);
+            uint16_t bps = get_u16_le(buf + payload + 14);
+            if (tag == WAVE_FORMAT_EXTENSIBLE && actual_sz >= 40) {
+                static const uint8_t SUB_PCM[16] = {
+                    0x01,0x00,0x00,0x00,0x00,0x00,0x10,0x00,0x80,0x00,0x00,0xaa,0x00,0x38,0x9b,0x71
+                };
+                static const uint8_t SUB_FLT[16] = {
+                    0x03,0x00,0x00,0x00,0x00,0x00,0x10,0x00,0x80,0x00,0x00,0xaa,0x00,0x38,0x9b,0x71
+                };
+                if (memcmp(buf + payload + 24, SUB_PCM, 16) == 0) tag = WAVE_FORMAT_PCM;
+                else if (memcmp(buf + payload + 24, SUB_FLT, 16) == 0) tag = WAVE_FORMAT_IEEE_FLOAT;
+            }
+            if ((tag == WAVE_FORMAT_PCM || tag == WAVE_FORMAT_IEEE_FLOAT) && ch > 0 && sr > 0 && bps > 0) {
+                if (align == 0) align = (uint16_t)((ch * bps) / 8u);
+                if (align == 0) align = 1;
+                if (abps == 0) abps = sr * (uint32_t)align;
+                wfx.wFormatTag = tag;
+                wfx.nChannels = ch;
+                wfx.nSamplesPerSec = sr;
+                wfx.nAvgBytesPerSec = abps;
+                wfx.nBlockAlign = align;
+                wfx.wBitsPerSample = bps;
+                wfx.cbSize = 0;
+                have_fmt = 1;
+            }
+        } else if (memcmp(cid, "data", 4) == 0) {
+            data_off = payload;
+            data_len = actual_sz;
+            have_data = 1;
+        }
+
+        if (csz > avail) break;
+        size_t step = 8u + (size_t)csz + ((size_t)csz & 1u);
+        if (step > nread - pos) break;
+        pos += step;
+    }
+
+    if (!have_fmt || !have_data || data_len == 0) {
+        free(buf);
+        return -3;
+    }
+    uint8_t *pcm = (uint8_t *)malloc(data_len);
+    if (!pcm) {
+        free(buf);
+        return -4;
+    }
+    memcpy(pcm, buf + data_off, data_len);
+    free(buf);
+
+    *out_wfx = wfx;
+    *out_pcm = pcm;
+    *out_data_len = data_len;
+    return 0;
+}
+
+static void play_close_device_locked(void) {
+    if (g_wave_out != NULL) {
+        waveOutReset(g_wave_out);
+        if (g_play_hdr_prepared) {
+            waveOutUnprepareHeader(g_wave_out, &g_play_hdr, sizeof(WAVEHDR));
+            g_play_hdr_prepared = 0;
+        }
+        waveOutClose(g_wave_out);
+        g_wave_out = NULL;
+    }
+}
+
+static int32_t play_open_and_submit_locked(size_t offset, int start_paused) {
+    play_close_device_locked();
+    if (!g_play_pcm || g_play_data_len == 0) {
+        g_play_state = 0;
+        g_play_offset = 0;
+        return -1;
+    }
+    size_t align = g_play_wfx.nBlockAlign ? (size_t)g_play_wfx.nBlockAlign : 1u;
+    if (offset > g_play_data_len) offset = g_play_data_len;
+    offset -= offset % align;
+    size_t rem = g_play_data_len - offset;
+    if (rem == 0) {
+        g_play_offset = g_play_data_len;
+        g_play_state = 0;
+        return 0;
+    }
+    if (rem > (size_t)0xFFFFFFFFu) rem = (size_t)0xFFFFFFFFu;
+
+    MMRESULT res = waveOutOpen(&g_wave_out, WAVE_MAPPER, &g_play_wfx, 0, 0, CALLBACK_NULL);
+    if (res != MMSYSERR_NOERROR) {
+        g_wave_out = NULL;
+        g_play_state = 0;
+        return -(int32_t)res;
+    }
+    if (start_paused) {
+        waveOutPause(g_wave_out);
+    }
+
+    memset(&g_play_hdr, 0, sizeof(g_play_hdr));
+    g_play_hdr.lpData = (LPSTR)(g_play_pcm + offset);
+    g_play_hdr.dwBufferLength = (DWORD)rem;
+    res = waveOutPrepareHeader(g_wave_out, &g_play_hdr, sizeof(WAVEHDR));
+    if (res != MMSYSERR_NOERROR) {
+        waveOutClose(g_wave_out);
+        g_wave_out = NULL;
+        g_play_state = 0;
+        return -(int32_t)res;
+    }
+    g_play_hdr_prepared = 1;
+    g_play_offset = offset;
+    res = waveOutWrite(g_wave_out, &g_play_hdr, sizeof(WAVEHDR));
+    if (res != MMSYSERR_NOERROR) {
+        play_close_device_locked();
+        g_play_state = 0;
+        return -(int32_t)res;
+    }
+    g_play_state = start_paused ? 2 : 1;
+    return 0;
+}
+
+static size_t play_update_and_pos_locked(void) {
+    if (!g_play_pcm || g_play_data_len == 0) return 0;
+    if (g_play_state == 0) {
+        return g_play_offset <= g_play_data_len ? g_play_offset : g_play_data_len;
+    }
+    if (!g_wave_out) {
+        g_play_state = 0;
+        return g_play_offset;
+    }
+    if (g_play_state == 1 && (g_play_hdr.dwFlags & WHDR_DONE) != 0) {
+        play_close_device_locked();
+        g_play_state = 0;
+        g_play_offset = g_play_data_len;
+        return g_play_data_len;
+    }
+    MMTIME mmt;
+    memset(&mmt, 0, sizeof(mmt));
+    mmt.wType = TIME_BYTES;
+    size_t delta = 0;
+    if (waveOutGetPosition(g_wave_out, &mmt, sizeof(mmt)) == MMSYSERR_NOERROR) {
+        if (mmt.wType == TIME_BYTES) {
+            delta = (size_t)mmt.u.cb;
+        } else if (mmt.wType == TIME_SAMPLES) {
+            delta = (size_t)mmt.u.sample * (size_t)(g_play_wfx.nBlockAlign ? g_play_wfx.nBlockAlign : 1u);
+        } else if (mmt.wType == TIME_MS) {
+            delta = (size_t)(((double)mmt.u.ms * (double)g_play_wfx.nAvgBytesPerSec) / 1000.0);
+        }
+    }
+    size_t pos = g_play_offset + delta;
+    if (pos > g_play_data_len) pos = g_play_data_len;
+    return pos;
+}
 
 int32_t ssb_win_play_start(const uint8_t *path_ptr, size_t path_len, int64_t duration_ms) {
     char path[1024];
-    copy_cstr(path, sizeof(path), path_ptr, path_len);
-    if (duration_ms <= 0) {
-        FILE *fp = fopen(path, "rb");
-        if (fp) {
-            fseek(fp, 0, SEEK_END);
-            long sz = ftell(fp);
-            fclose(fp);
-            if (sz > 44) {
-                duration_ms = ((int64_t)(sz - 44) / 2) * 1000 / SSB_SAMPLE_RATE;
-            }
-        }
-        if (duration_ms < 250) duration_ms = 250;
-    }
-    PlaySoundA(NULL, NULL, 0);
-    BOOL ok = PlaySoundA(path, NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
-    if (!ok) {
-        InterlockedExchange(&g_play_active, 0);
+    if (copy_cstr_exact(path, sizeof(path), path_ptr, path_len) != 0 || path[0] == '\0') {
         return -1;
     }
-    g_play_start_tick = GetTickCount64();
-    g_play_dur_ms = duration_ms;
-    InterlockedExchange(&g_play_active, 1);
-    return 0;
+    WAVEFORMATEX wfx;
+    uint8_t *pcm = NULL;
+    size_t data_len = 0;
+    int prc = parse_wav_file(path, &wfx, &pcm, &data_len);
+    if (prc != 0) {
+        return prc;
+    }
+    int64_t dur_ms = 0;
+    if (wfx.nAvgBytesPerSec > 0) {
+        dur_ms = (int64_t)(((uint64_t)data_len * 1000ULL) / (uint64_t)wfx.nAvgBytesPerSec);
+    }
+    if (dur_ms <= 0 && duration_ms > 0) {
+        dur_ms = duration_ms;
+    }
+
+    ensure_play_cs();
+    EnterCriticalSection(&g_play_cs);
+    play_close_device_locked();
+    free(g_play_pcm);
+    g_play_wfx = wfx;
+    g_play_pcm = pcm;
+    g_play_data_len = data_len;
+    g_play_offset = 0;
+    g_play_dur_ms = dur_ms;
+    int32_t rc = play_open_and_submit_locked(0, 0);
+    LeaveCriticalSection(&g_play_cs);
+    return rc;
 }
 
 int32_t ssb_win_play_wav(const uint8_t *path_ptr, size_t path_len) {
     return ssb_win_play_start(path_ptr, path_len, 0);
 }
 
+int32_t ssb_win_play_seek(float progress) {
+    if (isnan(progress)) return -1;
+    ensure_play_cs();
+    EnterCriticalSection(&g_play_cs);
+    if (!g_play_pcm || g_play_data_len == 0) {
+        LeaveCriticalSection(&g_play_cs);
+        return -1;
+    }
+    double p = (double)progress;
+    if (p < 0.0) p = 0.0;
+    if (p > 1.0) p = 1.0;
+    size_t align = g_play_wfx.nBlockAlign ? (size_t)g_play_wfx.nBlockAlign : 1u;
+    size_t off = (size_t)(p * (double)g_play_data_len);
+    off -= off % align;
+    if (off > g_play_data_len) off = g_play_data_len - (g_play_data_len % align);
+
+    int32_t rc = 0;
+    if (g_play_state == 1) {
+        if (off >= g_play_data_len) {
+            play_close_device_locked();
+            g_play_offset = g_play_data_len;
+            g_play_state = 0;
+        } else {
+            rc = play_open_and_submit_locked(off, 0);
+        }
+    } else if (g_play_state == 2) {
+        if (off >= g_play_data_len) {
+            play_close_device_locked();
+            g_play_offset = g_play_data_len;
+            g_play_state = 0;
+        } else {
+            rc = play_open_and_submit_locked(off, 1);
+        }
+    } else {
+        g_play_offset = off;
+    }
+    LeaveCriticalSection(&g_play_cs);
+    return rc;
+}
+
+int32_t ssb_win_play_pause(void) {
+    ensure_play_cs();
+    EnterCriticalSection(&g_play_cs);
+    int32_t rc = -1;
+    if (g_play_state == 1 && g_wave_out) {
+        if ((g_play_hdr.dwFlags & WHDR_DONE) != 0) {
+            play_close_device_locked();
+            g_play_state = 0;
+            g_play_offset = g_play_data_len;
+            rc = -1;
+        } else if (waveOutPause(g_wave_out) == MMSYSERR_NOERROR) {
+            g_play_state = 2;
+            rc = 0;
+        }
+    } else if (g_play_state == 2) {
+        rc = 0;
+    }
+    LeaveCriticalSection(&g_play_cs);
+    return rc;
+}
+
+int32_t ssb_win_play_resume(void) {
+    ensure_play_cs();
+    EnterCriticalSection(&g_play_cs);
+    int32_t rc = -1;
+    if (g_play_state == 2 && g_wave_out) {
+        if (waveOutRestart(g_wave_out) == MMSYSERR_NOERROR) {
+            g_play_state = 1;
+            rc = 0;
+        }
+    } else if (g_play_state == 1) {
+        rc = 0;
+    } else if (g_play_state == 0 && g_play_pcm && g_play_data_len > 0) {
+        size_t off = (g_play_offset < g_play_data_len) ? g_play_offset : 0;
+        rc = play_open_and_submit_locked(off, 0);
+    }
+    LeaveCriticalSection(&g_play_cs);
+    return rc;
+}
+
 int32_t ssb_win_play_stop(void) {
-    PlaySoundA(NULL, NULL, 0);
-    InterlockedExchange(&g_play_active, 0);
-    g_play_dur_ms = 0;
+    ensure_play_cs();
+    EnterCriticalSection(&g_play_cs);
+    play_close_device_locked();
+    g_play_state = 0;
+    g_play_offset = 0;
+    LeaveCriticalSection(&g_play_cs);
     return 0;
 }
 
 int32_t ssb_win_play_state(void) {
-    if (!g_play_active) return 0;
-    ULONGLONG elapsed = GetTickCount64() - g_play_start_tick;
-    if (g_play_dur_ms > 0 && (int64_t)elapsed >= g_play_dur_ms) {
-        InterlockedExchange(&g_play_active, 0);
-        return 0;
-    }
-    return 1;
+    if (!g_play_cs_init) return 0;
+    ensure_play_cs();
+    EnterCriticalSection(&g_play_cs);
+    (void)play_update_and_pos_locked();
+    int32_t st = g_play_state;
+    LeaveCriticalSection(&g_play_cs);
+    return st;
 }
 
 float ssb_win_play_progress(void) {
-    if (!g_play_active || g_play_dur_ms <= 0) return 0.0f;
-    ULONGLONG elapsed = GetTickCount64() - g_play_start_tick;
-    double r = (double)elapsed / (double)g_play_dur_ms;
-    if (r >= 1.0) {
-        InterlockedExchange(&g_play_active, 0);
-        return 1.0f;
+    if (!g_play_cs_init) return 0.0f;
+    ensure_play_cs();
+    EnterCriticalSection(&g_play_cs);
+    if (!g_play_pcm || g_play_data_len == 0) {
+        LeaveCriticalSection(&g_play_cs);
+        return 0.0f;
     }
+    size_t pos = play_update_and_pos_locked();
+    double r = (double)pos / (double)g_play_data_len;
+    LeaveCriticalSection(&g_play_cs);
     if (r < 0.0) return 0.0f;
+    if (r > 1.0) return 1.0f;
     return (float)r;
+}
+
+int64_t ssb_win_play_duration_ms(void) {
+    if (!g_play_cs_init) return 0;
+    ensure_play_cs();
+    EnterCriticalSection(&g_play_cs);
+    int64_t d = g_play_dur_ms;
+    LeaveCriticalSection(&g_play_cs);
+    return d;
+}
+
+/* =========================================================================
+ * 2a. Native Windows Save / Open File Dialogs (comdlg32.dll)
+ * ========================================================================= */
+static int32_t wide_path_to_utf8_buf(const wchar_t *wpath, uint8_t *out_buf, size_t out_cap) {
+    if (!out_buf || out_cap == 0) return -1;
+    int need = WideCharToMultiByte(CP_UTF8, 0, wpath, -1, NULL, 0, NULL, NULL);
+    if (need <= 0) return -1;
+    if ((size_t)need > out_cap) return -2;
+    int wrote = WideCharToMultiByte(CP_UTF8, 0, wpath, -1, (LPSTR)out_buf, (int)out_cap, NULL, NULL);
+    if (wrote <= 0) return -1;
+    return wrote - 1; /* byte length excluding trailing NUL */
+}
+
+static HWND get_app_hwnd(void);
+
+int32_t ssb_win_file_dialog_save(
+    const uint8_t *default_name_ptr, size_t default_name_len,
+    uint8_t *out_buf, size_t out_cap
+) {
+    if (!out_buf || out_cap == 0) return -1;
+    wchar_t wpath[4096];
+    wpath[0] = L'\0';
+    if (default_name_ptr && default_name_len > 0) {
+        char def_utf8[1024];
+        if (copy_cstr_exact(def_utf8, sizeof(def_utf8), default_name_ptr, default_name_len) == 0 &&
+            !ssb_has_ctrl_chars(def_utf8, default_name_len)) {
+            (void)ssb_utf8_to_wide_buf(def_utf8, default_name_len, wpath, sizeof(wpath) / sizeof(wpath[0]));
+        }
+    }
+    OPENFILENAMEW ofn;
+    memset(&ofn, 0, sizeof(ofn));
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = get_app_hwnd();
+    ofn.lpstrFilter = L"JSON Files (*.json)\0*.json\0All Files (*.*)\0*.*\0";
+    ofn.nFilterIndex = 1;
+    ofn.lpstrFile = wpath;
+    ofn.nMaxFile = (DWORD)(sizeof(wpath) / sizeof(wpath[0]));
+    ofn.lpstrDefExt = L"json";
+    ofn.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT;
+
+    if (!GetSaveFileNameW(&ofn)) {
+        DWORD err = CommDlgExtendedError();
+        return err == 0 ? 0 : -(int32_t)err;
+    }
+    return wide_path_to_utf8_buf(wpath, out_buf, out_cap);
+}
+
+int32_t ssb_win_file_dialog_open(uint8_t *out_buf, size_t out_cap) {
+    if (!out_buf || out_cap == 0) return -1;
+    wchar_t wpath[4096];
+    wpath[0] = L'\0';
+
+    OPENFILENAMEW ofn;
+    memset(&ofn, 0, sizeof(ofn));
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = get_app_hwnd();
+    ofn.lpstrFilter = L"JSON Files (*.json)\0*.json\0All Files (*.*)\0*.*\0";
+    ofn.nFilterIndex = 1;
+    ofn.lpstrFile = wpath;
+    ofn.nMaxFile = (DWORD)(sizeof(wpath) / sizeof(wpath[0]));
+    ofn.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST;
+
+    if (!GetOpenFileNameW(&ofn)) {
+        DWORD err = CommDlgExtendedError();
+        return err == 0 ? 0 : -(int32_t)err;
+    }
+    return wide_path_to_utf8_buf(wpath, out_buf, out_cap);
 }
 
 int64_t ssb_win_now_ms(void) {
@@ -317,8 +944,11 @@ int64_t ssb_win_now_ms(void) {
 
 int32_t ssb_win_open_url(const uint8_t *url_ptr, size_t url_len) {
     char url[2048];
-    copy_cstr(url, sizeof(url), url_ptr, url_len);
-    HINSTANCE h = ShellExecuteA(NULL, "open", url, NULL, NULL, SW_SHOWNORMAL);
+    if (copy_cstr_exact(url, sizeof(url), url_ptr, url_len) != 0) return -1;
+    if (!ssb_is_safe_http_url(url, url_len, 0)) return -1;
+    wchar_t wurl[2048];
+    if (ssb_utf8_to_wide_buf(url, url_len, wurl, sizeof(wurl) / sizeof(wurl[0])) <= 0) return -1;
+    HINSTANCE h = ShellExecuteW(NULL, L"open", wurl, NULL, NULL, SW_SHOWNORMAL);
     return ((intptr_t)h > 32) ? 0 : -1;
 }
 
@@ -354,10 +984,15 @@ int32_t ssb_win_clipboard_set(const uint8_t *utf8_ptr, size_t utf8_len) {
 #define SSB_HTTP_MAX_JOBS 8
 typedef struct SsbHttpJob {
     LONG used;
-    LONG state;      /* 0=idle, 1=running, 2=done, -1=error */
-    int32_t status;  /* HTTP status code */
+    LONG state;         /* 0=idle, 1=running, 2=done, 3=canceled, -1=error */
+    LONG canceled;      /* 1 once ssb_win_http_cancel has been called */
+    LONG released;      /* 1 once ssb_win_http_release has been called */
+    LONG thread_active; /* 1 while worker thread is still executing */
+    HANDLE proc;        /* active curl.exe handle while running, guarded by g_http_cs */
+    int32_t status;     /* HTTP status code */
     int32_t gemini_mode; /* 0=plain, 1=clip, 2=free_analyze, 3=transcribe */
-    char cmdline[2048];
+    char curl_exe[MAX_PATH];
+    char cmdline[4096];
     char out_path[512];
     char hdr_path[512];
     char body_path[512];
@@ -369,6 +1004,17 @@ typedef struct SsbHttpJob {
 } SsbHttpJob;
 
 static SsbHttpJob g_http_jobs[SSB_HTTP_MAX_JOBS];
+static CRITICAL_SECTION g_http_cs;
+static LONG g_http_cs_init = 0;
+
+static void ensure_http_cs(void) {
+    if (InterlockedCompareExchange(&g_http_cs_init, 1, 0) == 0) {
+        InitializeCriticalSection(&g_http_cs);
+        InterlockedExchange(&g_http_cs_init, 2);
+    } else {
+        while (InterlockedCompareExchange(&g_http_cs_init, 2, 2) != 2) Sleep(1);
+    }
+}
 
 static void write_json_escaped(FILE *fp, const char *s, size_t len) {
     for (size_t i = 0; i < len; i++) {
@@ -462,13 +1108,24 @@ static int stage_gemini_body_bg(const SsbHttpJob *job) {
 
 static DWORD WINAPI http_job_thread(LPVOID param) {
     SsbHttpJob *job = (SsbHttpJob *)param;
+    int failed = 0;
+    int32_t http_code = 0;
+    DWORD exit_code = 1;
+
     if (job->gemini_mode > 0) {
+        if (InterlockedCompareExchange(&job->canceled, 0, 0) != 0) {
+            goto finish;
+        }
         if (stage_gemini_body_bg(job) != 0) {
-            job->status = -1;
-            InterlockedExchange(&job->state, -1);
-            return 0;
+            failed = 1;
+            goto finish;
         }
     }
+
+    if (InterlockedCompareExchange(&job->canceled, 0, 0) != 0) {
+        goto finish;
+    }
+
     STARTUPINFOA si;
     PROCESS_INFORMATION pi;
     memset(&si, 0, sizeof(si));
@@ -491,13 +1148,37 @@ static DWORD WINAPI http_job_thread(LPVOID param) {
         si.hStdInput = NULL;
     }
 
-    BOOL ok = CreateProcessA(NULL, job->cmdline, NULL, NULL, wr != NULL, CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
+    if (InterlockedCompareExchange(&job->canceled, 0, 0) != 0) {
+        if (wr) CloseHandle(wr);
+        if (rd) CloseHandle(rd);
+        goto finish;
+    }
+
+    const char *app = (job->curl_exe[0] != '\0') ? job->curl_exe : NULL;
+    BOOL ok = CreateProcessA(app, job->cmdline, NULL, NULL, wr != NULL, CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
     if (wr) CloseHandle(wr);
     if (!ok) {
         if (rd) CloseHandle(rd);
-        job->status = -1;
-        InterlockedExchange(&job->state, -1);
-        return 0;
+        failed = 1;
+        goto finish;
+    }
+
+    int already_canceled = 0;
+    EnterCriticalSection(&g_http_cs);
+    if (job->canceled) {
+        already_canceled = 1;
+        TerminateProcess(pi.hProcess, 1);
+    } else {
+        job->proc = pi.hProcess;
+    }
+    LeaveCriticalSection(&g_http_cs);
+
+    if (already_canceled) {
+        if (rd) CloseHandle(rd);
+        WaitForSingleObject(pi.hProcess, 2000);
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+        goto finish;
     }
 
     char code_buf[64];
@@ -512,19 +1193,39 @@ static DWORD WINAPI http_job_thread(LPVOID param) {
     code_buf[total] = '\0';
 
     WaitForSingleObject(pi.hProcess, 65000);
-    DWORD exit_code = 1;
     GetExitCodeProcess(pi.hProcess, &exit_code);
+
+    EnterCriticalSection(&g_http_cs);
+    job->proc = NULL;
+    LeaveCriticalSection(&g_http_cs);
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
 
-    int32_t http_code = atoi(code_buf);
+    http_code = atoi(code_buf);
     if (exit_code != 0 && http_code == 0) {
+        failed = 1;
+    }
+
+finish:
+    EnterCriticalSection(&g_http_cs);
+    if (job->canceled) {
+        job->state = 3; /* canceled; ignore stale completion */
+    } else if (failed) {
         job->status = -1;
-        InterlockedExchange(&job->state, -1);
+        job->state = -1;
     } else {
         job->status = http_code;
-        InterlockedExchange(&job->state, 2);
+        job->state = 2;
     }
+    job->thread_active = 0;
+    if (job->released) {
+        job->state = 0;
+        job->canceled = 0;
+        job->released = 0;
+        job->proc = NULL;
+        job->used = 0;
+    }
+    LeaveCriticalSection(&g_http_cs);
     return 0;
 }
 
@@ -535,44 +1236,70 @@ int32_t ssb_win_http_start(
     const uint8_t *body_path_ptr, size_t body_path_len,
     const uint8_t *out_path_ptr, size_t out_path_len
 ) {
+    char method[32], url[1024], hdr_path[512], body_path[512], out_path[512];
+    if (copy_cstr_exact(method, sizeof(method), method_ptr, method_len) != 0 ||
+        copy_cstr_exact(url, sizeof(url), url_ptr, url_len) != 0 ||
+        copy_cstr_exact(hdr_path, sizeof(hdr_path), hdr_path_ptr, hdr_path_len) != 0 ||
+        copy_cstr_exact(body_path, sizeof(body_path), body_path_ptr, body_path_len) != 0 ||
+        copy_cstr_exact(out_path, sizeof(out_path), out_path_ptr, out_path_len) != 0) {
+        return -1;
+    }
+    if (!ssb_is_valid_http_method(method, method_len) ||
+        !ssb_is_safe_http_url(url, url_len, 0) ||
+        ssb_has_ctrl_chars(hdr_path, hdr_path_len) ||
+        ssb_has_ctrl_chars(body_path, body_path_len) ||
+        out_path_len == 0 ||
+        ssb_has_ctrl_chars(out_path, out_path_len)) {
+        return -1;
+    }
+
+    ensure_http_cs();
     int slot = -1;
+    EnterCriticalSection(&g_http_cs);
     for (int i = 0; i < SSB_HTTP_MAX_JOBS; i++) {
-        if (InterlockedCompareExchange(&g_http_jobs[i].used, 1, 0) == 0) {
+        if (!g_http_jobs[i].used) {
+            g_http_jobs[i].used = 1;
+            g_http_jobs[i].state = 1;
+            g_http_jobs[i].canceled = 0;
+            g_http_jobs[i].released = 0;
+            g_http_jobs[i].thread_active = 1;
+            g_http_jobs[i].proc = NULL;
+            g_http_jobs[i].status = 0;
             slot = i;
             break;
         }
     }
+    LeaveCriticalSection(&g_http_cs);
     if (slot < 0) return -1;
 
-    char method[32], url[1024], hdr_path[512], body_path[512], out_path[512];
-    copy_cstr(method, sizeof(method), method_ptr, method_len);
-    copy_cstr(url, sizeof(url), url_ptr, url_len);
-    copy_cstr(hdr_path, sizeof(hdr_path), hdr_path_ptr, hdr_path_len);
-    copy_cstr(body_path, sizeof(body_path), body_path_ptr, body_path_len);
-    copy_cstr(out_path, sizeof(out_path), out_path_ptr, out_path_len);
-
     SsbHttpJob *job = &g_http_jobs[slot];
-    job->status = 0;
     job->gemini_mode = 0;
     snprintf(job->out_path, sizeof(job->out_path), "%s", out_path);
-    if (body_path[0] != '\0') {
-        snprintf(job->cmdline, sizeof(job->cmdline),
-            "curl.exe -sS --max-time 60 -X %s -H \"@%s\" --data-binary \"@%s\" -o \"%s\" -w \"%%{http_code}\" \"%s\"",
-            method, hdr_path, body_path, out_path, url);
-    } else if (hdr_path[0] != '\0') {
-        snprintf(job->cmdline, sizeof(job->cmdline),
-            "curl.exe -sS --max-time 30 -X %s -H \"@%s\" -o \"%s\" -w \"%%{http_code}\" \"%s\"",
-            method, hdr_path, out_path, url);
-    } else {
-        snprintf(job->cmdline, sizeof(job->cmdline),
-            "curl.exe -sS --max-time 30 -X %s -o \"%s\" -w \"%%{http_code}\" \"%s\"",
-            method, out_path, url);
+    const char *timeout_s = (body_path[0] != '\0') ? "60" : "30";
+    if (ssb_build_curl_cmdline(
+            job->cmdline, sizeof(job->cmdline),
+            job->curl_exe, sizeof(job->curl_exe),
+            method, timeout_s, hdr_path, body_path, out_path, url) != 0) {
+        EnterCriticalSection(&g_http_cs);
+        job->thread_active = 0;
+        job->state = 0;
+        job->canceled = 0;
+        job->released = 0;
+        job->proc = NULL;
+        job->used = 0;
+        LeaveCriticalSection(&g_http_cs);
+        return -1;
     }
-    InterlockedExchange(&job->state, 1);
     HANDLE th = CreateThread(NULL, 0, http_job_thread, job, 0, NULL);
     if (!th) {
-        InterlockedExchange(&job->state, 0);
-        InterlockedExchange(&job->used, 0);
+        EnterCriticalSection(&g_http_cs);
+        job->thread_active = 0;
+        job->state = 0;
+        job->canceled = 0;
+        job->released = 0;
+        job->proc = NULL;
+        job->used = 0;
+        LeaveCriticalSection(&g_http_cs);
         return -1;
     }
     CloseHandle(th);
@@ -590,57 +1317,150 @@ int32_t ssb_win_http_start_gemini_audio(
     const uint8_t *out_path_ptr, size_t out_path_len,
     int32_t mode
 ) {
+    char url[1024], hdr_path[512], wav_path[512], video_url[512];
+    char prompt_path[512], body_path[512], out_path[512];
+    if (copy_cstr_exact(url, sizeof(url), url_ptr, url_len) != 0 ||
+        copy_cstr_exact(hdr_path, sizeof(hdr_path), hdr_path_ptr, hdr_path_len) != 0 ||
+        copy_cstr_exact(wav_path, sizeof(wav_path), wav_path_ptr, wav_path_len) != 0 ||
+        copy_cstr_exact(video_url, sizeof(video_url), video_url_ptr, video_url_len) != 0 ||
+        copy_cstr_exact(prompt_path, sizeof(prompt_path), prompt_path_ptr, prompt_path_len) != 0 ||
+        copy_cstr_exact(body_path, sizeof(body_path), body_path_ptr, body_path_len) != 0 ||
+        copy_cstr_exact(out_path, sizeof(out_path), out_path_ptr, out_path_len) != 0) {
+        return -1;
+    }
+    if (!ssb_is_safe_http_url(url, url_len, 0) ||
+        ssb_has_ctrl_chars(hdr_path, hdr_path_len) ||
+        ssb_has_ctrl_chars(wav_path, wav_path_len) ||
+        ssb_has_ctrl_chars(video_url, video_url_len) ||
+        (video_url_len > 0 && !ssb_is_safe_http_url(video_url, video_url_len, 0)) ||
+        ssb_has_ctrl_chars(prompt_path, prompt_path_len) ||
+        body_path_len == 0 || ssb_has_ctrl_chars(body_path, body_path_len) ||
+        out_path_len == 0 || ssb_has_ctrl_chars(out_path, out_path_len)) {
+        return -1;
+    }
+
+    ensure_http_cs();
     int slot = -1;
+    EnterCriticalSection(&g_http_cs);
     for (int i = 0; i < SSB_HTTP_MAX_JOBS; i++) {
-        if (InterlockedCompareExchange(&g_http_jobs[i].used, 1, 0) == 0) {
+        if (!g_http_jobs[i].used) {
+            g_http_jobs[i].used = 1;
+            g_http_jobs[i].state = 1;
+            g_http_jobs[i].canceled = 0;
+            g_http_jobs[i].released = 0;
+            g_http_jobs[i].thread_active = 1;
+            g_http_jobs[i].proc = NULL;
+            g_http_jobs[i].status = 0;
             slot = i;
             break;
         }
     }
+    LeaveCriticalSection(&g_http_cs);
     if (slot < 0) return -1;
 
-    char url[1024];
     SsbHttpJob *job = &g_http_jobs[slot];
-    job->status = 0;
     job->gemini_mode = mode;
     job->start_sec = start_sec;
     job->end_sec = end_sec;
-    copy_cstr(url, sizeof(url), url_ptr, url_len);
-    copy_cstr(job->hdr_path, sizeof(job->hdr_path), hdr_path_ptr, hdr_path_len);
-    copy_cstr(job->wav_path, sizeof(job->wav_path), wav_path_ptr, wav_path_len);
-    copy_cstr(job->video_url, sizeof(job->video_url), video_url_ptr, video_url_len);
-    copy_cstr(job->prompt_path, sizeof(job->prompt_path), prompt_path_ptr, prompt_path_len);
-    copy_cstr(job->body_path, sizeof(job->body_path), body_path_ptr, body_path_len);
-    copy_cstr(job->out_path, sizeof(job->out_path), out_path_ptr, out_path_len);
+    snprintf(job->hdr_path, sizeof(job->hdr_path), "%s", hdr_path);
+    snprintf(job->wav_path, sizeof(job->wav_path), "%s", wav_path);
+    snprintf(job->video_url, sizeof(job->video_url), "%s", video_url);
+    snprintf(job->prompt_path, sizeof(job->prompt_path), "%s", prompt_path);
+    snprintf(job->body_path, sizeof(job->body_path), "%s", body_path);
+    snprintf(job->out_path, sizeof(job->out_path), "%s", out_path);
 
-    snprintf(job->cmdline, sizeof(job->cmdline),
-        "curl.exe -sS --max-time 60 -X POST -H \"@%s\" --data-binary \"@%s\" -o \"%s\" -w \"%%{http_code}\" \"%s\"",
-        job->hdr_path, job->body_path, job->out_path, url);
-    InterlockedExchange(&job->state, 1);
+    if (ssb_build_curl_cmdline(
+            job->cmdline, sizeof(job->cmdline),
+            job->curl_exe, sizeof(job->curl_exe),
+            "POST", "60", job->hdr_path, job->body_path, job->out_path, url) != 0) {
+        EnterCriticalSection(&g_http_cs);
+        job->thread_active = 0;
+        job->state = 0;
+        job->canceled = 0;
+        job->released = 0;
+        job->proc = NULL;
+        job->used = 0;
+        LeaveCriticalSection(&g_http_cs);
+        return -1;
+    }
     HANDLE th = CreateThread(NULL, 0, http_job_thread, job, 0, NULL);
     if (!th) {
-        InterlockedExchange(&job->state, 0);
-        InterlockedExchange(&job->used, 0);
+        EnterCriticalSection(&g_http_cs);
+        job->thread_active = 0;
+        job->state = 0;
+        job->canceled = 0;
+        job->released = 0;
+        job->proc = NULL;
+        job->used = 0;
+        LeaveCriticalSection(&g_http_cs);
         return -1;
     }
     CloseHandle(th);
     return slot + 1;
 }
 
+int32_t ssb_win_http_cancel(int32_t job_id) {
+    if (job_id < 1 || job_id > SSB_HTTP_MAX_JOBS) return -1;
+    ensure_http_cs();
+    SsbHttpJob *job = &g_http_jobs[job_id - 1];
+    int cancelled = 0;
+    EnterCriticalSection(&g_http_cs);
+    if (job->used && !job->released) {
+        if (job->state == 1) {
+            job->canceled = 1;
+            job->state = 3; /* canceled */
+            if (job->proc != NULL) {
+                TerminateProcess(job->proc, 1);
+            }
+            cancelled = 1;
+        } else if (job->state == 3) {
+            cancelled = 1;
+        }
+    }
+    LeaveCriticalSection(&g_http_cs);
+    return cancelled ? 0 : -1;
+}
+
 int32_t ssb_win_http_poll(int32_t job_id) {
     if (job_id < 1 || job_id > SSB_HTTP_MAX_JOBS) return -1;
+    ensure_http_cs();
     SsbHttpJob *job = &g_http_jobs[job_id - 1];
-    LONG st = InterlockedCompareExchange(&job->state, 0, 0);
-    if (st == 1) return 0; /* still running */
-    if (st == 2) return job->status > 0 ? job->status : 200;
-    return -1;
+    int32_t result = -1;
+    EnterCriticalSection(&g_http_cs);
+    if (job->used && !job->released) {
+        if (job->state == 1) result = 0; /* still running */
+        else if (job->state == 2) result = job->status > 0 ? job->status : 200;
+        else if (job->state == 3) result = -2; /* canceled */
+        else result = -1;
+    }
+    LeaveCriticalSection(&g_http_cs);
+    return result;
 }
 
 int32_t ssb_win_http_release(int32_t job_id) {
     if (job_id < 1 || job_id > SSB_HTTP_MAX_JOBS) return -1;
+    ensure_http_cs();
     SsbHttpJob *job = &g_http_jobs[job_id - 1];
-    InterlockedExchange(&job->state, 0);
-    InterlockedExchange(&job->used, 0);
+    EnterCriticalSection(&g_http_cs);
+    if (!job->used) {
+        LeaveCriticalSection(&g_http_cs);
+        return -1;
+    }
+    if (job->thread_active) {
+        job->released = 1;
+        job->canceled = 1;
+        job->state = 3;
+        if (job->proc != NULL) {
+            TerminateProcess(job->proc, 1);
+        }
+    } else {
+        job->state = 0;
+        job->canceled = 0;
+        job->released = 0;
+        job->proc = NULL;
+        job->used = 0;
+    }
+    LeaveCriticalSection(&g_http_cs);
     return 0;
 }
 
@@ -658,6 +1478,7 @@ static const char SSB_PLAYER_HTML[] =
     "var cfg={v:qs.get('v')||'',start:parseFloat(qs.get('start')||'0'),end:parseFloat(qs.get('end')||'0'),loop:qs.get('loop')==='1',rate:parseFloat(qs.get('rate')||'1')};"
     "var player=null,ready=false;"
     "function applyMsg(t){var el=document.getElementById('msg');if(el)el.style.display=t?'flex':'none',el.textContent=t||'';}"
+    "function reportTime(){if(!ready||!player||typeof player.getCurrentTime!=='function')return;try{var t=player.getCurrentTime();if(typeof t==='number'&&isFinite(t)&&window.chrome&&window.chrome.webview&&window.chrome.webview.postMessage){window.chrome.webview.postMessage('t:'+t.toFixed(3));}}catch(e){}}"
     "var tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';"
     "document.head.appendChild(tag);"
     "window.onYouTubeIframeAPIReady=function(){"
@@ -666,13 +1487,15 @@ static const char SSB_PLAYER_HTML[] =
     "    width:'100%',height:'100%',videoId:cfg.v,"
     "    playerVars:{autoplay:0,controls:1,rel:0,modestbranding:1,playsinline:1,start:Math.floor(cfg.start),origin:location.origin},"
     "    events:{"
-    "      onReady:function(){ready=true;applyMsg('');try{player.setPlaybackRate(cfg.rate);}catch(e){}try{player.cueVideoById({videoId:cfg.v,startSeconds:cfg.start,endSeconds:cfg.end>cfg.start?cfg.end:undefined});}catch(e){}},"
+    "      onReady:function(){ready=true;applyMsg('');try{player.setPlaybackRate(cfg.rate);}catch(e){}try{player.cueVideoById({videoId:cfg.v,startSeconds:cfg.start,endSeconds:cfg.end>cfg.start?cfg.end:undefined});}catch(e){}reportTime();},"
+    "      onStateChange:function(){reportTime();},"
     "      onError:function(ev){applyMsg('YouTube player error '+ev.data);}"
     "    }"
     "  });"
     "};"
     "setInterval(function(){"
     "  if(!ready||!player||typeof player.getPlayerState!=='function')return;"
+    "  reportTime();"
     "  if(player.getPlayerState()!==1)return;"
     "  var t=player.getCurrentTime();"
     "  if(cfg.end>cfg.start && t>=cfg.end){"
@@ -682,9 +1505,11 @@ static const char SSB_PLAYER_HTML[] =
     "},150);"
     "window.ssbPlay=function(){if(!ready||!player)return;var t=player.getCurrentTime();if(cfg.end>cfg.start && (t<cfg.start-0.3||t>=cfg.end-0.1)){player.seekTo(cfg.start,true);}player.playVideo();};"
     "window.ssbPause=function(){if(ready&&player)player.pauseVideo();};"
+    "window.ssbSeek=function(sec){if(ready&&player){try{player.seekTo(sec,true);reportTime();}catch(e){}}};"
     "window.ssbSetLoop=function(b){cfg.loop=!!b;};"
+    "window.ssbSetRange=function(s0,s1,lp){cfg.start=s0;cfg.end=s1;cfg.loop=!!lp;};"
     "window.ssbSetRate=function(r){cfg.rate=r;if(ready&&player){try{player.setPlaybackRate(r);}catch(e){}}};"
-    "window.ssbLoad=function(v,s0,s1,lp,rt){cfg={v:v,start:s0,end:s1,loop:!!lp,rate:rt};if(!ready||!player)return;try{player.setPlaybackRate(rt);}catch(e){}try{player.cueVideoById({videoId:v,startSeconds:s0,endSeconds:s1>s0?s1:undefined});}catch(e){}};"
+    "window.ssbLoad=function(v,s0,s1,lp,rt){cfg={v:v,start:s0,end:s1,loop:!!lp,rate:rt};if(!ready||!player)return;try{player.setPlaybackRate(rt);}catch(e){}try{player.cueVideoById({videoId:v,startSeconds:s0,endSeconds:s1>s0?s1:undefined});}catch(e){}reportTime();};"
     "</script></body></html>";
 
 static volatile LONG g_http_started = 0;
@@ -765,6 +1590,7 @@ static RECT g_wv_screen_rect = {0, 0, 0, 0};
 static int g_wv_rgn_w = 0;
 static int g_wv_rgn_h = 0;
 static int g_wv_state = 0; /* 0=idle, 1=creating, 2=ready, -1=failed */
+static float g_wv_last_x_pt = 20.0f;
 static float g_wv_last_y_pt = 156.0f;
 static float g_wv_last_w_pt = 408.0f;
 static float g_wv_last_h_pt = 230.0f;
@@ -775,6 +1601,8 @@ static CreateEnvWithOptionsFn g_create_env_fn = NULL;
 static ICoreWebView2Controller *g_wv_ctrl = NULL;
 static ICoreWebView2 *g_wv_view = NULL;
 static int g_wv_want_visible = 0;
+static int g_wv_mode = 0; /* 0=youtube embed HTML, 1=direct HTTPS URL (e.g. YouGlish) */
+static int g_wv_loaded_mode = -1;
 static RECT g_wv_bounds = {0, 0, 0, 0};
 static char g_wv_vid[128] = {0};
 static double g_wv_start = 0.0;
@@ -786,7 +1614,17 @@ static double g_wv_loaded_start = -1.0;
 static double g_wv_loaded_end = -1.0;
 static int g_wv_loaded_loop = -1;
 static double g_wv_loaded_rate = -1.0;
+static char g_wv_url[2048] = {0};
+static char g_wv_loaded_url[2048] = {0};
 static int g_wv_navigated_once = 0;
+static volatile LONGLONG g_wv_current_time_bits = 0;
+
+static void wv_set_current_time(double sec) {
+    if (sec < 0.0 || !isfinite(sec)) return;
+    LONGLONG bits = 0;
+    memcpy(&bits, &sec, sizeof(bits));
+    InterlockedExchange64(&g_wv_current_time_bits, bits);
+}
 
 static void wv_exec_js(const char *js) {
     if (!g_wv_view || !js) return;
@@ -801,16 +1639,39 @@ static void wv_apply_state(void) {
         ICoreWebView2Controller_put_Bounds(g_wv_ctrl, g_wv_bounds);
     }
     ICoreWebView2Controller_put_IsVisible(g_wv_ctrl, g_wv_want_visible ? TRUE : FALSE);
-    if (!g_wv_want_visible || g_wv_vid[0] == '\0') return;
+    if (!g_wv_want_visible) return;
 
-    int clip_changed = (strcmp(g_wv_vid, g_wv_loaded_vid) != 0)
-        || (fabs(g_wv_start - g_wv_loaded_start) > 0.05)
+    if (g_wv_mode == 1) {
+        if (g_wv_url[0] == '\0') return;
+        size_t ulen = strlen(g_wv_url);
+        if (!ssb_is_safe_http_url(g_wv_url, ulen, 1)) return;
+        if (g_wv_loaded_mode != 1 || strcmp(g_wv_url, g_wv_loaded_url) != 0) {
+            wchar_t wurl[2048];
+            if (ssb_utf8_to_wide_buf(g_wv_url, ulen, wurl, sizeof(wurl) / sizeof(wurl[0])) > 0) {
+                ICoreWebView2_Navigate(g_wv_view, wurl);
+                strncpy(g_wv_loaded_url, g_wv_url, sizeof(g_wv_loaded_url) - 1);
+                g_wv_loaded_url[sizeof(g_wv_loaded_url) - 1] = '\0';
+                g_wv_loaded_mode = 1;
+                g_wv_navigated_once = 0;
+                g_wv_loaded_vid[0] = '\0';
+            }
+        }
+        return;
+    }
+
+    if (g_wv_vid[0] == '\0') return;
+    if (!ssb_is_valid_yt_id(g_wv_vid, strlen(g_wv_vid))) return;
+
+    int need_nav = (!g_wv_navigated_once || g_wv_loaded_mode != 0);
+    int vid_changed = (strcmp(g_wv_vid, g_wv_loaded_vid) != 0);
+    int range_changed = (fabs(g_wv_start - g_wv_loaded_start) > 0.05)
         || (fabs(g_wv_end - g_wv_loaded_end) > 0.05);
 
-    if (clip_changed) {
+    if (vid_changed || need_nav) {
         uint16_t port = ensure_http_server();
         if (port == 0) return;
-        if (!g_wv_navigated_once) {
+        wv_set_current_time(g_wv_start > 0.0 ? g_wv_start : 0.0);
+        if (need_nav) {
             char url[512];
             snprintf(url, sizeof(url),
                 "http://127.0.0.1:%u/player.html?v=%s&start=%.2f&end=%.2f&loop=%d&rate=%.2f",
@@ -819,6 +1680,8 @@ static void wv_apply_state(void) {
             if (MultiByteToWideChar(CP_UTF8, 0, url, -1, wurl, 512) > 0) {
                 ICoreWebView2_Navigate(g_wv_view, wurl);
                 g_wv_navigated_once = 1;
+                g_wv_loaded_mode = 0;
+                g_wv_loaded_url[0] = '\0';
             }
         } else {
             char js[512];
@@ -828,6 +1691,7 @@ static void wv_apply_state(void) {
             wv_exec_js(js);
         }
         strncpy(g_wv_loaded_vid, g_wv_vid, sizeof(g_wv_loaded_vid) - 1);
+        g_wv_loaded_vid[sizeof(g_wv_loaded_vid) - 1] = '\0';
         g_wv_loaded_start = g_wv_start;
         g_wv_loaded_end = g_wv_end;
         g_wv_loaded_loop = g_wv_loop;
@@ -835,7 +1699,16 @@ static void wv_apply_state(void) {
         return;
     }
 
-    if (g_wv_loop != g_wv_loaded_loop) {
+    if (range_changed) {
+        char js[256];
+        snprintf(js, sizeof(js),
+            "window.ssbSetRange && window.ssbSetRange(%.2f,%.2f,%d);",
+            g_wv_start, g_wv_end, g_wv_loop ? 1 : 0);
+        wv_exec_js(js);
+        g_wv_loaded_start = g_wv_start;
+        g_wv_loaded_end = g_wv_end;
+        g_wv_loaded_loop = g_wv_loop;
+    } else if (g_wv_loop != g_wv_loaded_loop) {
         wv_exec_js(g_wv_loop ? "window.ssbSetLoop && window.ssbSetLoop(true);" : "window.ssbSetLoop && window.ssbSetLoop(false);");
         g_wv_loaded_loop = g_wv_loop;
     }
@@ -846,6 +1719,40 @@ static void wv_apply_state(void) {
         g_wv_loaded_rate = g_wv_rate;
     }
 }
+
+/* WebMessageReceived handler (receives "t:<seconds>" from YouTube player JS) */
+static HRESULT STDMETHODCALLTYPE msg_qi(ICoreWebView2WebMessageReceivedEventHandler *This, REFIID riid, void **ppv) {
+    if (!ppv) return E_POINTER;
+    if (ssb_guid_eq(riid, &IID_IUnknown) || ssb_guid_eq(riid, &IID_ICoreWebView2WebMessageReceivedEventHandler)) {
+        *ppv = This;
+        return S_OK;
+    }
+    *ppv = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG STDMETHODCALLTYPE msg_addref(ICoreWebView2WebMessageReceivedEventHandler *This) { (void)This; return 1; }
+static ULONG STDMETHODCALLTYPE msg_release(ICoreWebView2WebMessageReceivedEventHandler *This) { (void)This; return 1; }
+static HRESULT STDMETHODCALLTYPE msg_invoke(
+    ICoreWebView2WebMessageReceivedEventHandler *This,
+    ICoreWebView2 *sender,
+    ICoreWebView2WebMessageReceivedEventArgs *args
+) {
+    (void)This; (void)sender;
+    if (!args) return S_OK;
+    LPWSTR wmsg = NULL;
+    if (SUCCEEDED(ICoreWebView2WebMessageReceivedEventArgs_TryGetWebMessageAsString(args, &wmsg)) && wmsg) {
+        if (wmsg[0] == L't' && wmsg[1] == L':') {
+            double sec = wcstod(wmsg + 2, NULL);
+            wv_set_current_time(sec);
+        }
+        CoTaskMemFree(wmsg);
+    }
+    return S_OK;
+}
+static ICoreWebView2WebMessageReceivedEventHandlerVtbl g_msg_vtbl = {
+    msg_qi, msg_addref, msg_release, msg_invoke
+};
+static ICoreWebView2WebMessageReceivedEventHandler g_msg_handler = { &g_msg_vtbl };
 
 /* ControllerCompleted handler */
 static HRESULT STDMETHODCALLTYPE ctrl_qi(ICoreWebView2CreateCoreWebView2ControllerCompletedHandler *This, REFIID riid, void **ppv) {
@@ -878,8 +1785,11 @@ static HRESULT STDMETHODCALLTYPE ctrl_invoke(ICoreWebView2CreateCoreWebView2Cont
             ICoreWebView2Settings_put_AreDefaultContextMenusEnabled(settings, FALSE);
             ICoreWebView2Settings_put_IsStatusBarEnabled(settings, FALSE);
             ICoreWebView2Settings_put_IsZoomControlEnabled(settings, FALSE);
+            ICoreWebView2Settings_put_IsWebMessageEnabled(settings, TRUE);
             ICoreWebView2Settings_Release(settings);
         }
+        EventRegistrationToken msg_token;
+        ICoreWebView2_add_WebMessageReceived(g_wv_view, &g_msg_handler, &msg_token);
     }
     g_wv_state = 2;
     wv_apply_state();
@@ -936,10 +1846,13 @@ static void ssb_reposition_wv_from_owner(HWND hwnd) {
     if (!GetClientRect(hwnd, &rc)) return;
     float sc = get_dpi_scale(hwnd);
     float cw = (float)(rc.right - rc.left) / sc;
-    float avail = cw - g_wv_last_outer_pad;
-    float card_w = avail > g_wv_last_max_w ? g_wv_last_max_w : (avail < 500.0f ? 500.0f : avail);
-    float card_x = (cw - card_w) * 0.5f;
-    float x_pt = card_x + g_wv_last_left_pad;
+    float x_pt = g_wv_last_x_pt;
+    if (g_wv_mode == 0) {
+        float avail = cw - g_wv_last_outer_pad;
+        float card_w = avail > g_wv_last_max_w ? g_wv_last_max_w : (avail < 500.0f ? 500.0f : avail);
+        float card_x = (cw - card_w) * 0.5f;
+        x_pt = card_x + g_wv_last_left_pad;
+    }
     POINT pt;
     pt.x = (LONG)(x_pt * sc + 0.5f);
     pt.y = (LONG)(g_wv_last_y_pt * sc + 0.5f);
@@ -1076,6 +1989,7 @@ int32_t ssb_win_webview_sync(
     }
 
     g_wv_want_visible = 1;
+    g_wv_mode = 0;
     copy_cstr(g_wv_vid, sizeof(g_wv_vid), vid_ptr, vid_len);
     g_wv_start = start_sec;
     g_wv_end = end_sec;
@@ -1083,6 +1997,53 @@ int32_t ssb_win_webview_sync(
     g_wv_rate = rate > 0.1 ? rate : 1.0;
 
     float sc = get_dpi_scale(hwnd);
+    g_wv_last_x_pt = x_pt;
+    g_wv_last_y_pt = y_pt;
+    g_wv_last_w_pt = w_pt;
+    g_wv_last_h_pt = h_pt;
+
+    POINT pt;
+    pt.x = (LONG)(x_pt * sc + 0.5f);
+    pt.y = (LONG)(y_pt * sc + 0.5f);
+    ClientToScreen(hwnd, &pt);
+    LONG sw = (LONG)(w_pt * sc + 0.5f);
+    LONG sh = (LONG)(h_pt * sc + 0.5f);
+
+    g_wv_bounds.left = 0;
+    g_wv_bounds.top = 0;
+    g_wv_bounds.right = sw;
+    g_wv_bounds.bottom = sh;
+
+    ensure_webview_started();
+    ssb_reposition_wv_from_owner(hwnd);
+    wv_apply_state();
+    return g_wv_state;
+}
+
+int32_t ssb_win_webview_sync_url(
+    int32_t visible,
+    float x_pt, float y_pt, float w_pt, float h_pt,
+    const uint8_t *url_ptr, size_t url_len
+) {
+    HWND hwnd = get_app_hwnd();
+    int can_show = visible && hwnd && IsWindowVisible(hwnd) && !IsIconic(hwnd);
+    if (!can_show) {
+        return ssb_win_webview_hide();
+    }
+    char url[sizeof(g_wv_url)];
+    if (copy_cstr_exact(url, sizeof(url), url_ptr, url_len) != 0) {
+        return -2;
+    }
+    if (!ssb_is_safe_http_url(url, url_len, 1)) {
+        return -2;
+    }
+
+    g_wv_want_visible = 1;
+    g_wv_mode = 1;
+    memcpy(g_wv_url, url, url_len + 1);
+
+    float sc = get_dpi_scale(hwnd);
+    g_wv_last_x_pt = x_pt;
     g_wv_last_y_pt = y_pt;
     g_wv_last_w_pt = w_pt;
     g_wv_last_h_pt = h_pt;
@@ -1106,10 +2067,18 @@ int32_t ssb_win_webview_sync(
 }
 
 int32_t ssb_win_webview_cmd(int32_t cmd) {
-    if (g_wv_state != 2 || !g_wv_view) return -1;
+    if (g_wv_state != 2 || !g_wv_view || g_wv_mode != 0 || g_wv_loaded_mode != 0) return -1;
     if (cmd == 1) wv_exec_js("window.ssbPlay && window.ssbPlay();");
     else if (cmd == 2) wv_exec_js("window.ssbPause && window.ssbPause();");
+    else if (cmd == 3) wv_exec_js("window.ssbSeek && typeof cfg!=='undefined' && window.ssbSeek(cfg.start);");
     return 0;
+}
+
+double ssb_win_webview_current_time(void) {
+    LONGLONG bits = InterlockedCompareExchange64(&g_wv_current_time_bits, 0, 0);
+    double sec = 0.0;
+    memcpy(&sec, &bits, sizeof(sec));
+    return sec;
 }
 
 int32_t ssb_win_webview_hide(void) {
@@ -1132,9 +2101,24 @@ int64_t ssb_win_rec_ms(void) { return 0; }
 int32_t ssb_win_rec_stop(const uint8_t *path_ptr, size_t path_len) { (void)path_ptr; (void)path_len; return -1; }
 int32_t ssb_win_play_start(const uint8_t *path_ptr, size_t path_len, int64_t duration_ms) { (void)path_ptr; (void)path_len; (void)duration_ms; return -1; }
 int32_t ssb_win_play_wav(const uint8_t *path_ptr, size_t path_len) { (void)path_ptr; (void)path_len; return -1; }
+int32_t ssb_win_play_seek(float progress) { (void)progress; return -1; }
+int32_t ssb_win_play_pause(void) { return -1; }
+int32_t ssb_win_play_resume(void) { return -1; }
 int32_t ssb_win_play_stop(void) { return -1; }
 int32_t ssb_win_play_state(void) { return 0; }
 float   ssb_win_play_progress(void) { return 0.0f; }
+int64_t ssb_win_play_duration_ms(void) { return 0; }
+int32_t ssb_win_file_dialog_save(
+    const uint8_t *default_name_ptr, size_t default_name_len,
+    uint8_t *out_buf, size_t out_cap
+) {
+    (void)default_name_ptr; (void)default_name_len; (void)out_buf; (void)out_cap;
+    return 0;
+}
+int32_t ssb_win_file_dialog_open(uint8_t *out_buf, size_t out_cap) {
+    (void)out_buf; (void)out_cap;
+    return 0;
+}
 int64_t ssb_win_now_ms(void) { return 0; }
 int32_t ssb_win_open_url(const uint8_t *url_ptr, size_t url_len) { (void)url_ptr; (void)url_len; return -1; }
 int32_t ssb_win_http_start_gemini_audio(
@@ -1168,6 +2152,7 @@ int32_t ssb_win_http_start(
     return -1;
 }
 
+int32_t ssb_win_http_cancel(int32_t job_id) { (void)job_id; return -1; }
 int32_t ssb_win_http_poll(int32_t job_id) { (void)job_id; return -1; }
 int32_t ssb_win_http_release(int32_t job_id) { (void)job_id; return -1; }
 float   ssb_win_client_width_pt(void) { return 1160.0f; }
@@ -1183,7 +2168,16 @@ int32_t ssb_win_webview_sync(
     (void)loop_on; (void)rate;
     return -1;
 }
+int32_t ssb_win_webview_sync_url(
+    int32_t visible, float x_pt, float y_pt, float w_pt, float h_pt,
+    const uint8_t *url_ptr, size_t url_len
+) {
+    (void)visible; (void)x_pt; (void)y_pt; (void)w_pt; (void)h_pt;
+    (void)url_ptr; (void)url_len;
+    return -1;
+}
 int32_t ssb_win_webview_cmd(int32_t cmd) { (void)cmd; return -1; }
+double  ssb_win_webview_current_time(void) { return 0.0; }
 int32_t ssb_win_webview_hide(void) { return 0; }
 
 #endif
