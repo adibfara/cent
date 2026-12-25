@@ -85,7 +85,7 @@ function createDeviceId(): string {
 
 const DEFAULT_PREFS: UserPreferences = {
   theme: 'light',
-  sessionMode: 'standard',
+  sessionMode: 'express',
   clipLoopEnabled: false,
 };
 

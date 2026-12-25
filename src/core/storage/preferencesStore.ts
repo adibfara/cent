@@ -46,7 +46,7 @@ export function getThemePreference(): ThemePreference {
 export function getSessionModePreference(): SessionMode {
   const saved = safeGetItem(SESSION_MODE_STORAGE_KEY);
   if (saved === 'express' || saved === 'standard') return saved;
-  return 'standard';
+  return 'express';
 }
 
 export function getLoopPreference(): boolean {

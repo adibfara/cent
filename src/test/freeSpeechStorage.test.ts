@@ -103,7 +103,7 @@ function makeEmptySnapshot() {
     updatedAt: 1000,
     preferences: {
       theme: 'light' as const,
-      sessionMode: 'standard' as const,
+      sessionMode: 'express' as const,
       clipLoopEnabled: false,
     },
     videoClips: [],

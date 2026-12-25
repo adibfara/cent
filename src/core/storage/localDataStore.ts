@@ -287,7 +287,7 @@ export function isEmptySnapshot(snapshot: UserDataSnapshot | null): boolean {
   const prefs = snapshot.preferences;
   const hasCustomPrefs =
     prefs.theme !== 'light' ||
-    prefs.sessionMode !== 'standard' ||
+    prefs.sessionMode !== 'express' ||
     prefs.clipLoopEnabled !== false;
 
   return !hasCustomPrefs;

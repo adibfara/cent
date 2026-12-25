@@ -34,7 +34,7 @@ function makeEmptySnapshot(overrides: Partial<UserDataSnapshot> = {}): UserDataS
     updatedAt: 1000,
     preferences: {
       theme: 'light',
-      sessionMode: 'standard',
+      sessionMode: 'express',
       clipLoopEnabled: false,
     },
     videoClips: [],

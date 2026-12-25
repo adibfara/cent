@@ -192,7 +192,7 @@ export class DataStoreManager {
       const safeLocal = localSnapshot ?? {
         schemaVersion: 1,
         updatedAt: Date.now(),
-        preferences: { theme: 'light', sessionMode: 'standard', clipLoopEnabled: false },
+        preferences: { theme: 'light', sessionMode: 'express', clipLoopEnabled: false },
         videoClips: [],
         clipSrs: [],
         hiddenClips: [],

@@ -144,7 +144,7 @@ export function PracticeDurationPanel({
         {needsPracticeToday ? (
           <button
             type="button"
-            onClick={() => navigate('/session')}
+            onClick={() => navigate('/session?mode=express')}
             className="text-left rounded-xl border border-[var(--rate-slipped)] bg-[var(--rate-slipped-soft)] p-3 space-y-1 transition-colors hover:brightness-95 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rate-slipped)]"
           >
             <div className="flex items-center justify-between gap-1.5">

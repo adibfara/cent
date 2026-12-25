@@ -465,19 +465,29 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
     const expressRadio = screen.getByRole('radio', { name: /5m Express/i });
     const standardRadio = screen.getByRole('radio', { name: /10m Standard/i });
-    expect(standardRadio).toHaveAttribute('aria-checked', 'true');
-
-    await user.click(expressRadio);
     expect(expressRadio).toHaveAttribute('aria-checked', 'true');
-    expect(window.localStorage.getItem(SESSION_MODE_STORAGE_KEY)).toBe('express');
 
-    // Re-mount app and confirm 5m Express is restored
+    await user.click(standardRadio);
+    expect(standardRadio).toHaveAttribute('aria-checked', 'true');
+    expect(window.localStorage.getItem(SESSION_MODE_STORAGE_KEY)).toBe('standard');
+
+    // Re-mount app and confirm 10m Standard is restored
     cleanup();
     renderApp(['/']);
-    expect(await screen.findByRole('radio', { name: /5m Express/i })).toHaveAttribute(
+    expect(await screen.findByRole('radio', { name: /10m Standard/i })).toHaveAttribute(
       'aria-checked',
       'true',
     );
+  });
+
+  it('15b. Practice now button launches 5m Express', async () => {
+    const user = userEvent.setup();
+    renderApp(['/']);
+
+    await user.click(await screen.findByRole('button', { name: /Practice now/i }));
+
+    expect(await screen.findByRole('heading', { name: 'Practice Card' })).toBeInTheDocument();
+    expect(screen.queryByText('Drills')).not.toBeInTheDocument();
   });
 
   it('16. Allows logging multiple slips per word, counts them, and sums queued slip counts', async () => {
