@@ -898,7 +898,7 @@ priv fn execute_side_effect(mut s: AppState, msg: Msg) needs { media.AudioHost, 
             s.status_msg = "Opened Google Sign-In (${sync.FIREBASE_AUTH_DOMAIN})."
         }
         .StartGoogleOAuth => {
-            let url = sync.build_google_oauth_url("http://localhost:5173/callback", "ssb-desktop-${s.now_ms}")
+            let url = sync.build_google_oauth_url(sync.GOOGLE_OAUTH_REDIRECT_URI, "ssb-desktop-${s.now_ms}")
             let _ = media.AudioHost.open_url(url) catch {
                 media.AudioError { message } => { s.status_msg = message; return }
             }
@@ -915,7 +915,7 @@ priv fn execute_side_effect(mut s: AppState, msg: Msg) needs { media.AudioHost, 
             if std.os.target() is .Windows {
                 s.sync_busy = true
                 s.sync_status = .Connecting
-                let body = sync.build_idp_signin_body(tok, "http://localhost:5173/callback")
+                let body = sync.build_idp_signin_body(tok, sync.GOOGLE_OAUTH_REDIRECT_URI)
                 let _ = launch_async_http(mut s, .FirebaseIdpSignIn, "POST", sync.firebase_sign_in_idp_url(), "Content-Type: application/json\n", body)
             }
         }

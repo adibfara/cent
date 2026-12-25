@@ -307,23 +307,25 @@ test "conflict detection and resolution strategies" {
 }
 
 test "google oauth url, idp body, and callback query parsing" {
-    let url = build_google_oauth_url("http://127.0.0.1:8765/callback", "st 1")
+    let url = build_google_oauth_url(GOOGLE_OAUTH_REDIRECT_URI, "st 1")
     assert url.starts_with("https://accounts.google.com/o/oauth2/v2/auth?")
-    assert url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8765%2Fcallback")
+    assert url.contains("client_id=$GOOGLE_OAUTH_CLIENT_ID")
+    assert !url.contains("client_id=$FIREBASE_SENDER_ID.apps.googleusercontent.com")
+    assert url.contains("redirect_uri=https%3A%2F%2Faccent-11ce1.firebaseapp.com%2F__%2Fauth%2Fhandler")
     assert url.contains("state=st%201")
     assert url.contains("scope=openid%20email%20profile")
 
-    let jwt_body = build_idp_signin_body("eyJ.payload.sig", "http://127.0.0.1:8765/callback")
+    let jwt_body = build_idp_signin_body("eyJ.payload.sig", GOOGLE_OAUTH_REDIRECT_URI)
     assert jwt_body.contains("id_token=eyJ.payload.sig&providerId=google.com")
     assert jwt_body.contains("\"returnSecureToken\":true")
 
-    let at_body = build_idp_signin_body("ya29.opaque", "http://127.0.0.1:8765/callback")
+    let at_body = build_idp_signin_body("ya29.opaque", GOOGLE_OAUTH_REDIRECT_URI)
     assert at_body.contains("access_token=ya29.opaque&providerId=google.com")
 
     assert parse_oauth_callback_query("GET /callback?id_token=tok_id&state=xyz HTTP/1.1") is .Some("tok_id")
     assert parse_oauth_callback_query("GET /callback?access_token=tok_acc&state=xyz HTTP/1.1") is .Some("tok_acc")
     assert parse_oauth_callback_query("GET /callback?code=4%2F0AfJoh&state=xyz HTTP/1.1") is .Some("4/0AfJoh")
-    assert parse_oauth_callback_query("http://127.0.0.1:8765/callback#id_token=frag_tok&state=xyz") is .Some("frag_tok")
+    assert parse_oauth_callback_query("https://accent-11ce1.firebaseapp.com/__/auth/handler#id_token=frag_tok&state=xyz") is .Some("frag_tok")
     assert parse_oauth_callback_query("GET /callback?error=access_denied HTTP/1.1") is .None
     assert parse_oauth_callback_query("") is .None
 }

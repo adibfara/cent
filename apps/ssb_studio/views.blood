@@ -124,6 +124,7 @@ priv fn is_punct_token(s: str) -> bool {
 /// - Stressed syllables highlighted in warm terracotta pill (accent_warm_soft / accent_warm)
 /// - Weak forms dimmed in ink_weak
 /// - Active feature matches underlined in accent_primary
+/// - Hovering any clickable word displays a crisp subtle bottom underline
 /// - Inline cue markers (ɫ, ʔ, ʰ, ¦) rendered in teal mono right beside target word
 /// - Every word clickable -> opens WordQuickPopover!
 priv fn draw_speech_tab_rich(
@@ -150,7 +151,7 @@ priv fn draw_speech_tab_rich(
     let stress_box = v.style(ui.Style {
         bg: .Some(p.accent_warm_soft)
         radius: 3.0
-        pad: ui.Insets.all(0.0)
+        pad: ui.Insets.xy(1.0, 0.0)
     })
     let stress_txt = v.style(ui.Style {
         color: .Some(p.accent_warm)
@@ -162,11 +163,12 @@ priv fn draw_speech_tab_rich(
     })
     let word_btn_st = v.style(ui.Style {
         bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.0))
-        hover_bg: .Some(p.bg_hover)
-        radius: 4.0
-        pad: ui.Insets.xy(1.0, 0.0)
+        hover_bg: .Some(ui.Color.with_alpha(p.ink_primary, if p.dark { 0.05 } else { 0.04 }))
+        radius: 3.0
+        pad: ui.Insets.all(0.0)
     })
     let feat_line_st = v.style(ui.Style { bg: .Some(p.accent_primary), radius: 1.0 })
+    let hov_line_st = v.style(ui.Style { bg: .Some(ui.Color.with_alpha(p.ink_primary, if p.dark { 0.78 } else { 0.60 })), radius: 1.0 })
     let no_line_st = v.style(ui.Style { bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.0)) })
 
     // Group word tokens into wrapped lines (preserving punctuation attached to words)
@@ -188,9 +190,11 @@ priv fn draw_speech_tab_rich(
     }
     if cur.len() > 0 { lines.push(cur) }
 
-    v.col(key, ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+    let row_scope = v.scope_id().child(key)
+    v.col(key, ui.Box { w: .Fill, gap: 7.0 }) { mut v =>
         for li in 0..lines.len() {
             let line = lines[li]
+            let line_scope = row_scope.index(li)
             v.row_ix(li, ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
                 for wi in 0..line.len() {
                     let si = line[wi]
@@ -211,9 +215,11 @@ priv fn draw_speech_tab_rich(
                         for c in seg.cues { cue_str.push(c.symbol) }
                     }
                     let wkey = "w_${li}_${wi}"
+                    let wid = line_scope.child(wkey)
+                    let is_word_hov = v.is_hovered(wid) || v.hover_within(wid)
                     let norm_click = seg.normalized.clone()
                     v.row(wkey, ui.Box { w: .Hug, align: .Center, gap: 0.0 }) { mut v =>
-                      v.col("wb", ui.Box { w: .Hug, gap: 1.0, style: word_btn_st }) { mut v =>
+                      v.col("wb", ui.Box { w: .Hug, gap: 2.5, style: word_btn_st }) { mut v =>
                           v.on_click(.InspectWord(norm_click))
                           v.row("wr", ui.Box { w: .Hug, align: .Center, gap: 0.0 }) { mut v =>
                               if seg.is_weak_form && !(mode is .Plain) {
@@ -236,9 +242,11 @@ priv fn draw_speech_tab_rich(
                               }
                           }
                           if seg.is_active_match {
-                              v.rect("ul", ui.Box { w: .Fill, h: .Fixed(2.0), style: feat_line_st })
+                              v.rect("ul", ui.Box { w: .Fill, h: .Fixed(1.5), style: if is_word_hov { hov_line_st } else { feat_line_st } })
+                          } else if is_word_hov {
+                              v.rect("ul", ui.Box { w: .Fill, h: .Fixed(1.5), style: hov_line_st })
                           } else {
-                              v.rect("ul", ui.Box { w: .Fill, h: .Fixed(2.0), style: no_line_st })
+                              v.rect("ul", ui.Box { w: .Fill, h: .Fixed(1.5), style: no_line_st })
                           }
                       }
                       if !trail_punct.is_empty() {
@@ -251,7 +259,121 @@ priv fn draw_speech_tab_rich(
     }
 }
 
-/// Hover-activated (and click-pinnable) Reading Guide `?` button matching main:SpeechTabGuideButton.tsx.
+/// Reading Guide popover card matching main:SpeechTabGuideButton.tsx.
+/// Rendered in an unclipped overlay wrapper anchored below the `?` button.
+priv fn draw_guide_popover(
+    s: AppState,
+    p: Palette,
+    key: str,
+    mut v: ui.View<Msg>,
+) {
+    let pop_st = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_strong)
+        border_w: 1.0
+        radius: 12.0
+        pad: ui.Insets.all(14.0)
+        shadow_blur: 20.0
+        shadow_dy: 8.0
+        shadow_alpha: if p.dark { 0.48 } else { 0.14 }
+        overlay: true
+        blocks_input: true
+    })
+    let hd_st = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(11.0, ui.FACE_BOLD) })
+    let sec_lbl_st = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(10.0, ui.FACE_BOLD) })
+    let body_st = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(11.5, ui.FACE_REGULAR) })
+    let bold_xs = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD) })
+    let muted_xs = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.0, ui.FACE_REGULAR) })
+    let stress_sw = v.style(ui.Style { bg: .Some(p.accent_warm_soft), radius: 3.0, pad: ui.Insets.xy(3.0, 0.5) })
+    let stress_t = v.style(ui.Style { color: .Some(p.accent_warm), font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD) })
+    let norm_sw_t = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(11.5, ui.FACE_MEDIUM) })
+    let weak_t = v.style(ui.Style { color: .Some(p.ink_weak), font: ui.Font.sized(11.5, ui.FACE_MEDIUM) })
+    let cue_t = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(11.5, ui.FACE_BOLD) })
+    let cue_sym_t = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(12.0, ui.FACE_BOLD) })
+    let div_st = v.style(ui.Style { bg: .Some(p.border_subtle) })
+    let ul_st = v.style(ui.Style { bg: .Some(p.accent_primary), radius: 1.0 })
+    let close_st = v.style(btn_ghost_style(p))
+
+    v.col(key, ui.Box { w: .Fixed(326.0), gap: 9.0, style: pop_st }) { mut v =>
+        v.row("gp_h", ui.Box { w: .Fill, align: .Center }) { mut v =>
+            v.text("gp_t", "READING GUIDE", hd_st)
+            v.space()
+            ui_icon_btn(mut v, "gp_x", .Close, 12.0, p.ink_muted, "", .Fixed(22.0), .Fixed(22.0), close_st, muted_xs, "Close reading guide", .ToggleGuidePin)
+        }
+        v.row("gp_r1", ui.Box { w: .Fill, align: .Start, gap: 10.0 }) { mut v =>
+            v.row("sw1", ui.Box { w: .Fixed(68.0), align: .Center, gap: 1.0 }) { mut v =>
+                v.row("sw1b", ui.Box { w: .Hug, style: stress_sw }) { mut v =>
+                    v.text("st", "me", stress_t)
+                }
+                v.text("str", "dium", norm_sw_t)
+            }
+            v.text("d1", "Stress — main rhythm beat (syllable or word), louder & clearer.", body_st)
+        }
+        v.row("gp_r2", ui.Box { w: .Fill, align: .Start, gap: 10.0 }) { mut v =>
+            v.row("sw2", ui.Box { w: .Fixed(68.0), align: .Center }) { mut v =>
+                v.text("wt", "could", weak_t)
+            }
+            v.text("d2", "Weak form — compressed grammar word (quick /ə/).", body_st)
+        }
+        v.row("gp_r3", ui.Box { w: .Fill, align: .Start, gap: 10.0 }) { mut v =>
+            v.col("sw3", ui.Box { w: .Fixed(68.0), gap: 2.0 }) { mut v =>
+                v.row("sw3r", ui.Box { w: .Hug, align: .Center }) { mut v =>
+                    v.text("ct", "socialɫ", cue_t)
+                }
+                v.rect("cul", ui.Box { w: .Fixed(40.0), h: .Fixed(1.5), style: ul_st })
+            }
+            v.text("d3", "Active lens — matches the selected Lens feature below.", body_st)
+        }
+        v.rect("gp_d1", ui.Box { w: .Fill, h: .Fixed(1.0), style: div_st })
+        v.text("gp_sm", "SOUND MARKERS", sec_lbl_st)
+        v.col("gp_grid", ui.Box { w: .Fill, gap: 5.0 }) { mut v =>
+            v.row("sm_r1", ui.Box { w: .Fill, align: .Center, gap: 12.0 }) { mut v =>
+                v.row("sm_l", ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                    v.text("sym", "ɫ", cue_sym_t)
+                    v.text("lbl", "Dark L", body_st)
+                }
+                v.row("sm_t", ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                    v.text("sym", "ʔ", cue_sym_t)
+                    v.text("lbl", "Glottal T", body_st)
+                }
+            }
+            v.row("sm_r2", ui.Box { w: .Fill, align: .Center, gap: 12.0 }) { mut v =>
+                v.row("sm_a", ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                    v.text("sym", "ʰ", cue_sym_t)
+                    v.text("lbl", "Aspiration", body_st)
+                }
+                v.row("sm_p", ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                    v.text("sym", "¦", cue_sym_t)
+                    v.text("lbl", "Pre-fortis clip", body_st)
+                }
+            }
+        }
+        v.rect("gp_d2", ui.Box { w: .Fill, h: .Fixed(1.0), style: div_st })
+        v.col("gp_modes", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+            v.row("gm_1", ui.Box { w: .Fill, align: .Center, gap: 4.0 }) { mut v =>
+                v.text("k", "Video:", bold_xs)
+                v.text("v", "actual speaker pauses, weak/strong forms & features", muted_xs)
+            }
+            v.row("gm_2", ui.Box { w: .Fill, align: .Center, gap: 4.0 }) { mut v =>
+                v.text("k", "Plain:", bold_xs)
+                v.text("v", "active lens highlights only", muted_xs)
+            }
+            v.row("gm_3", ui.Box { w: .Fill, align: .Center, gap: 4.0 }) { mut v =>
+                v.text("k", "Cues:", bold_xs)
+                v.text("v", "rhythm + all sound markers", muted_xs)
+            }
+            v.row("gm_4", ui.Box { w: .Fill, align: .Center, gap: 4.0 }) { mut v =>
+                v.text("k", "Rhythm:", bold_xs)
+                v.text("v", "stress + weak forms + active lens", muted_xs)
+            }
+        }
+        if !s.guide_pinned {
+            v.text("gp_hint", "Click ? to pin open", muted_xs)
+        }
+    }
+}
+
+/// Click-pinnable Reading Guide `?` button matching main:SpeechTabGuideButton.tsx.
 priv fn draw_guide_button(
     s: AppState,
     p: Palette,
@@ -267,62 +389,156 @@ priv fn draw_guide_button(
         radius: 6.0
         pad: ui.Insets.xy(0.0, 0.0)
     })
-    let pop_st = v.style(ui.Style {
-        bg: .Some(p.bg_surface)
-        border: .Some(p.border_strong)
-        border_w: 1.0
-        radius: 12.0
-        pad: ui.Insets.all(14.0)
-        shadow_blur: 16.0
-        shadow_dy: 6.0
-        shadow_alpha: if p.dark { 0.45 } else { 0.12 }
-        overlay: true
-        blocks_input: false
-    })
-    let hd_st = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(11.0, ui.FACE_BOLD) })
-    let body_st = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(11.5, ui.FACE_REGULAR) })
-    let muted_xs = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.0, ui.FACE_REGULAR) })
-    let stress_sw = v.style(ui.Style { bg: .Some(p.accent_warm_soft), radius: 3.0, pad: ui.Insets.xy(4.0, 1.0) })
-    let stress_t = v.style(ui.Style { color: .Some(p.accent_warm), font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD) })
-    let weak_t = v.style(ui.Style { color: .Some(p.ink_weak), font: ui.Font.sized(11.5, ui.FACE_MEDIUM) })
-    let cue_t = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(11.5, ui.FACE_BOLD) })
-
-    let gid = v.scope_id().child(key)
-    let is_hov = v.is_hovered(gid) || v.hover_within(gid)
-    let show = s.guide_pinned || is_hov
 
     v.col(key, ui.Box { w: .Fixed(28.0), h: .Fixed(24.0), align: .Center, justify: .Center, style: btn_st }) { mut v =>
         v.describe(0u8, "Speech Tab Reading Guide")
         v.on_click(.ToggleGuidePin)
         icon_help(mut v, "q_ic", 14.0, ic_col)
-        if show {
-            v.col("g_pop", ui.Box { w: .Fixed(310.0), gap: 8.0, style: pop_st }) { mut v =>
-                v.row("gp_h", ui.Box { w: .Fill, align: .Center }) { mut v =>
-                    v.text("gp_t", "READING GUIDE", hd_st)
-                    v.space()
-                    v.text("gp_p", if s.guide_pinned { "Pinned" } else { "Hover · click to pin" }, muted_xs)
-                }
-                v.row("gp_r1", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
-                    v.row("sw1", ui.Box { w: .Fixed(64.0), style: stress_sw }) { mut v =>
-                        v.text("st", "me", stress_t)
-                    }
-                    v.text("d1", "Stress — main rhythm beat", body_st)
-                }
-                v.row("gp_r2", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
-                    v.row("sw2", ui.Box { w: .Fixed(64.0) }) { mut v =>
-                        v.text("wt", "could", weak_t)
-                    }
-                    v.text("d2", "Weak form — quick /ə/", body_st)
-                }
-                v.row("gp_r3", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
-                    v.row("sw3", ui.Box { w: .Fixed(64.0) }) { mut v =>
-                        v.text("ct", "socialɫ", cue_t)
-                    }
-                    v.text("d3", "Active lens & sound cue", body_st)
-                }
-                v.text("gp_m", "ɫ Dark L · ʔ Glottal T · ʰ Aspiration · ¦ Pre-fortis clip", muted_xs)
-            }
+    }
+}
+
+/// Small circular Union Jack badge drawn with crisp vector strokes inside a clipped circle.
+priv fn draw_union_jack_badge(mut v: ui.View<Msg>, size: f32) {
+    let badge_st = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(0x01u8, 0x21u8, 0x69u8, 1.0))
+        radius: 999.0
+        clip_children: true
+    })
+    let white = ui.Color.srgb(0xFFu8, 0xFFu8, 0xFFu8, 1.0)
+    let red = ui.Color.srgb(0xC8u8, 0x10u8, 0x2Eu8, 1.0)
+    v.stack("uj_badge", ui.Box { w: .Fixed(size), h: .Fixed(size), style: badge_st }) { mut v =>
+        v.canvas_static("uj_cv", ui.Size { w: size, h: size }) { mut c =>
+            let st_dw = ui.canvas.StrokeStyle { width: size * 0.22, ink: white }
+            let st_dr = ui.canvas.StrokeStyle { width: size * 0.11, ink: red }
+            let st_cw = ui.canvas.StrokeStyle { width: size * 0.30, ink: white }
+            let st_cr = ui.canvas.StrokeStyle { width: size * 0.17, ink: red }
+            let half = size * 0.5
+            // Diagonal saltire (white then red)
+            c.line(ui.canvas.Pt.new(0.0, 0.0), ui.canvas.Pt.new(size, size), st_dw)
+            c.line(ui.canvas.Pt.new(size, 0.0), ui.canvas.Pt.new(0.0, size), st_dw)
+            c.line(ui.canvas.Pt.new(0.0, 0.0), ui.canvas.Pt.new(size, size), st_dr)
+            c.line(ui.canvas.Pt.new(size, 0.0), ui.canvas.Pt.new(0.0, size), st_dr)
+            // Upright cross (white then red)
+            c.line(ui.canvas.Pt.new(half, 0.0), ui.canvas.Pt.new(half, size), st_cw)
+            c.line(ui.canvas.Pt.new(0.0, half), ui.canvas.Pt.new(size, half), st_cw)
+            c.line(ui.canvas.Pt.new(half, 0.0), ui.canvas.Pt.new(half, size), st_cr)
+            c.line(ui.canvas.Pt.new(0.0, half), ui.canvas.Pt.new(size, half), st_cr)
         }
+    }
+}
+
+/// Header nav button where hovering an inactive tab brightens both icon and label to `p.ink_primary`,
+/// and the active tab tints the icon with `p.accent_primary` while keeping the label crisp `p.ink_primary`.
+priv fn hdr_nav_btn(
+    mut v: ui.View<Msg>,
+    p: Palette,
+    key: str,
+    icon: Icon,
+    ic_size: f32,
+    label: str,
+    active: bool,
+    focused: bool,
+    w: ui.Sizing,
+    font_size: f32,
+    a11y_label: str,
+    move msg: Msg,
+) {
+    let gap: f32 = if label.is_empty() { 0.0 } else { 6.0 }
+    let box_st = v.style(apply_focus_ring(btn_nav_style(p, active), p, focused))
+    let txt_st = v.style(ui.Style {
+        color: .Some(if active { p.ink_primary } else { p.ink_secondary })
+        hover_color: .Some(p.ink_primary)
+        inherit_hover: true
+        font: ui.Font.sized(font_size, if active { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })
+    })
+    let ic_wrap_st = v.style(ui.Style {
+        opacity: if active { 1.0 } else { 0.62 }
+        hover_opacity: .Some(1.0)
+        inherit_hover: true
+    })
+    let ic_ink = if active { p.accent_primary } else { p.ink_primary }
+    v.row(key, ui.Box { w, h: .Fixed(34.0), align: .Center, justify: .Center, gap, style: box_st }) { mut v =>
+        if !a11y_label.is_empty() {
+            v.describe(0u8, a11y_label)
+        }
+        v.on_click(move msg)
+        v.row("ic_w", ui.Box { w: .Fixed(ic_size), h: .Fixed(ic_size), align: .Center, justify: .Center, style: ic_wrap_st }) { mut v =>
+            draw_icon(mut v, "ic", icon, ic_size, ic_ink)
+        }
+        if !label.is_empty() {
+            v.text("lbl", label, txt_st)
+        }
+    }
+}
+
+/// Compact header icon-only button that brightens cleanly on hover via inherited opacity.
+priv fn hdr_icon_only_btn(
+    mut v: ui.View<Msg>,
+    p: Palette,
+    key: str,
+    icon: Icon,
+    ic_size: f32,
+    ic_ink: ui.Color,
+    base_opacity: f32,
+    focused: bool,
+    w: f32,
+    box_base: ui.Style,
+    a11y_label: str,
+    move msg: Msg,
+) {
+    let box_st = v.style(apply_focus_ring(box_base, p, focused))
+    let ic_wrap_st = v.style(ui.Style {
+        opacity: base_opacity
+        hover_opacity: .Some(1.0)
+        inherit_hover: true
+    })
+    v.row(key, ui.Box { w: .Fixed(w), h: .Fixed(34.0), align: .Center, justify: .Center, style: box_st }) { mut v =>
+        v.describe(0u8, a11y_label)
+        v.on_click(move msg)
+        v.row("ic_w", ui.Box { w: .Fixed(ic_size), h: .Fixed(ic_size), align: .Center, justify: .Center, style: ic_wrap_st }) { mut v =>
+            draw_icon(mut v, "ic", icon, ic_size, ic_ink)
+        }
+    }
+}
+
+/// Crisp hollow/outlined play triangle icon for the Home Start Practice button.
+priv fn draw_play_outline_icon(mut v: ui.View<Msg>, key: str, size: f32, ink: ui.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut c =>
+        let s = size / 24.0
+        let lw = if size * 0.10 < 1.4 { 1.4 } else { size * 0.10 }
+        let st = ui.canvas.StrokeStyle {
+            width: lw
+            ink
+            caps: ui.CAP_ROUND
+        }
+        let a = ui.canvas.Pt.new(6.5 * s, 4.5 * s)
+        let b = ui.canvas.Pt.new(19.5 * s, 12.0 * s)
+        let d = ui.canvas.Pt.new(6.5 * s, 19.5 * s)
+        c.line(a, b, st)
+        c.line(b, d, st)
+        c.line(d, a, st)
+    }
+}
+
+/// Inverted-contrast segmented pill style matching main (darker crisp-bordered active pill inside lighter tray).
+priv fn home_mode_seg_style(p: Palette, active: bool) -> ui.Style {
+    ui.Style {
+        bg: .Some(if active {
+            if p.dark { p.bg_canvas } else { p.bg_surface }
+        } else {
+            ui.Color.clear()
+        })
+        hover_bg: .Some(if active {
+            if p.dark { p.bg_canvas } else { p.bg_surface }
+        } else {
+            p.bg_hover
+        })
+        border: if active { .Some(p.border_strong) } else { .Some(ui.Color.clear()) }
+        border_w: 1.0
+        color: .Some(if active { p.ink_primary } else { p.ink_secondary })
+        radius: 8.0
+        pad: ui.Insets.xy(6.0, 0.0)
+        font: ui.Font.sized(12.5, if active { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })
     }
 }
 
@@ -350,23 +566,17 @@ pub fn draw_header(s: AppState, p: Palette, mut v: ui.View<Msg>) {
         font: ui.Font.sized(if is_wide { 15.0 } else if is_narrow { 13.5 } else { 14.0 }, ui.FACE_SEMIBOLD)
     })
     let slip_n = queued_slip_count(s)
-    let slip_label = if is_wide || is_mid {
-        if slip_n > 0 { "Log Slip ($slip_n)" } else { "Log Slip" }
+    let slip_text = if is_wide || is_mid {
+        "Log Slip"
     } else if is_compact {
-        if slip_n > 0 { "Slip ($slip_n)" } else { "Slip" }
+        "Slip"
     } else {
-        if slip_n > 0 { "$slip_n" } else { "Slip" }
-    }
-    let sync_lbl = if is_narrow {
         ""
-    } else if s.sync_busy {
-        "..."
-    } else if s.sync_uid.is_empty() {
-        "Sync"
-    } else if is_wide {
-        "Synced"
+    }
+    let slip_badge_text = if is_wide {
+        if slip_n == 1 { "1 slip" } else { "$slip_n slips" }
     } else {
-        "Sync"
+        "$slip_n"
     }
     let brand_lbl = if is_wide {
         "Cent - Accent Trainer"
@@ -383,18 +593,22 @@ pub fn draw_header(s: AppState, p: Palette, mut v: ui.View<Msg>) {
     let dict_lbl = if is_narrow { "" } else if is_wide || is_mid { "Dictionary" } else { "Dict" }
     let free_lbl = if is_narrow { "" } else { "Speak" }
     let lib_lbl = if is_narrow { "" } else if is_wide { "Library & Progress" } else if is_mid { "Library" } else { "Lib" }
-    let clip_lbl = if is_narrow { "" } else if is_wide { "Clipper" } else { "Clip" }
 
     let w_home: f32 = if is_wide { 82.0 } else if is_mid { 70.0 } else if is_compact { 64.0 } else { 32.0 }
     let w_dict: f32 = if is_wide { 108.0 } else if is_mid { 96.0 } else if is_compact { 66.0 } else { 32.0 }
     let w_free: f32 = if is_wide { 84.0 } else if is_mid { 72.0 } else if is_compact { 66.0 } else { 32.0 }
     let w_lib: f32 = if is_wide { 160.0 } else if is_mid { 78.0 } else if is_compact { 58.0 } else { 32.0 }
 
-    let w_clip: f32 = if is_wide { 86.0 } else if is_mid { 66.0 } else if is_compact { 60.0 } else { 32.0 }
-    let w_sync: f32 = if is_wide { 86.0 } else if is_mid { 66.0 } else if is_compact { 62.0 } else { 32.0 }
-    let w_ai: f32 = if is_wide { 34.0 } else if is_mid { 32.0 } else { 30.0 }
-    let w_th: f32 = if is_wide { 34.0 } else if is_mid { 32.0 } else { 30.0 }
-    let w_slip: f32 = if is_wide { 114.0 } else if is_mid { 96.0 } else if is_compact { 72.0 } else { 58.0 }
+    let w_icon_tb: f32 = if is_wide { 34.0 } else if is_mid { 32.0 } else { 30.0 }
+    let w_slip: f32 = if is_wide {
+        if slip_n > 0 { 138.0 } else { 96.0 }
+    } else if is_mid {
+        if slip_n > 0 { 114.0 } else { 88.0 }
+    } else if is_compact {
+        if slip_n > 0 { 82.0 } else { 62.0 }
+    } else {
+        if slip_n > 0 { 52.0 } else { 34.0 }
+    }
 
     let base_ghost = btn_ghost_style(p)
     let base_sec = btn_secondary_style(p)
@@ -404,20 +618,41 @@ pub fn draw_header(s: AppState, p: Palette, mut v: ui.View<Msg>) {
         border: .Some(p.border_strong)
         border_w: 1.0
         radius: 8.0
-        pad: ui.Insets.xy(if is_wide || is_mid { 6.0 } else { 4.0 }, 0.0)
+        pad: ui.Insets.xy(if is_wide || is_mid { 10.0 } else { 6.0 }, 0.0)
     }
-
-    let sec_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.5, ui.FACE_MEDIUM) })
-    let ghost_txt = v.style(ui.Style { color: .Some(p.ink_secondary), hover_color: .Some(p.ink_primary), font: ui.Font.sized(if is_narrow { 11.5 } else { 12.5 }, ui.FACE_MEDIUM) })
-    let nav_active_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(if is_wide { 13.0 } else { 12.0 }, ui.FACE_SEMIBOLD) })
-    let nav_idle_txt = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(if is_wide { 13.0 } else { 12.0 }, ui.FACE_MEDIUM) })
-    let ic_size: f32 = if is_narrow { 14.0 } else { 13.5 }
+    let slip_txt = v.style(ui.Style {
+        color: .Some(p.ink_secondary)
+        hover_color: .Some(p.ink_primary)
+        inherit_hover: true
+        font: ui.Font.sized(if is_narrow { 11.5 } else { 12.5 }, ui.FACE_MEDIUM)
+    })
+    let slip_ic_st = v.style(ui.Style {
+        opacity: 0.65
+        hover_opacity: .Some(1.0)
+        inherit_hover: true
+    })
+    let slip_badge_box = v.style(ui.Style {
+        bg: .Some(p.bg_subtle)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 999.0
+        pad: ui.Insets.xy(7.0, 2.0)
+    })
+    let slip_badge_txt = v.style(ui.Style {
+        color: .Some(p.ink_muted)
+        hover_color: .Some(p.ink_secondary)
+        inherit_hover: true
+        font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD)
+    })
+    let ic_size: f32 = if is_narrow { 14.0 } else { 14.0 }
+    let nav_fs: f32 = if is_wide { 13.0 } else { 12.0 }
 
     v.row("header", ui.Box { w: .Fill, h: .Fixed(58.0), align: .Center, justify: .Center, style: bar_st }) { mut v =>
         v.row("header_in", ui.Box { w: .Fill, max_w: 1180.0, h: .Fixed(58.0), align: .Center, gap: hdr_gap }) { mut v =>
-            v.row("brand_b", ui.Box { w: .Hug, h: .Fixed(34.0), align: .Center }) { mut v =>
+            v.row("brand_b", ui.Box { w: .Hug, h: .Fixed(34.0), align: .Center, gap: 8.0 }) { mut v =>
                 v.describe(0u8, "Cent - Accent Trainer Home")
                 v.on_click(.Nav(.Home))
+                draw_union_jack_badge(mut v, if is_narrow { 16.0 } else { 18.0 })
                 v.text("brand", brand_lbl, brand_st)
             }
             v.space()
@@ -426,21 +661,38 @@ pub fn draw_header(s: AppState, p: Palette, mut v: ui.View<Msg>) {
                 let d_act = s.route is .Dictionary
                 let f_act = s.route is .FreeSpeech
                 let l_act = s.route is .Library
-                ui_icon_btn(mut v, "n_home", .Home, ic_size, if h_act { p.ink_primary } else { p.ink_secondary }, home_lbl, .Fixed(w_home), .Fixed(34.0), v.style(apply_focus_ring(btn_nav_style(p, h_act), p, s.focus_idx == 0)), if h_act { nav_active_txt } else { nav_idle_txt }, "Home", .Nav(.Home))
-                ui_icon_btn(mut v, "n_dict", .Dictionary, ic_size, if d_act { p.ink_primary } else { p.ink_secondary }, dict_lbl, .Fixed(w_dict), .Fixed(34.0), v.style(apply_focus_ring(btn_nav_style(p, d_act), p, s.focus_idx == 1)), if d_act { nav_active_txt } else { nav_idle_txt }, "Dictionary", .Nav(.Dictionary))
-                ui_icon_btn(mut v, "n_free", .FreeSpeech, ic_size, if f_act { p.ink_primary } else { p.ink_secondary }, free_lbl, .Fixed(w_free), .Fixed(34.0), v.style(apply_focus_ring(btn_nav_style(p, f_act), p, s.focus_idx == 2)), if f_act { nav_active_txt } else { nav_idle_txt }, "Free Speech", .Nav(.FreeSpeech))
-                ui_icon_btn(mut v, "n_lib", .Library, ic_size, if l_act { p.ink_primary } else { p.ink_secondary }, lib_lbl, .Fixed(w_lib), .Fixed(34.0), v.style(apply_focus_ring(btn_nav_style(p, l_act), p, s.focus_idx == 3)), if l_act { nav_active_txt } else { nav_idle_txt }, "Library & Progress", .Nav(.Library))
+                hdr_nav_btn(mut v, p, "n_home", .Home, ic_size, home_lbl, h_act, s.focus_idx == 0, .Fixed(w_home), nav_fs, "Home", .Nav(.Home))
+                hdr_nav_btn(mut v, p, "n_dict", .Dictionary, ic_size, dict_lbl, d_act, s.focus_idx == 1, .Fixed(w_dict), nav_fs, "Dictionary", .Nav(.Dictionary))
+                hdr_nav_btn(mut v, p, "n_free", .FreeSpeech, ic_size, free_lbl, f_act, s.focus_idx == 2, .Fixed(w_free), nav_fs, "Free Speech", .Nav(.FreeSpeech))
+                hdr_nav_btn(mut v, p, "n_lib", .Library, ic_size, lib_lbl, l_act, s.focus_idx == 3, .Fixed(w_lib), nav_fs, "Library & Progress", .Nav(.Library))
             }
             v.space()
             v.row("tb_grp", ui.Box { w: .Hug, h: .Fixed(34.0), align: .Center, gap: tb_gap }) { mut v =>
-                let sync_ic_col = if s.sync_uid.is_empty() { p.ink_secondary } else { p.accent_primary }
+                let sync_signed_in = !s.sync_uid.is_empty()
+                let sync_ic_col = if sync_signed_in { p.accent_primary } else { p.ink_primary }
+                let sync_base_op: f32 = if sync_signed_in { 1.0 } else { 0.65 }
                 let th_ic: Icon = if s.dark_mode { .Sun } else { .Moon }
                 let th_a11y = if s.dark_mode { "Switch to light mode" } else { "Switch to dark mode" }
-                ui_icon_btn(mut v, "n_clip", .Clipper, ic_size, p.ink_secondary, clip_lbl, .Fixed(w_clip), .Fixed(34.0), v.style(apply_focus_ring(base_ghost, p, s.focus_idx == 4)), ghost_txt, "Clipper", .Nav(.Clipper))
-                ui_icon_btn(mut v, "b_sync", .Cloud, ic_size, sync_ic_col, sync_lbl, .Fixed(w_sync), .Fixed(34.0), v.style(apply_focus_ring(base_ghost, p, s.focus_idx == 5)), ghost_txt, "Cloud Sync & Account", .OpenModal(.AccountSync))
-                ui_icon_btn(mut v, "b_ai", .Sparkles, ic_size, p.ink_secondary, "", .Fixed(w_ai), .Fixed(34.0), v.style(apply_focus_ring(base_ghost, p, s.focus_idx == 6)), sec_txt, "AI Settings", .OpenModal(.AiSettings))
-                ui_icon_btn(mut v, "b_th", th_ic, ic_size, p.ink_primary, "", .Fixed(w_th), .Fixed(34.0), v.style(apply_focus_ring(base_sec, p, s.focus_idx == 7)), sec_txt, th_a11y, .ToggleTheme)
-                ui_icon_btn(mut v, "b_slip", .Plus, 12.5, p.ink_secondary, slip_label, .Fixed(w_slip), .Fixed(34.0), v.style(apply_focus_ring(base_slip, p, s.focus_idx == 8)), ghost_txt, "Log Slip", .OpenModal(.LogSlip))
+                hdr_icon_only_btn(mut v, p, "n_clip", .Clipper, ic_size, p.ink_primary, 0.65, s.focus_idx == 4, w_icon_tb, base_ghost, "Clipper", .Nav(.Clipper))
+                hdr_icon_only_btn(mut v, p, "b_sync", .Cloud, ic_size, sync_ic_col, sync_base_op, s.focus_idx == 5, w_icon_tb, base_ghost, "Cloud Sync & Account", .OpenModal(.AccountSync))
+                hdr_icon_only_btn(mut v, p, "b_ai", .Sparkles, ic_size, p.ink_primary, 0.62, s.focus_idx == 6, w_icon_tb, base_ghost, "AI Settings", .OpenModal(.AiSettings))
+                hdr_icon_only_btn(mut v, p, "b_th", th_ic, ic_size, p.ink_primary, 0.92, s.focus_idx == 7, w_icon_tb, base_sec, th_a11y, .ToggleTheme)
+                let slip_box_st = v.style(apply_focus_ring(base_slip, p, s.focus_idx == 8))
+                v.row("b_slip", ui.Box { w: .Fixed(w_slip), h: .Fixed(34.0), align: .Center, justify: .Center, gap: 6.0, style: slip_box_st }) { mut v =>
+                    v.describe(0u8, "Log Slip")
+                    v.on_click(.OpenModal(.LogSlip))
+                    v.row("ic_w", ui.Box { w: .Fixed(12.0), h: .Fixed(12.0), align: .Center, justify: .Center, style: slip_ic_st }) { mut v =>
+                        draw_icon(mut v, "ic", .Plus, 12.0, p.ink_primary)
+                    }
+                    if !slip_text.is_empty() {
+                        v.text("lbl", slip_text, slip_txt)
+                    }
+                    if slip_n > 0 {
+                        v.row("cnt_b", ui.Box { w: .Hug, h: .Fixed(20.0), align: .Center, justify: .Center, style: slip_badge_box }) { mut v =>
+                            v.text("cnt_t", slip_badge_text, slip_badge_txt)
+                        }
+                    }
+                }
             }
         }
     }
@@ -605,11 +857,36 @@ priv fn draw_kpi_box(key: str, label: str, value: str, delta: str, p: Palette, m
     let box_st = v.style(subcard_style(p))
     let lbl_st = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.0, ui.FACE_MEDIUM) })
     let val_st = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(18.0, ui.FACE_BOLD) })
-    let dlt_st = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(11.0, ui.FACE_MEDIUM) })
-    v.col(key, ui.Box { w: .Fill, gap: 4.0, style: box_st }) { mut v =>
-        v.text("k_l", label, lbl_st)
+    let is_pos = delta.contains("▲") || delta.contains("+")
+    let is_neg = !is_pos && (delta.contains("▼") || delta.contains("-"))
+    let show_pill = !delta.is_empty() && delta != "—" && delta != "N/A"
+    let (pill_bg, pill_fg) = if is_pos {
+        (p.rate_clean_soft, p.rate_clean)
+    } else if is_neg {
+        (p.rate_slipped_soft, p.rate_slipped)
+    } else {
+        (p.bg_hover, p.ink_muted)
+    }
+    let pill_st = v.style(ui.Style {
+        bg: .Some(pill_bg)
+        radius: 999.0
+        pad: ui.Insets.xy(7.0, 2.0)
+    })
+    let pill_txt = v.style(ui.Style {
+        color: .Some(pill_fg)
+        font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD)
+    })
+    v.col(key, ui.Box { w: .Fill, gap: 6.0, style: box_st }) { mut v =>
+        v.row("k_top", ui.Box { w: .Fill, h: .Fixed(22.0), align: .Center, gap: 6.0 }) { mut v =>
+            v.text("k_l", label, lbl_st)
+            v.space()
+            if show_pill {
+                v.row("k_dp", ui.Box { w: .Hug, h: .Fixed(20.0), align: .Center, justify: .Center, style: pill_st }) { mut v =>
+                    v.text("k_d", delta, pill_txt)
+                }
+            }
+        }
         v.text("k_v", value, val_st)
-        v.text("k_d", delta, dlt_st)
     }
 }
 
@@ -646,15 +923,35 @@ pub fn draw_home(s: AppState, p: Palette, mut v: ui.View<Msg>) {
     let active_dur_summary = if s.duration_by_card { dur.card } else { dur.daily }
 
     let feat_label = if s.sprint_feat_idx >= 0 && s.sprint_feat_idx < domain.CORE_FEATURES.len().to_i64() {
-        "${domain.feature_meta(domain.CORE_FEATURES[s.sprint_feat_idx.to_u64()]).label}  ▾"
+        domain.feature_meta(domain.CORE_FEATURES[s.sprint_feat_idx.to_u64()]).label
     } else {
-        "Any feature  ▾"
+        "Any feature"
     }
     let speaker_label = if s.sprint_speaker_idx >= 0 && s.sprint_speaker_idx < s.speakers.len().to_i64() {
-        "${s.speakers[s.sprint_speaker_idx.to_u64()]}  ▾"
+        s.speakers[s.sprint_speaker_idx.to_u64()].clone()
     } else {
-        "Any speaker  ▾"
+        "Any speaker"
     }
+    let feat_open = s.open_dropdown is .SprintFeature
+    let spk_open = s.open_dropdown is .SprintSpeaker
+    let sel_base = ui.Style {
+        bg: .Some(p.bg_surface)
+        hover_bg: .Some(p.bg_hover)
+        border: .Some(p.border_strong)
+        border_w: 1.0
+        radius: 9.0
+        pad: ui.Insets.xy(12.0, 0.0)
+    }
+    let sel_open = ui.Style {
+        bg: .Some(p.bg_surface)
+        hover_bg: .Some(p.bg_hover)
+        border: .Some(p.accent_primary)
+        border_w: 1.0
+        radius: 9.0
+        pad: ui.Insets.xy(12.0, 0.0)
+    }
+    let feat_box_st = v.style(if feat_open { sel_open } else { sel_base })
+    let spk_box_st = v.style(if spk_open { sel_open } else { sel_base })
     let mode_desc = if s.home_mode is .Express {
         "5 clip cards: up to 2 randomized queued-slip cards + 3 from your least-practiced areas."
     } else {
@@ -693,10 +990,15 @@ pub fn draw_home(s: AppState, p: Palette, mut v: ui.View<Msg>) {
                     v.text("d_sub", mode_desc, sub)
                 }
                 v.row("mode_tray", ui.Box { w: .Fill, gap: 6.0, style: seg_tray }) { mut v =>
-                    ui_btn(mut v, "m_exp", "5m Express", .Fill, .Fixed(38.0), v.style(btn_seg_style(p, s.home_mode is .Express)), if s.home_mode is .Express { seg_act_txt } else { seg_idl_txt }, .SetHomeMode(.Express))
-                    ui_btn(mut v, "m_std", "10m Standard", .Fill, .Fixed(38.0), v.style(btn_seg_style(p, s.home_mode is .Standard)), if s.home_mode is .Standard { seg_act_txt } else { seg_idl_txt }, .SetHomeMode(.Standard))
+                    ui_btn(mut v, "m_exp", "5m Express", .Fill, .Fixed(38.0), v.style(home_mode_seg_style(p, s.home_mode is .Express)), if s.home_mode is .Express { seg_act_txt } else { seg_idl_txt }, .SetHomeMode(.Express))
+                    ui_btn(mut v, "m_std", "10m Standard", .Fill, .Fixed(38.0), v.style(home_mode_seg_style(p, s.home_mode is .Standard)), if s.home_mode is .Standard { seg_act_txt } else { seg_idl_txt }, .SetHomeMode(.Standard))
                 }
-                ui_icon_btn(mut v, "start_daily", .Play, 15.0, p.accent_ink, "Start Practice", .Fill, .Fixed(52.0), pri_box, pri_txt, "Start Practice", .StartDailySession)
+                v.row("start_daily", ui.Box { w: .Fill, h: .Fixed(52.0), align: .Center, justify: .Center, gap: 8.0, style: pri_box }) { mut v =>
+                    v.describe(0u8, "Start Practice")
+                    v.on_click(.StartDailySession)
+                    draw_play_outline_icon(mut v, "sp_ic", 15.0, p.accent_ink)
+                    v.text("lbl", "Start Practice", pri_txt)
+                }
             }
 
             // 3. Quick Focused Practice Card (REAL dropdown choosers!)
@@ -711,8 +1013,20 @@ pub fn draw_home(s: AppState, p: Palette, mut v: ui.View<Msg>) {
                 }
                 if is_narrow {
                     v.col("q_filters", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
-                        ui_btn(mut v, "f_feat", feat_label, .Fill, .Fixed(38.0), sec_box, sec_txt, .ToggleDropdown(.SprintFeature))
-                        ui_btn(mut v, "f_spk", speaker_label, .Fill, .Fixed(38.0), sec_box, sec_txt, .ToggleDropdown(.SprintSpeaker))
+                        v.row("f_feat", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, style: feat_box_st }) { mut v =>
+                            v.describe(0u8, "Filter by feature")
+                            v.on_click(.ToggleDropdown(.SprintFeature))
+                            v.text("lbl", feat_label, sec_txt)
+                            v.space()
+                            draw_icon(mut v, "chv", .ChevronDown, 13.0, if feat_open { p.accent_primary } else { p.ink_secondary })
+                        }
+                        v.row("f_spk", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, style: spk_box_st }) { mut v =>
+                            v.describe(0u8, "Filter by speaker")
+                            v.on_click(.ToggleDropdown(.SprintSpeaker))
+                            v.text("lbl", speaker_label, sec_txt)
+                            v.space()
+                            draw_icon(mut v, "chv", .ChevronDown, 13.0, if spk_open { p.accent_primary } else { p.ink_secondary })
+                        }
                     }
                     v.col("q_sprints", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
                         ui_btn(mut v, "sp_1", "Start 1-Card Sprint", .Fill, .Fixed(42.0), sec_box, sec_txt, .StartTargetedSprint(1))
@@ -720,8 +1034,20 @@ pub fn draw_home(s: AppState, p: Palette, mut v: ui.View<Msg>) {
                     }
                 } else {
                     v.row("q_filters", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
-                        ui_btn(mut v, "f_feat", feat_label, .Fill, .Fixed(38.0), sec_box, sec_txt, .ToggleDropdown(.SprintFeature))
-                        ui_btn(mut v, "f_spk", speaker_label, .Fill, .Fixed(38.0), sec_box, sec_txt, .ToggleDropdown(.SprintSpeaker))
+                        v.row("f_feat", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, style: feat_box_st }) { mut v =>
+                            v.describe(0u8, "Filter by feature")
+                            v.on_click(.ToggleDropdown(.SprintFeature))
+                            v.text("lbl", feat_label, sec_txt)
+                            v.space()
+                            draw_icon(mut v, "chv", .ChevronDown, 13.0, if feat_open { p.accent_primary } else { p.ink_secondary })
+                        }
+                        v.row("f_spk", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, style: spk_box_st }) { mut v =>
+                            v.describe(0u8, "Filter by speaker")
+                            v.on_click(.ToggleDropdown(.SprintSpeaker))
+                            v.text("lbl", speaker_label, sec_txt)
+                            v.space()
+                            draw_icon(mut v, "chv", .ChevronDown, 13.0, if spk_open { p.accent_primary } else { p.ink_secondary })
+                        }
                     }
                     v.row("q_sprints", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
                         ui_btn(mut v, "sp_1", "Start 1-Card Sprint", .Fill, .Fixed(42.0), sec_box, sec_txt, .StartTargetedSprint(1))
@@ -793,8 +1119,8 @@ pub fn draw_home(s: AppState, p: Palette, mut v: ui.View<Msg>) {
                     v.row("du_tog", ui.Box { w: .Hug, h: .Fixed(30.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
                         let by_d_t = v.style(ui.Style { color: .Some(if !s.duration_by_card { p.ink_primary } else { p.ink_secondary }), font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD) })
                         let by_c_t = v.style(ui.Style { color: .Some(if s.duration_by_card { p.ink_primary } else { p.ink_secondary }), font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD) })
-                        ui_btn(mut v, "du_d", "By Day", .Fixed(64.0), .Fixed(24.0), v.style(btn_seg_style(p, !s.duration_by_card)), by_d_t, .SetDurationByCard(false))
-                        ui_btn(mut v, "du_c", "By Card", .Fixed(66.0), .Fixed(24.0), v.style(btn_seg_style(p, s.duration_by_card)), by_c_t, .SetDurationByCard(true))
+                        ui_btn(mut v, "du_d", "By Day", .Fixed(64.0), .Fixed(24.0), v.style(home_mode_seg_style(p, !s.duration_by_card)), by_d_t, .SetDurationByCard(false))
+                        ui_btn(mut v, "du_c", "By Card", .Fixed(66.0), .Fixed(24.0), v.style(home_mode_seg_style(p, s.duration_by_card)), by_c_t, .SetDurationByCard(true))
                     }
                 }
                 if is_narrow {
@@ -932,11 +1258,14 @@ pub fn draw_session(s: AppState, p: Palette, mut v: ui.View<Msg>) {
     let rec_txt = if s.is_recording { warm_txt } else { pri_txt }
 
     // Exact shared segmented grade pill: Slipped | Shaky | Clean (main:SessionRunnerScreen.tsx)
-    let g_slipped = v.style(btn_grade_pill_style(p.grade_slipped_bg, p.grade_slipped_ink, 999.0, 0.0))
+    let g_slipped_base = btn_grade_pill_style(p.grade_slipped_bg, p.grade_slipped_ink, 999.0, 0.0)
+    let g_slipped = v.style(ui.Style { hover_bg: .Some(ui.Color.with_alpha(p.grade_slipped_ink, if p.dark { 0.24 } else { 0.16 })), hover_opacity: .Some(1.0), ..g_slipped_base })
     let g_slipped_t = v.style(ui.Style { color: .Some(p.grade_slipped_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
-    let g_shaky = v.style(btn_grade_pill_style(p.grade_shaky_bg, p.grade_shaky_ink, 0.0, 0.0))
+    let g_shaky_base = btn_grade_pill_style(p.grade_shaky_bg, p.grade_shaky_ink, 0.0, 0.0)
+    let g_shaky = v.style(ui.Style { hover_bg: .Some(ui.Color.with_alpha(p.grade_shaky_ink, if p.dark { 0.24 } else { 0.16 })), hover_opacity: .Some(1.0), ..g_shaky_base })
     let g_shaky_t = v.style(ui.Style { color: .Some(p.grade_shaky_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
-    let g_clean = v.style(btn_grade_pill_style(p.grade_clean_bg, p.grade_clean_ink, 0.0, 999.0))
+    let g_clean_base = btn_grade_pill_style(p.grade_clean_bg, p.grade_clean_ink, 0.0, 999.0)
+    let g_clean = v.style(ui.Style { hover_bg: .Some(ui.Color.with_alpha(p.grade_clean_ink, if p.dark { 0.24 } else { 0.16 })), hover_opacity: .Some(1.0), ..g_clean_base })
     let g_clean_t = v.style(ui.Style { color: .Some(p.grade_clean_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
 
     v.col("sess_outer", ui.Box { w: .Fill, align: .Center, pad: ui.Insets.xy(if v.width() < 720.0 { 12.0 } else { 20.0 }, 20.0) }) { mut v =>
@@ -1023,11 +1352,11 @@ pub fn draw_session(s: AppState, p: Palette, mut v: ui.View<Msg>) {
                                 v.text("vs_tm", "${clip.start_sec.to_i64()}s – ${clip.end_sec.to_i64()}s · Loading YouTube...", muted_xs)
                             }
 
-                            // Transport Bar: Play/Pause | Loop | COPY CLIP button | Speed (0.75x 0.85x 1.0x)
+                            // Transport Bar: Play/Pause | Loop | Copy (icon-only) | Speed (0.75x 0.85x 1.0x)
                             v.row("tr_bar", ui.Box { w: .Fill, h: .Fixed(34.0), align: .Center, gap: 6.0 }) { mut v =>
                                 ui_icon_btn(mut v, "v_play", if s.video_playing { .Pause } else { .Play }, 13.0, if s.video_playing { p.accent_primary } else { p.ink_primary }, "", .Fixed(36.0), .Fixed(32.0), if s.video_playing { active_t_box } else { sec_box }, if s.video_playing { active_t_txt } else { sec_txt }, if s.video_playing { "Pause video" } else { "Play video" }, .ToggleVideoPlay)
                                 ui_btn(mut v, "b_loop", "↻", .Fixed(36.0), .Fixed(32.0), if s.loop_enabled { active_t_box } else { sec_box }, if s.loop_enabled { active_t_txt } else { sec_txt }, .ToggleLoop)
-                                ui_icon_btn(mut v, "b_copy", if s.copied_active { .Check } else { .Copy }, 12.5, if s.copied_active { p.accent_primary } else { p.ink_primary }, if s.copied_active { "Copied" } else { "Copy" }, .Fixed(78.0), .Fixed(32.0), if s.copied_active { active_t_box } else { sec_box }, if s.copied_active { active_t_txt } else { sec_txt }, "Copy clip link", .CopyClipLink)
+                                ui_icon_btn(mut v, "b_copy", if s.copied_active { .Check } else { .Copy }, 13.0, if s.copied_active { p.accent_primary } else { p.ink_primary }, "", .Fixed(36.0), .Fixed(32.0), if s.copied_active { active_t_box } else { sec_box }, if s.copied_active { active_t_txt } else { sec_txt }, if s.copied_active { "Copied clip link" } else { "Copy clip link" }, .CopyClipLink)
                                 v.space()
                                 v.row("spd_tray", ui.Box { w: .Hug, h: .Fixed(32.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
                                     ui_btn(mut v, "sp_75", "0.75x", .Fixed(48.0), .Fixed(26.0), v.style(btn_seg_style(p, is_r075)), if is_r075 { seg_act_txt } else { seg_idl_txt }, .SetPlaybackRate(0.75))
@@ -1058,16 +1387,13 @@ pub fn draw_session(s: AppState, p: Palette, mut v: ui.View<Msg>) {
                                     ui_icon_btn(mut v, "b_stop", .Stop, 10.5, if s.is_playing_take { p.accent_warm } else { p.ink_weak }, "", .Fixed(28.0), .Fixed(30.0), ghost_box, sec_txt, "Stop take", stop_msg)
                                     draw_waveform_24("cl_wv", ratio, s.is_recording, p, mut v)
                                     v.text("pb_dur", dur_txt, muted_xs)
-                                    ui_icon_btn(mut v, "b_clr", .Close, 12.0, p.ink_muted, "", .Fixed(26.0), .Fixed(26.0), ghost_box, sec_txt, "Clear recording", .ClearLastTake)
+                                    ui_btn(mut v, "b_mp3", "↓ MP3", .Fixed(46.0), .Fixed(26.0), ghost_box, muted_xs, .ExportLastTakeWav)
                                 }
                                 v.row("rec_act_row", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, gap: 6.0 }) { mut v =>
                                     ui_icon_btn(mut v, "b_rec", if s.is_recording { .Stop } else { .Mic }, 13.5, if s.is_recording { ui.Color.srgb(255u8, 255u8, 255u8, 1.0) } else { p.accent_ink }, rec_label, .Fill, .Fixed(38.0), rec_box, rec_txt, rec_label, .ToggleRecord)
-                                    ui_icon_btn(mut v, "b_rec_anlz", .Sparkles, 13.0, p.ink_primary, if s.clip_busy_analyze { "Analyzing..." } else { "Analyze" }, .Fixed(98.0), .Fixed(38.0), sec_box, sec_txt, "Analyze recording", .RunClipAnalysis)
+                                    ui_icon_btn(mut v, "b_rec_anlz", .Sparkles, 14.0, if s.clip_busy_analyze { p.accent_primary } else { p.ink_primary }, "", .Fixed(38.0), .Fixed(38.0), if s.clip_busy_analyze { active_t_box } else { sec_box }, sec_txt, "Analyze recording", .RunClipAnalysis)
                                     if s.clip_busy_analyze {
                                         ui_btn(mut v, "b_anlz_can", "Cancel", .Fixed(64.0), .Fixed(38.0), ghost_box, sec_txt, .CancelHttpJob)
-                                    }
-                                    if s.has_last_take {
-                                        ui_btn(mut v, "b_exp_wav", "Export WAV", .Fixed(88.0), .Fixed(38.0), sec_box, sec_txt, .ExportLastTakeWav)
                                     }
                                 }
                             }
@@ -1186,70 +1512,76 @@ pub fn draw_session(s: AppState, p: Palette, mut v: ui.View<Msg>) {
                                 radius: 6.0
                             })
                             let act_tray_div = v.style(ui.Style { bg: .Some(p.border_subtle) })
-                            if is_narrow {
-                                v.col("lens_bar", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
-                                    v.row("l_pill", ui.Box { w: .Hug, align: .Center, gap: 6.0, style: v.style(ui.Style { bg: .Some(p.accent_soft), radius: 999.0, pad: ui.Insets.xy(10.0, 4.0) }) }) { mut v =>
-                                        v.rect("l_dot", ui.Box { w: .Fixed(6.0), h: .Fixed(6.0), style: dot_feat })
-                                        v.text("l_lbl", "Single-Feature Lens · ${meta.label}", v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) }))
-                                    }
-                                    v.row("l_ctrls", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, gap: 6.0 }) { mut v =>
-                                        v.row("st_tray", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
-                                            ui_btn(mut v, "m_vd", "Video", .Fill, .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Video)), if s.speech_tab_mode is .Video { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Video))
-                                            ui_btn(mut v, "m_pl", "Plain", .Fill, .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Plain)), if s.speech_tab_mode is .Plain { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Plain))
-                                            ui_btn(mut v, "m_cu", "Cues", .Fill, .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Cues)), if s.speech_tab_mode is .Cues { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Cues))
-                                            ui_btn(mut v, "m_rh", "Rhythm", .Fill, .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Rhythm)), if s.speech_tab_mode is .Rhythm { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Rhythm))
+                            let g_ov_wrap = v.style(ui.Style {
+                                overlay: true
+                                blocks_input: false
+                                pad: ui.Insets { left: 0.0, top: 40.0, right: 0.0, bottom: 0.0, specified: true }
+                            })
+                            v.stack("lens_stack", ui.Box { w: .Fill }) { mut v =>
+                                if is_narrow {
+                                    v.col("lens_bar", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+                                        v.row("l_pill", ui.Box { w: .Hug, align: .Center, gap: 6.0, style: v.style(ui.Style { bg: .Some(p.accent_soft), radius: 999.0, pad: ui.Insets.xy(10.0, 4.0) }) }) { mut v =>
+                                            v.rect("l_dot", ui.Box { w: .Fixed(6.0), h: .Fixed(6.0), style: dot_feat })
+                                            v.text("l_lbl", meta.label, v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) }))
                                         }
-                                        v.row("act_tray", ui.Box { w: .Hug, h: .Fixed(30.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
-                                            ui_icon_btn(mut v, "b_dmap", .Sparkles, 13.5, if s.delivery_map_open { p.accent_primary } else { p.ink_secondary }, "", .Fixed(28.0), .Fixed(24.0), dmap_bg, sec_txt, "Delivery Map", .ToggleDeliveryMap)
-                                            v.rect("ad1", ui.Box { w: .Fixed(1.0), h: .Fixed(16.0), style: act_tray_div })
-                                            draw_guide_button(s, p, "cl_guide", mut v)
-                                            v.rect("ad2", ui.Box { w: .Fixed(1.0), h: .Fixed(16.0), style: act_tray_div })
-                                            ui_icon_btn(mut v, "b_ed", if s.is_editing_transcript { .Check } else { .Pencil }, 13.5, if s.is_editing_transcript { p.accent_primary } else { p.ink_secondary }, "", .Fixed(28.0), .Fixed(24.0), ed_bg, sec_txt, if s.is_editing_transcript { "Save transcript" } else { "Edit transcript" }, .ToggleEditTranscript)
+                                        if !s.is_editing_transcript {
+                                            v.row("l_ctrls", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, gap: 6.0 }) { mut v =>
+                                                v.row("st_tray", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
+                                                    ui_btn(mut v, "m_vd", "Video", .Fill, .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Video)), if s.speech_tab_mode is .Video { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Video))
+                                                    ui_btn(mut v, "m_pl", "Plain", .Fill, .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Plain)), if s.speech_tab_mode is .Plain { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Plain))
+                                                    ui_btn(mut v, "m_cu", "Cues", .Fill, .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Cues)), if s.speech_tab_mode is .Cues { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Cues))
+                                                    ui_btn(mut v, "m_rh", "Rhythm", .Fill, .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Rhythm)), if s.speech_tab_mode is .Rhythm { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Rhythm))
+                                                }
+                                                v.row("act_tray", ui.Box { w: .Hug, h: .Fixed(30.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
+                                                    ui_icon_btn(mut v, "b_dmap", .Sparkles, 13.5, if s.delivery_map_open { p.accent_primary } else { p.ink_secondary }, "", .Fixed(28.0), .Fixed(24.0), dmap_bg, sec_txt, "Delivery Map", .ToggleDeliveryMap)
+                                                    v.rect("ad1", ui.Box { w: .Fixed(1.0), h: .Fixed(16.0), style: act_tray_div })
+                                                    draw_guide_button(s, p, "cl_guide", mut v)
+                                                    v.rect("ad2", ui.Box { w: .Fixed(1.0), h: .Fixed(16.0), style: act_tray_div })
+                                                    ui_icon_btn(mut v, "b_ed", .Pencil, 13.5, p.ink_secondary, "", .Fixed(28.0), .Fixed(24.0), ed_bg, sec_txt, "Edit transcript", .ToggleEditTranscript)
+                                                }
+                                            }
                                         }
                                     }
-                                }
-                            } else {
-                                v.row("lens_bar", ui.Box { w: .Fill, h: .Fixed(34.0), align: .Center, gap: 8.0 }) { mut v =>
-                                    v.row("l_pill", ui.Box { w: .Hug, align: .Center, gap: 6.0, style: v.style(ui.Style { bg: .Some(p.accent_soft), radius: 999.0, pad: ui.Insets.xy(10.0, 4.0) }) }) { mut v =>
-                                        v.rect("l_dot", ui.Box { w: .Fixed(6.0), h: .Fixed(6.0), style: dot_feat })
-                                        v.text("l_lbl", "Single-Feature Lens · ${meta.label}", v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) }))
+                                } else {
+                                    v.row("lens_bar", ui.Box { w: .Fill, h: .Fixed(34.0), align: .Center, gap: 8.0 }) { mut v =>
+                                        v.row("l_pill", ui.Box { w: .Hug, align: .Center, gap: 6.0, style: v.style(ui.Style { bg: .Some(p.accent_soft), radius: 999.0, pad: ui.Insets.xy(10.0, 4.0) }) }) { mut v =>
+                                            v.rect("l_dot", ui.Box { w: .Fixed(6.0), h: .Fixed(6.0), style: dot_feat })
+                                            v.text("l_lbl", meta.label, v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) }))
+                                        }
+                                        v.space()
+                                        if s.is_editing_transcript {
+                                            ui_icon_btn(mut v, "b_dmap", .Sparkles, 13.5, if s.delivery_map_open { p.accent_primary } else { p.ink_secondary }, "", .Fixed(30.0), .Fixed(30.0), if s.delivery_map_open { active_t_box } else { sec_box }, sec_txt, "Delivery Map", .ToggleDeliveryMap)
+                                        } else {
+                                            v.row("st_tray", ui.Box { w: .Hug, h: .Fixed(30.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
+                                                ui_btn(mut v, "m_vd", "Video", .Fixed(54.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Video)), if s.speech_tab_mode is .Video { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Video))
+                                                ui_btn(mut v, "m_pl", "Plain", .Fixed(52.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Plain)), if s.speech_tab_mode is .Plain { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Plain))
+                                                ui_btn(mut v, "m_cu", "Cues", .Fixed(52.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Cues)), if s.speech_tab_mode is .Cues { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Cues))
+                                                ui_btn(mut v, "m_rh", "Rhythm", .Fixed(64.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Rhythm)), if s.speech_tab_mode is .Rhythm { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Rhythm))
+                                            }
+                                            // Grouped [Sparkles | ? | Pencil] pill tray
+                                            v.row("act_tray", ui.Box { w: .Hug, h: .Fixed(30.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
+                                                ui_icon_btn(mut v, "b_dmap", .Sparkles, 13.5, if s.delivery_map_open { p.accent_primary } else { p.ink_secondary }, "", .Fixed(28.0), .Fixed(24.0), dmap_bg, sec_txt, "Delivery Map", .ToggleDeliveryMap)
+                                                v.rect("ad1", ui.Box { w: .Fixed(1.0), h: .Fixed(16.0), style: act_tray_div })
+                                                draw_guide_button(s, p, "cl_guide", mut v)
+                                                v.rect("ad2", ui.Box { w: .Fixed(1.0), h: .Fixed(16.0), style: act_tray_div })
+                                                ui_icon_btn(mut v, "b_ed", .Pencil, 13.5, p.ink_secondary, "", .Fixed(28.0), .Fixed(24.0), ed_bg, sec_txt, "Edit transcript", .ToggleEditTranscript)
+                                            }
+                                        }
                                     }
-                                    v.space()
-                                    v.row("st_tray", ui.Box { w: .Hug, h: .Fixed(30.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
-                                        ui_btn(mut v, "m_vd", "Video", .Fixed(54.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Video)), if s.speech_tab_mode is .Video { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Video))
-                                        ui_btn(mut v, "m_pl", "Plain", .Fixed(52.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Plain)), if s.speech_tab_mode is .Plain { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Plain))
-                                        ui_btn(mut v, "m_cu", "Cues", .Fixed(52.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Cues)), if s.speech_tab_mode is .Cues { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Cues))
-                                        ui_btn(mut v, "m_rh", "Rhythm", .Fixed(64.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Rhythm)), if s.speech_tab_mode is .Rhythm { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Rhythm))
-                                    }
-                                    // Grouped [Sparkles | ? | Pencil] pill tray (zero CLS across Edit ↔ Save)
-                                    v.row("act_tray", ui.Box { w: .Hug, h: .Fixed(30.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
-                                        ui_icon_btn(mut v, "b_dmap", .Sparkles, 13.5, if s.delivery_map_open { p.accent_primary } else { p.ink_secondary }, "", .Fixed(28.0), .Fixed(24.0), dmap_bg, sec_txt, "Delivery Map", .ToggleDeliveryMap)
-                                        v.rect("ad1", ui.Box { w: .Fixed(1.0), h: .Fixed(16.0), style: act_tray_div })
-                                        draw_guide_button(s, p, "cl_guide", mut v)
-                                        v.rect("ad2", ui.Box { w: .Fixed(1.0), h: .Fixed(16.0), style: act_tray_div })
-                                        ui_icon_btn(mut v, "b_ed", if s.is_editing_transcript { .Check } else { .Pencil }, 13.5, if s.is_editing_transcript { p.accent_primary } else { p.ink_secondary }, "", .Fixed(28.0), .Fixed(24.0), ed_bg, sec_txt, if s.is_editing_transcript { "Save transcript" } else { "Edit transcript" }, .ToggleEditTranscript)
-                                    }
-                                }
-                            }
-
-                            v.row("tool_bar", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, gap: 8.0 }) { mut v =>
-                                v.space()
-                                v.text("def_lbl", "Default:", muted_xs)
-                                v.row("def_tray", ui.Box { w: .Hug, h: .Fixed(28.0), align: .Center, gap: 2.0, style: seg_tray }) { mut v =>
-                                    let is_def_v = s.default_tab_mode_pref is .Video
-                                    let is_def_r = !(s.default_tab_mode_pref is .Video)
-                                    ui_btn(mut v, "def_vd", "Video", .Fixed(52.0), .Fixed(22.0), v.style(btn_seg_style(p, is_def_v)), if is_def_v { seg_act_txt } else { seg_idl_txt }, .SetDefaultSpeechTabMode("video"))
-                                    ui_btn(mut v, "def_rh", "Rhythm", .Fixed(60.0), .Fixed(22.0), v.style(btn_seg_style(p, is_def_r)), if is_def_r { seg_act_txt } else { seg_idl_txt }, .SetDefaultSpeechTabMode("rhythm"))
                                 }
                             }
 
                             if s.is_editing_transcript {
                                 v.col("ed_wrap", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
-                                    v.field("tx_edit", "Transcript", s.transcript_draft, ui.FieldSpec { w: .Fill, h: .Fixed(88.0), style: inp_st }, { move next => Msg.SetTranscriptDraft(move next) })
+                                    v.col("tx_ed_preview", ui.Box { w: .Fill, style: inp_st }) { mut v =>
+                                        v.text("tx_ed_pv_lbl", "TRANSCRIPT PREVIEW", muted_xs)
+                                        v.text("tx_ed_pv_txt", if s.transcript_draft.trim().is_empty() { "(Empty transcript)" } else { s.transcript_draft }, v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(14.0, ui.FACE_REGULAR) }))
+                                    }
+                                    v.field("tx_edit", "Transcript", s.transcript_draft, ui.FieldSpec { w: .Fill, h: .Fixed(38.0), style: inp_st }, { move next => Msg.SetTranscriptDraft(move next) })
                                     v.row("ed_acts", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
                                         v.space()
-                                        ui_btn(mut v, "ed_can", "Cancel", .Fixed(78.0), .Fixed(34.0), ghost_box, sec_txt, .CancelEditTranscript)
-                                        ui_btn(mut v, "ed_sav", "Save text", .Fixed(96.0), .Fixed(34.0), pri_box, pri_txt, .ToggleEditTranscript)
+                                        ui_icon_btn(mut v, "ed_can", .Close, 12.5, p.ink_secondary, "Cancel", .Fixed(86.0), .Fixed(34.0), ghost_box, sec_txt, "Cancel editing", .CancelEditTranscript)
+                                        ui_icon_btn(mut v, "ed_sav", .Check, 13.0, p.accent_ink, "Save text", .Fixed(108.0), .Fixed(34.0), pri_box, pri_txt, "Save transcript", .ToggleEditTranscript)
                                     }
                                 }
                             } else {
@@ -1554,13 +1886,41 @@ pub fn draw_dictionary(s: AppState, p: Palette, mut v: ui.View<Msg>) {
             v.text("d_s", "UK IPA, pronunciation cues, and spoken examples from your video transcripts (${s.dict.words.len()} words).", muted)
         }
 
-        // Search bar + clear button + Look up button
-        v.row("d_search", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-            v.field("d_inp", "Look up any word (e.g. world, actually, fast, the, sure)...", s.dict_query, ui.FieldSpec { w: .Fill, h: .Fixed(42.0), style: inp_st }, { move q => Msg.SetDictQuery(move q) })
-            if !s.dict_query.is_empty() {
-                ui_icon_btn(mut v, "d_clr", .Close, 13.0, p.ink_secondary, "", .Fixed(38.0), .Fixed(42.0), sec_box, sec_txt, "Clear search", .ClearDictSearch)
+        // Unified search bar with magnifying glass icon, borderless input, clear ×, and Look up button
+        let search_active = !s.dict_query.is_empty() || (s.open_dropdown is .DictSuggest)
+        let search_wrap_st = v.style(ui.Style {
+            bg: .Some(p.bg_surface)
+            border: .Some(if search_active { p.accent_primary } else { p.border_subtle })
+            border_w: if search_active { 1.5 } else { 1.0 }
+            radius: 12.0
+            pad: ui.Insets.xy(12.0, 0.0)
+        })
+        let inp_bare_st = v.style(ui.Style {
+            bg: .Some(ui.Color.clear())
+            border: .None
+            border_w: 0.0
+            color: .Some(p.ink_primary)
+            font: ui.Font.sized(13.5, ui.FACE_REGULAR)
+            pad: ui.Insets.xy(6.0, 0.0)
+        })
+        let clr_ic_st = v.style(ui.Style {
+            bg: .Some(ui.Color.clear())
+            hover_bg: .Some(p.bg_hover)
+            radius: 999.0
+        })
+        let mag_ink = if search_active { p.accent_primary } else { p.ink_muted }
+        v.row("d_search", ui.Box { w: .Fill, h: .Fixed(46.0), gap: 6.0, align: .Center, style: search_wrap_st }) { mut v =>
+            v.key(.Enter, ui.Mods {}, .SubmitDictLookup)
+            v.canvas_static("d_mag", ui.Size { w: 16.0, h: 16.0 }) { mut c =>
+                let st = ui.canvas.StrokeStyle { width: 1.7, ink: mag_ink, caps: ui.CAP_ROUND }
+                c.ring(ui.canvas.Pt.new(7.0, 7.0), 4.6, 0.0, 6.283185, 1.0, st)
+                c.line(ui.canvas.Pt.new(10.5, 10.5), ui.canvas.Pt.new(14.0, 14.0), st)
             }
-            ui_btn(mut v, "d_go", "Look up", .Fixed(88.0), .Fixed(42.0), pri_box, pri_txt, .SubmitDictLookup)
+            v.field("d_inp", "Look up any word (e.g. world, actually, fast, the, sure)...", s.dict_query, ui.FieldSpec { w: .Fill, h: .Fixed(40.0), style: inp_bare_st }, { move q => Msg.SetDictQuery(move q) })
+            if !s.dict_query.is_empty() {
+                ui_icon_btn(mut v, "d_clr", .Close, 12.5, p.ink_muted, "", .Fixed(28.0), .Fixed(28.0), clr_ic_st, sec_txt, "Clear search", .ClearDictSearch)
+            }
+            ui_btn(mut v, "d_go", "Look up", .Fixed(78.0), .Fixed(34.0), pri_box, pri_txt, .SubmitDictLookup)
         }
 
         if s.dict_selected.is_empty() {
@@ -1924,15 +2284,15 @@ pub fn draw_library(s: AppState, p: Palette, mut v: ui.View<Msg>) {
             .Clips => {
                 // Scope chips + Dictionary link
                 v.row("scope_bar", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
-                    let chip_act = v.style(ui.Style { bg: .Some(p.accent_soft), border: .Some(p.accent_primary), border_w: 1.0, radius: 999.0, pad: ui.Insets.xy(12.0, 0.0) })
-                    let chip_warm = v.style(ui.Style { bg: .Some(p.accent_warm_soft), border: .Some(p.accent_warm), border_w: 1.0, radius: 999.0, pad: ui.Insets.xy(12.0, 0.0) })
-                    let chip_idl = v.style(ui.Style { bg: .Some(p.bg_subtle), border: .Some(p.border_subtle), border_w: 1.0, radius: 999.0, pad: ui.Insets.xy(12.0, 0.0) })
-                    let t_acc = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
-                    let t_wrm = v.style(ui.Style { color: .Some(p.accent_warm), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
+                    let chip_act = v.style(ui.Style { bg: .Some(p.accent_primary), border: .Some(p.accent_primary), border_w: 1.0, radius: 999.0, pad: ui.Insets.xy(12.0, 0.0) })
+                    let chip_warm = v.style(ui.Style { bg: .Some(p.accent_warm), border: .Some(p.accent_warm), border_w: 1.0, radius: 999.0, pad: ui.Insets.xy(12.0, 0.0) })
+                    let chip_idl = v.style(ui.Style { bg: .Some(p.bg_subtle), hover_bg: .Some(p.bg_hover), border: .Some(p.border_subtle), border_w: 1.0, radius: 999.0, pad: ui.Insets.xy(12.0, 0.0) })
+                    let t_acc = v.style(ui.Style { color: .Some(p.accent_ink), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
+                    let t_wrm = v.style(ui.Style { color: .Some(p.accent_ink), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
                     let t_idl = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) })
-                    ui_btn(mut v, "sc_all", "All Clips ($vis_n)", .Fixed(118.0), .Fixed(30.0), if s.lib_scope is .Visible { chip_act } else { chip_idl }, if s.lib_scope is .Visible { t_acc } else { t_idl }, .SetLibScope(.Visible))
-                    ui_btn(mut v, "sc_cus", "Custom Clips ($cust_n)", .Fixed(132.0), .Fixed(30.0), if s.lib_scope is .Custom { chip_act } else { chip_idl }, if s.lib_scope is .Custom { t_acc } else { t_idl }, .SetLibScope(.Custom))
-                    ui_btn(mut v, "sc_hid", "Hidden Clips ($hid_n)", .Fixed(132.0), .Fixed(30.0), if s.lib_scope is .Hidden { chip_warm } else { chip_idl }, if s.lib_scope is .Hidden { t_wrm } else { t_idl }, .SetLibScope(.Hidden))
+                    ui_btn(mut v, "sc_all", "All Clips ($vis_n)", .Hug, .Fixed(30.0), if s.lib_scope is .Visible { chip_act } else { chip_idl }, if s.lib_scope is .Visible { t_acc } else { t_idl }, .SetLibScope(.Visible))
+                    ui_btn(mut v, "sc_cus", "Custom Clips ($cust_n)", .Hug, .Fixed(30.0), if s.lib_scope is .Custom { chip_act } else { chip_idl }, if s.lib_scope is .Custom { t_acc } else { t_idl }, .SetLibScope(.Custom))
+                    ui_btn(mut v, "sc_hid", "Hidden Clips ($hid_n)", .Hug, .Fixed(30.0), if s.lib_scope is .Hidden { chip_warm } else { chip_idl }, if s.lib_scope is .Hidden { t_wrm } else { t_idl }, .SetLibScope(.Hidden))
                     v.space()
                     v.row("d_lnk", ui.Box { w: .Hug, h: .Fixed(28.0), align: .Center }) { mut v =>
                         v.on_click(.Nav(.Dictionary))
@@ -1941,17 +2301,44 @@ pub fn draw_library(s: AppState, p: Palette, mut v: ui.View<Msg>) {
                 }
 
                 // Filters card: search + speaker dropdown + feature dropdown
-                let sp_lbl = if s.lib_speaker_filter.is_empty() { "All speakers  ▾" } else { "${s.lib_speaker_filter}  ▾" }
+                let sp_lbl = if s.lib_speaker_filter.is_empty() { "All speakers" } else { s.lib_speaker_filter.clone() }
                 let ft_lbl = if s.lib_feat_filter >= 0 && s.lib_feat_filter < domain.CORE_FEATURES.len().to_i64() {
-                    "${domain.feature_meta(domain.CORE_FEATURES[s.lib_feat_filter.to_u64()]).label}  ▾"
+                    domain.feature_meta(domain.CORE_FEATURES[s.lib_feat_filter.to_u64()]).label
                 } else {
-                    "All primary features  ▾"
+                    "All primary features"
                 }
+                let sp_open = s.open_dropdown is .LibSpeaker
+                let ft_open = s.open_dropdown is .LibFeature
+                let sel_sp_st = v.style(ui.Style {
+                    bg: .Some(p.bg_surface)
+                    hover_bg: .Some(p.bg_hover)
+                    border: .Some(if sp_open { p.accent_primary } else { p.border_subtle })
+                    border_w: if sp_open { 1.5 } else { 1.0 }
+                    radius: 8.0
+                    pad: ui.Insets.xy(12.0, 0.0)
+                })
+                let sel_ft_st = v.style(ui.Style {
+                    bg: .Some(p.bg_surface)
+                    hover_bg: .Some(p.bg_hover)
+                    border: .Some(if ft_open { p.accent_primary } else { p.border_subtle })
+                    border_w: if ft_open { 1.5 } else { 1.0 }
+                    radius: 8.0
+                    pad: ui.Insets.xy(12.0, 0.0)
+                })
+                let chev_st = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.0, ui.FACE_MEDIUM) })
                 v.col("flt_card", ui.Box { w: .Fill, gap: 10.0, style: card }) { mut v =>
                     v.field("lib_q", "Filter clips by transcript, speaker, or chapter...", s.library_query, ui.FieldSpec { w: .Fill, h: .Fixed(38.0), style: inp_st }, { move q => Msg.SetLibraryQuery(move q) })
                     v.row("flt_row", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
-                        ui_btn(mut v, "lf_sp", sp_lbl, .Fill, .Fixed(36.0), sec_box, sec_txt, .ToggleDropdown(.LibSpeaker))
-                        ui_btn(mut v, "lf_ft", ft_lbl, .Fill, .Fixed(36.0), sec_box, sec_txt, .ToggleDropdown(.LibFeature))
+                        v.row("lf_sp", ui.Box { w: .Fill, h: .Fixed(36.0), align: .Center, justify: .SpaceBetween, style: sel_sp_st }) { mut v =>
+                            v.on_click(.ToggleDropdown(.LibSpeaker))
+                            v.text("lbl", sp_lbl, sec_txt)
+                            v.text("chv", "▾", chev_st)
+                        }
+                        v.row("lf_ft", ui.Box { w: .Fill, h: .Fixed(36.0), align: .Center, justify: .SpaceBetween, style: sel_ft_st }) { mut v =>
+                            v.on_click(.ToggleDropdown(.LibFeature))
+                            v.text("lbl", ft_lbl, sec_txt)
+                            v.text("chv", "▾", chev_st)
+                        }
                     }
                 }
 
@@ -2274,20 +2661,34 @@ pub fn draw_clipper(s: AppState, p: Palette, mut v: ui.View<Msg>) {
             v.col("c_sec_feats", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
                 v.text("lsf", "SECONDARY FEATURES (OPTIONAL)", muted_xs)
                 let f_count = domain.CORE_FEATURES.len()
-                let rows_n = (f_count + 3) / 4
-                for ri in 0..rows_n {
-                    let start_i = ri * 4
-                    let end_i = if start_i + 4 < f_count { start_i + 4 } else { f_count }
+                let max_row_px: f32 = if v.width() < 720.0 { v.width() - 64.0 } else { 740.0 }
+                let rows: Vec<Vec<u64>> = []
+                let cur_row: Vec<u64> = []
+                let cur_w: f32 = 0.0
+                for fi in 0..f_count {
+                    let f = domain.CORE_FEATURES[fi]
+                    let selected = s.clipper_secondary_feats.contains(f)
+                    let flbl = domain.feature_meta(f).label
+                    let est_w = flbl.len().to_f32() * 6.8 + 24.0 + (if selected { 14.0 } else { 0.0 })
+                    if cur_row.len() > 0 && cur_w + 6.0 + est_w > max_row_px {
+                        rows.push(cur_row)
+                        cur_row = []
+                        cur_w = 0.0
+                    }
+                    if cur_row.len() > 0 { cur_w += 6.0 }
+                    cur_w += est_w
+                    cur_row.push(fi)
+                }
+                if cur_row.len() > 0 { rows.push(cur_row) }
+                for ri in 0..rows.len() {
+                    let r_items = rows[ri]
                     v.row_ix(ri, ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                        for fi in start_i..end_i {
+                        for ci in 0..r_items.len() {
+                            let fi = r_items[ci]
                             let f = domain.CORE_FEATURES[fi]
                             let selected = s.clipper_secondary_feats.contains(f)
                             let flbl = domain.feature_meta(f).label
-                            ui_btn(mut v, "csf_$fi", if selected { "✓ $flbl" } else { flbl }, .Fill, .Fixed(30.0), if selected { chip_act } else { chip_idl }, if selected { chip_act_t } else { chip_idl_t }, .ToggleClipperSecondaryFeat(f))
-                        }
-                        let pad_n = 4 - (end_i - start_i)
-                        for _ in 0..pad_n {
-                            v.space()
+                            ui_btn(mut v, "csf_$fi", if selected { "✓ $flbl" } else { flbl }, .Hug, .Fixed(28.0), if selected { chip_act } else { chip_idl }, if selected { chip_act_t } else { chip_idl_t }, .ToggleClipperSecondaryFeat(f))
                         }
                     }
                 }
@@ -2510,132 +2911,375 @@ pub fn draw_free_speech(s: AppState, p: Palette, mut v: ui.View<Msg>) {
 
 /// Overlay dropdown menus for Home choosers, Card menu, Dictionary speaker/suggestions, Clipper/Slip features.
 pub fn draw_dropdown_overlay(s: AppState, p: Palette, mut v: ui.View<Msg>) {
+    if s.guide_pinned && !s.is_editing_transcript && (s.route is .Session || s.route is .FreeSpeech) {
+        let vw_g = v.width()
+        let vh_g = v.height()
+        let g_bg_st = v.style(ui.Style { bg: .Some(ui.Color.clear()), overlay: true, blocks_input: true })
+        let gx_raw: f32 = if s.route is .Session {
+            vw_g - 50.0 - 326.0
+        } else if vw_g < 720.0 {
+            vw_g - 16.0 - 326.0
+        } else {
+            140.0
+        }
+        let gx: f32 = if gx_raw < 12.0 { 12.0 } else if gx_raw + 326.0 > vw_g - 12.0 { vw_g - 338.0 } else { gx_raw }
+        let gy_raw: f32 = if s.route is .Session { 238.0 } else { 490.0 }
+        let gy: f32 = if gy_raw + 310.0 > vh_g - 28.0 {
+            let clamped = vh_g - 338.0
+            if clamped < 60.0 { 60.0 } else { clamped }
+        } else {
+            gy_raw
+        }
+        v.col("guide_ov", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, pad: ui.Insets { left: gx, top: gy, right: 0.0, bottom: 0.0 }, style: g_bg_st }) { mut v =>
+            v.key(.Escape, ui.Mods {}, .ToggleGuidePin)
+            v.on_click(.ToggleGuidePin)
+            draw_guide_popover(s, p, "gpop_card", mut v)
+        }
+    }
     if s.open_dropdown is .None { return }
+    let vw = v.width()
+    let vh = v.height()
+    let is_narrow = vw < 720.0
+    let pad_x: f32 = if is_narrow { 12.0 } else { 20.0 }
+
     let bg_st = v.style(ui.Style {
-        bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.25))
+        bg: .Some(ui.Color.clear())
         overlay: true
         blocks_input: true
+    })
+    let bg_pass_st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        overlay: true
+        blocks_input: false
     })
     let menu_st = v.style(ui.Style {
         bg: .Some(p.bg_surface)
         border: .Some(p.border_strong)
         border_w: 1.0
-        radius: 12.0
-        pad: ui.Insets.all(8.0)
+        radius: 10.0
+        pad: ui.Insets.all(6.0)
         shadow_blur: 20.0
         shadow_dy: 8.0
-        shadow_alpha: if p.dark { 0.45 } else { 0.14 }
+        shadow_alpha: if p.dark { 0.48 } else { 0.14 }
+        clip_children: true
     })
-    let hd_st = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.0, ui.FACE_BOLD) })
-    let opt_st = v.style(ui.Style { bg: .Some(p.bg_surface), hover_bg: .Some(p.bg_hover), radius: 8.0, pad: ui.Insets.xy(10.0, 0.0) })
-    let opt_act_st = v.style(ui.Style { bg: .Some(p.accent_soft), hover_bg: .Some(p.accent_soft), radius: 8.0, pad: ui.Insets.xy(10.0, 0.0) })
+    let suggest_menu_st = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_strong)
+        border_w: 1.0
+        radius: 10.0
+        pad: ui.Insets.all(0.0)
+        shadow_blur: 20.0
+        shadow_dy: 8.0
+        shadow_alpha: if p.dark { 0.48 } else { 0.14 }
+        clip_children: true
+        overlay: true
+        blocks_input: true
+    })
+    let opt_st = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        hover_bg: .Some(p.bg_hover)
+        radius: 7.0
+        pad: ui.Insets.xy(10.0, 0.0)
+    })
+    let opt_act_st = v.style(ui.Style {
+        bg: .Some(p.accent_soft)
+        hover_bg: .Some(p.accent_soft)
+        radius: 7.0
+        pad: ui.Insets.xy(10.0, 0.0)
+    })
+    let sg_row_st = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        hover_bg: .Some(p.bg_hover)
+        pad: ui.Insets.xy(14.0, 0.0)
+    })
+    let div_st = v.style(ui.Style { bg: .Some(p.border_subtle) })
     let opt_t = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(13.0, ui.FACE_MEDIUM) })
     let opt_act_t = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
     let muted = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.5, ui.FACE_REGULAR) })
+    let sc_st = v.style(scroll_style(p))
 
-    v.col("dd_bg", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: bg_st }) { mut v =>
+    // Compute anchored coordinates (ax, ay, aw, max_h) for each dropdown trigger
+    let home_cw = if vw - pad_x * 2.0 < 768.0 { vw - pad_x * 2.0 } else { 768.0 }
+    let home_cx = (vw - home_cw) * 0.5
+    let home_ix = home_cx + 20.0
+    let home_iw = home_cw - 40.0
+    let home_hw = (home_iw - 10.0) * 0.5
+
+    let lib_cw = if vw - pad_x * 2.0 < 1020.0 { vw - pad_x * 2.0 } else { 1020.0 }
+    let lib_cx = (vw - lib_cw) * 0.5
+    let lib_ix = lib_cx + 20.0
+    let lib_iw = lib_cw - 40.0
+    let lib_hw = (lib_iw - 10.0) * 0.5
+
+    let clip_cw = if vw - pad_x * 2.0 < 840.0 { vw - pad_x * 2.0 } else { 840.0 }
+    let clip_cx = (vw - clip_cw) * 0.5
+
+    let sess_cw = if vw - pad_x * 2.0 < 1120.0 { vw - pad_x * 2.0 } else { 1120.0 }
+    let sess_cx = (vw - sess_cw) * 0.5
+
+    let raw_ax: f32 = 0.0
+    let raw_ay: f32 = 0.0
+    let raw_aw: f32 = 240.0
+    let raw_max_h: f32 = 320.0
+    let is_suggest = false
+
+    match s.open_dropdown {
+        .CardMenu => {
+            raw_aw = 156.0
+            raw_max_h = 160.0
+            raw_ax = if is_narrow { vw - raw_aw - 12.0 } else { sess_cx + 180.0 }
+            raw_ay = if is_narrow { 104.0 } else if s.session_mode is .Standard { 164.0 } else { 126.0 }
+        }
+        .SprintFeature => {
+            raw_aw = if is_narrow { home_iw } else { home_hw }
+            raw_max_h = 310.0
+            raw_ax = home_ix
+            let max_top = if vh - raw_max_h - 36.0 > 70.0 { vh - raw_max_h - 36.0 } else { 70.0 }
+            raw_ay = if max_top < 452.0 { max_top } else { 452.0 }
+        }
+        .SprintSpeaker => {
+            raw_aw = if is_narrow { home_iw } else { home_hw }
+            raw_max_h = 280.0
+            raw_ax = if is_narrow { home_ix } else { home_ix + home_hw + 10.0 }
+            let max_top = if vh - 200.0 - 36.0 > 70.0 { vh - 200.0 - 36.0 } else { 70.0 }
+            raw_ay = if max_top < 452.0 { max_top } else { 452.0 }
+        }
+        .LibSpeaker => {
+            raw_aw = if is_narrow { lib_iw } else { lib_hw }
+            raw_max_h = 280.0
+            raw_ax = lib_ix
+            raw_ay = 352.0
+        }
+        .LibFeature => {
+            raw_aw = if is_narrow { lib_iw } else { lib_hw }
+            raw_max_h = 320.0
+            raw_ax = if is_narrow { lib_ix } else { lib_ix + lib_hw + 10.0 }
+            raw_ay = 352.0
+        }
+        .DictSpeaker => {
+            raw_aw = 190.0
+            raw_max_h = 260.0
+            raw_ax = home_cx + home_cw - 20.0 - raw_aw
+            let max_top = if vh - raw_max_h - 36.0 > 70.0 { vh - raw_max_h - 36.0 } else { 70.0 }
+            raw_ay = if max_top < 420.0 { max_top } else { 420.0 }
+        }
+        .DictSuggest => {
+            is_suggest = true
+            raw_aw = home_cw
+            raw_max_h = 320.0
+            raw_ax = home_cx
+            raw_ay = 186.0
+        }
+        .ClipperFeature => {
+            raw_aw = 230.0
+            raw_max_h = if vh - 140.0 < 336.0 { vh - 140.0 } else { 336.0 }
+            raw_ax = clip_cx + 20.0
+            // Open upward cleanly so Dark L (ɫ) never clips off the top edge
+            let up_top = vh - raw_max_h - 140.0
+            raw_ay = if up_top < 68.0 { 68.0 } else { up_top }
+        }
+        .SlipFeature => {
+            raw_aw = 280.0
+            raw_max_h = 320.0
+            raw_ax = (vw - raw_aw) * 0.5
+            raw_ay = (vh - raw_max_h) * 0.5
+        }
+        .None => {}
+    }
+
+    let clamped_ax = if raw_ax < 8.0 { 8.0 } else if raw_ax + raw_aw > vw - 8.0 {
+        if vw - raw_aw - 8.0 < 8.0 { 8.0 } else { vw - raw_aw - 8.0 }
+    } else { raw_ax }
+    let clamped_ay = if raw_ay < 8.0 { 8.0 } else { raw_ay }
+
+    v.col("dd_bg", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, pad: ui.Insets { left: clamped_ax, top: clamped_ay, right: 0.0, bottom: 0.0 }, style: if is_suggest { bg_pass_st } else { bg_st } }) { mut v =>
         v.key(.Escape, ui.Mods {}, .HandleEscape)
-        v.on_click(.CloseDropdown)
-        v.col("dd_box", ui.Box { w: .Fixed(360.0), max_h: 460.0, gap: 4.0, style: menu_st }) { mut v =>
-            match s.open_dropdown {
-                .SprintFeature => {
-                    v.text("dh", "SELECT FEATURE FILTER", hd_st)
-                    ui_btn(mut v, "df_all", if s.sprint_feat_idx < 0 { "✓  Any feature" } else { "Any feature" }, .Fill, .Fixed(34.0), if s.sprint_feat_idx < 0 { opt_act_st } else { opt_st }, if s.sprint_feat_idx < 0 { opt_act_t } else { opt_t }, .SelectSprintFeat(-1))
-                    for i in 0..domain.CORE_FEATURES.len() {
-                        let f = domain.CORE_FEATURES[i]
-                        let act = s.sprint_feat_idx == i.to_i64()
-                        let lbl = if act { "✓  ${domain.feature_meta(f).label}" } else { domain.feature_meta(f).label }
-                        ui_btn(mut v, "df_$i", lbl, .Fill, .Fixed(32.0), if act { opt_act_st } else { opt_st }, if act { opt_act_t } else { opt_t }, .SelectSprintFeat(i.to_i64()))
+        if !is_suggest {
+            v.on_click(.CloseDropdown)
+        }
+        if is_suggest {
+            let suggs = phonetics.search_suggestions(s.dict, s.dict_query, s.corpus.counts, 10)
+            v.col("dd_box", ui.Box { w: .Fixed(raw_aw), max_h: raw_max_h, style: suggest_menu_st }) { mut v =>
+                if suggs.len() == 0 {
+                    v.row("ds_0", ui.Box { w: .Fill, h: .Fixed(40.0), align: .Center, pad: ui.Insets.xy(14.0, 0.0) }) { mut v =>
+                        v.text("ds_0t", "No matches for \"${s.dict_query}\"", muted)
                     }
-                }
-                .SprintSpeaker => {
-                    v.text("dh", "SELECT SPEAKER FILTER", hd_st)
-                    ui_btn(mut v, "ds_all", if s.sprint_speaker_idx < 0 { "✓  Any speaker" } else { "Any speaker" }, .Fill, .Fixed(34.0), if s.sprint_speaker_idx < 0 { opt_act_st } else { opt_st }, if s.sprint_speaker_idx < 0 { opt_act_t } else { opt_t }, .SelectSprintSpeaker(-1))
-                    let show_n = if s.speakers.len() < 12 { s.speakers.len() } else { 12 }
-                    for i in 0..show_n {
-                        let act = s.sprint_speaker_idx == i.to_i64()
-                        let lbl = if act { "✓  ${s.speakers[i]}" } else { s.speakers[i].clone() }
-                        ui_btn(mut v, "ds_$i", lbl, .Fill, .Fixed(32.0), if act { opt_act_st } else { opt_st }, if act { opt_act_t } else { opt_t }, .SelectSprintSpeaker(i.to_i64()))
-                    }
-                }
-                .CardMenu => {
-                    v.text("dh", "CARD ACTIONS", hd_st)
-                    if s.is_single_card_sprint {
-                        ui_btn(mut v, "cm_nx", "Next", .Fill, .Fixed(36.0), opt_st, opt_t, .NextRandomCard)
-                    }
-                    ui_btn(mut v, "cm_hd", "Hide clip", .Fill, .Fixed(36.0), opt_st, opt_t, .HideCurrentClip)
-                    ui_btn(mut v, "cm_ex", "Exit to Home", .Fill, .Fixed(36.0), opt_st, opt_t, .Nav(.Home))
-                }
-                .LibSpeaker => {
-                    v.text("dh", "FILTER CLIPS BY SPEAKER", hd_st)
-                    ui_btn(mut v, "ls_all", if s.lib_speaker_filter.is_empty() { "✓  All speakers" } else { "All speakers" }, .Fill, .Fixed(34.0), if s.lib_speaker_filter.is_empty() { opt_act_st } else { opt_st }, if s.lib_speaker_filter.is_empty() { opt_act_t } else { opt_t }, .SelectLibSpeaker(""))
-                    let show_n = if s.speakers.len() < 12 { s.speakers.len() } else { 12 }
-                    for i in 0..show_n {
-                        let act = s.lib_speaker_filter == s.speakers[i]
-                        let lbl = if act { "✓  ${s.speakers[i]}" } else { s.speakers[i].clone() }
-                        ui_btn(mut v, "ls_$i", lbl, .Fill, .Fixed(32.0), if act { opt_act_st } else { opt_st }, if act { opt_act_t } else { opt_t }, .SelectLibSpeaker(s.speakers[i].clone()))
-                    }
-                }
-                .LibFeature => {
-                    v.text("dh", "FILTER CLIPS BY PRIMARY FEATURE", hd_st)
-                    ui_btn(mut v, "lft_all", if s.lib_feat_filter < 0 { "✓  All primary features" } else { "All primary features" }, .Fill, .Fixed(34.0), if s.lib_feat_filter < 0 { opt_act_st } else { opt_st }, if s.lib_feat_filter < 0 { opt_act_t } else { opt_t }, .SelectLibFeat(-1))
-                    for i in 0..domain.CORE_FEATURES.len() {
-                        let f = domain.CORE_FEATURES[i]
-                        let act = s.lib_feat_filter == i.to_i64()
-                        let lbl = if act { "✓  ${domain.feature_meta(f).label}" } else { domain.feature_meta(f).label }
-                        ui_btn(mut v, "lft_$i", lbl, .Fill, .Fixed(32.0), if act { opt_act_st } else { opt_st }, if act { opt_act_t } else { opt_t }, .SelectLibFeat(i.to_i64()))
-                    }
-                }
-                .DictSpeaker => {
-                    v.text("dh", "FILTER EXAMPLES BY SPEAKER", hd_st)
-                    ui_btn(mut v, "dks_all", if s.dict_speaker_filter.is_empty() { "✓  All speakers" } else { "All speakers" }, .Fill, .Fixed(34.0), if s.dict_speaker_filter.is_empty() { opt_act_st } else { opt_st }, if s.dict_speaker_filter.is_empty() { opt_act_t } else { opt_t }, .SelectDictSpeaker(""))
-                    let show_n = if s.speakers.len() < 12 { s.speakers.len() } else { 12 }
-                    for i in 0..show_n {
-                        let act = s.dict_speaker_filter == s.speakers[i]
-                        let lbl = if act { "✓  ${s.speakers[i]}" } else { s.speakers[i].clone() }
-                        ui_btn(mut v, "dks_$i", lbl, .Fill, .Fixed(32.0), if act { opt_act_st } else { opt_st }, if act { opt_act_t } else { opt_t }, .SelectDictSpeaker(s.speakers[i].clone()))
-                    }
-                }
-                .DictSuggest => {
-                    let suggs = phonetics.search_suggestions(s.dict, s.dict_query, s.corpus.counts, 10)
-                    v.text("dh", "SUGGESTIONS (${suggs.len()})", hd_st)
-                    if suggs.len() == 0 {
-                        v.text("ds_0", "No matches for \"${s.dict_query}\"", muted)
-                    } else {
-                        for i in 0..suggs.len() {
-                            let sg = suggs[i]
-                            let ipa = if sg.variants.len() > 0 { sg.variants[0].clone() } else { "" }
-                            v.row_ix(i, ui.Box { w: .Fill, h: .Fixed(36.0), align: .Center, gap: 8.0, style: opt_st }) { mut v =>
-                                v.on_click(.SelectDictWord(sg.word.clone()))
-                                v.text("sw", sg.word, opt_t)
-                                v.text("si", ipa, muted)
-                                v.space()
-                                if sg.clip_count > 0 {
-                                    ui_pill(mut v, "sc", "${sg.clip_count} clips", p.accent_soft, p.accent_primary)
+                } else {
+                    v.scroll("dd_sc", ui.Box { w: .Fill, max_h: raw_max_h, style: sc_st }) { mut v =>
+                        v.col("ds_list", ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
+                            for i in 0..suggs.len() {
+                                let sg = suggs[i]
+                                let ipa = if sg.variants.len() > 0 { sg.variants[0].clone() } else { "" }
+                                if i > 0 {
+                                    v.rect("sd_$i", ui.Box { w: .Fill, h: .Fixed(1.0), style: div_st })
+                                }
+                                v.row_ix(i, ui.Box { w: .Fill, h: .Fixed(40.0), align: .Center, gap: 8.0, style: sg_row_st }) { mut v =>
+                                    v.on_click(.SelectDictWord(sg.word.clone()))
+                                    v.text("sw", sg.word, opt_t)
+                                    v.text("si", ipa, muted)
+                                    v.space()
+                                    if sg.clip_count > 0 {
+                                        ui_pill(mut v, "sc", "${sg.clip_count} clips", p.accent_soft, p.accent_primary)
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                .ClipperFeature => {
-                    v.text("dh", "SELECT PRIMARY FEATURE", hd_st)
-                    for i in 0..domain.CORE_FEATURES.len() {
-                        let f = domain.CORE_FEATURES[i]
-                        let act = (s.clipper_feat_idx % domain.CORE_FEATURES.len()) == i
-                        ui_btn(mut v, "cf_$i", if act { "✓  ${domain.feature_meta(f).label}" } else { domain.feature_meta(f).label }, .Fill, .Fixed(32.0), if act { opt_act_st } else { opt_st }, if act { opt_act_t } else { opt_t }, .SelectClipperFeat(i))
-                    }
-                }
-                .SlipFeature => {
-                    v.text("dh", "SELECT FEATURE", hd_st)
-                    for i in 0..domain.CORE_FEATURES.len() {
-                        let f = domain.CORE_FEATURES[i]
-                        let act = (s.slip_feat_idx % domain.CORE_FEATURES.len()) == i
-                        ui_btn(mut v, "sf_$i", if act { "✓  ${domain.feature_meta(f).label}" } else { domain.feature_meta(f).label }, .Fill, .Fixed(32.0), if act { opt_act_st } else { opt_st }, if act { opt_act_t } else { opt_t }, .SelectSlipFeat(i))
-                    }
-                }
-                .None => {}
             }
-            ui_btn(mut v, "dd_cl", "Cancel", .Fill, .Fixed(32.0), v.style(btn_ghost_style(p)), muted, .CloseDropdown)
+        } else {
+            v.col("dd_box", ui.Box { w: .Fixed(raw_aw), max_h: raw_max_h, gap: 2.0, style: menu_st }) { mut v =>
+                match s.open_dropdown {
+                    .CardMenu => {
+                        if s.is_single_card_sprint {
+                            v.row("cm_nx", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, justify: .Start, gap: 8.0, style: opt_st }) { mut v =>
+                                v.on_click(.NextRandomCard)
+                                v.text("lbl", "Next", opt_t)
+                            }
+                        }
+                        v.row("cm_hd", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, justify: .Start, gap: 8.0, style: opt_st }) { mut v =>
+                            v.on_click(.HideCurrentClip)
+                            v.canvas_static("eye_off", ui.Size { w: 14.0, h: 14.0 }) { mut c =>
+                                let st = ui.canvas.StrokeStyle { width: 1.35, ink: p.ink_secondary, caps: ui.CAP_ROUND }
+                                c.arc(ui.canvas.Pt.new(7.0, 9.8), 6.2, 3.85, 5.57, st)
+                                c.arc(ui.canvas.Pt.new(7.0, 4.2), 6.2, 0.71, 2.43, st)
+                                c.ring(ui.canvas.Pt.new(7.0, 7.0), 1.6, 0.0, 6.283185, 1.0, st)
+                                c.line(ui.canvas.Pt.new(2.2, 2.2), ui.canvas.Pt.new(11.8, 11.8), st)
+                            }
+                            v.text("lbl", "Hide clip", opt_t)
+                        }
+                        v.row("cm_ex", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, justify: .Start, gap: 8.0, style: opt_st }) { mut v =>
+                            v.on_click(.Nav(.Home))
+                            v.text("lbl", "Exit", opt_t)
+                        }
+                    }
+                    .SprintFeature => {
+                        v.scroll("dd_sc", ui.Box { w: .Fill, max_h: raw_max_h - 12.0, style: sc_st }) { mut v =>
+                            v.col("df_list", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                                let all_act = s.sprint_feat_idx < 0
+                                v.row("df_all", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, justify: .SpaceBetween, style: if all_act { opt_act_st } else { opt_st } }) { mut v =>
+                                    v.on_click(.SelectSprintFeat(-1))
+                                    v.text("lbl", "Any feature", if all_act { opt_act_t } else { opt_t })
+                                    if all_act { v.text("chk", "✓", opt_act_t) }
+                                }
+                                for i in 0..domain.CORE_FEATURES.len() {
+                                    let f = domain.CORE_FEATURES[i]
+                                    let act = s.sprint_feat_idx == i.to_i64()
+                                    v.row("df_$i", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, justify: .SpaceBetween, style: if act { opt_act_st } else { opt_st } }) { mut v =>
+                                        v.on_click(.SelectSprintFeat(i.to_i64()))
+                                        v.text("lbl", domain.feature_meta(f).label, if act { opt_act_t } else { opt_t })
+                                        if act { v.text("chk", "✓", opt_act_t) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .SprintSpeaker => {
+                        let all_act = s.sprint_speaker_idx < 0
+                        v.row("ds_all", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, justify: .SpaceBetween, style: if all_act { opt_act_st } else { opt_st } }) { mut v =>
+                            v.on_click(.SelectSprintSpeaker(-1))
+                            v.text("lbl", "Any speaker", if all_act { opt_act_t } else { opt_t })
+                            if all_act { v.text("chk", "✓", opt_act_t) }
+                        }
+                        let show_n = if s.speakers.len() < 12 { s.speakers.len() } else { 12 }
+                        for i in 0..show_n {
+                            let act = s.sprint_speaker_idx == i.to_i64()
+                            v.row("ds_$i", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, justify: .SpaceBetween, style: if act { opt_act_st } else { opt_st } }) { mut v =>
+                                v.on_click(.SelectSprintSpeaker(i.to_i64()))
+                                v.text("lbl", s.speakers[i].clone(), if act { opt_act_t } else { opt_t })
+                                if act { v.text("chk", "✓", opt_act_t) }
+                            }
+                        }
+                    }
+                    .LibSpeaker => {
+                        let all_act = s.lib_speaker_filter.is_empty()
+                        v.row("ls_all", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, justify: .SpaceBetween, style: if all_act { opt_act_st } else { opt_st } }) { mut v =>
+                            v.on_click(.SelectLibSpeaker(""))
+                            v.text("lbl", "All speakers", if all_act { opt_act_t } else { opt_t })
+                            if all_act { v.text("chk", "✓", opt_act_t) }
+                        }
+                        let show_n = if s.speakers.len() < 12 { s.speakers.len() } else { 12 }
+                        for i in 0..show_n {
+                            let act = s.lib_speaker_filter == s.speakers[i]
+                            v.row("ls_$i", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, justify: .SpaceBetween, style: if act { opt_act_st } else { opt_st } }) { mut v =>
+                                v.on_click(.SelectLibSpeaker(s.speakers[i].clone()))
+                                v.text("lbl", s.speakers[i].clone(), if act { opt_act_t } else { opt_t })
+                                if act { v.text("chk", "✓", opt_act_t) }
+                            }
+                        }
+                    }
+                    .LibFeature => {
+                        v.scroll("dd_sc", ui.Box { w: .Fill, max_h: raw_max_h - 12.0, style: sc_st }) { mut v =>
+                            v.col("lft_list", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                                let all_act = s.lib_feat_filter < 0
+                                v.row("lft_all", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, justify: .SpaceBetween, style: if all_act { opt_act_st } else { opt_st } }) { mut v =>
+                                    v.on_click(.SelectLibFeat(-1))
+                                    v.text("lbl", "All primary features", if all_act { opt_act_t } else { opt_t })
+                                    if all_act { v.text("chk", "✓", opt_act_t) }
+                                }
+                                for i in 0..domain.CORE_FEATURES.len() {
+                                    let f = domain.CORE_FEATURES[i]
+                                    let act = s.lib_feat_filter == i.to_i64()
+                                    v.row("lft_$i", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, justify: .SpaceBetween, style: if act { opt_act_st } else { opt_st } }) { mut v =>
+                                        v.on_click(.SelectLibFeat(i.to_i64()))
+                                        v.text("lbl", domain.feature_meta(f).label, if act { opt_act_t } else { opt_t })
+                                        if act { v.text("chk", "✓", opt_act_t) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .DictSpeaker => {
+                        let all_act = s.dict_speaker_filter.is_empty()
+                        v.row("dks_all", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, justify: .SpaceBetween, style: if all_act { opt_act_st } else { opt_st } }) { mut v =>
+                            v.on_click(.SelectDictSpeaker(""))
+                            v.text("lbl", "All speakers", if all_act { opt_act_t } else { opt_t })
+                            if all_act { v.text("chk", "✓", opt_act_t) }
+                        }
+                        let show_n = if s.speakers.len() < 12 { s.speakers.len() } else { 12 }
+                        for i in 0..show_n {
+                            let act = s.dict_speaker_filter == s.speakers[i]
+                            v.row("dks_$i", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, justify: .SpaceBetween, style: if act { opt_act_st } else { opt_st } }) { mut v =>
+                                v.on_click(.SelectDictSpeaker(s.speakers[i].clone()))
+                                v.text("lbl", s.speakers[i].clone(), if act { opt_act_t } else { opt_t })
+                                if act { v.text("chk", "✓", opt_act_t) }
+                            }
+                        }
+                    }
+                    .ClipperFeature => {
+                        v.scroll("dd_sc", ui.Box { w: .Fill, max_h: raw_max_h - 12.0, style: sc_st }) { mut v =>
+                            v.col("cf_list", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                                for i in 0..domain.CORE_FEATURES.len() {
+                                    let f = domain.CORE_FEATURES[i]
+                                    let act = (s.clipper_feat_idx % domain.CORE_FEATURES.len()) == i
+                                    v.row("cf_$i", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, justify: .SpaceBetween, style: if act { opt_act_st } else { opt_st } }) { mut v =>
+                                        v.on_click(.SelectClipperFeat(i))
+                                        v.text("lbl", domain.feature_meta(f).label, if act { opt_act_t } else { opt_t })
+                                        if act { v.text("chk", "✓", opt_act_t) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .SlipFeature => {
+                        v.scroll("dd_sc", ui.Box { w: .Fill, max_h: raw_max_h - 12.0, style: sc_st }) { mut v =>
+                            v.col("sf_list", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                                for i in 0..domain.CORE_FEATURES.len() {
+                                    let f = domain.CORE_FEATURES[i]
+                                    let act = (s.slip_feat_idx % domain.CORE_FEATURES.len()) == i
+                                    v.row("sf_$i", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, justify: .SpaceBetween, style: if act { opt_act_st } else { opt_st } }) { mut v =>
+                                        v.on_click(.SelectSlipFeat(i))
+                                        v.text("lbl", domain.feature_meta(f).label, if act { opt_act_t } else { opt_t })
+                                        if act { v.text("chk", "✓", opt_act_t) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
         }
     }
 }
@@ -2667,13 +3311,13 @@ pub fn draw_modal_overlay(s: AppState, p: Palette, mut v: ui.View<Msg>) {
         border: .Some(p.border_strong)
         border_w: 1.0
         radius: 16.0
-        pad: ui.Insets.all(22.0)
+        pad: ui.Insets.xy(20.0, 16.0)
         shadow_blur: 24.0
         shadow_dy: 8.0
         shadow_alpha: if p.dark { 0.48 } else { 0.16 }
     })
     let h2 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(17.0, ui.FACE_BOLD) })
-    let ipa_st = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(14.5, ui.FACE_MONO) })
+    let ipa_st = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(14.0, ui.FACE_MONO) })
     let muted = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(12.5, ui.FACE_REGULAR) })
     let sub = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(12.5, ui.FACE_REGULAR) })
     let pri_box = v.style(btn_primary_style(p))
@@ -2687,7 +3331,7 @@ pub fn draw_modal_overlay(s: AppState, p: Palette, mut v: ui.View<Msg>) {
 
     v.col("modal_bg", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, pad: ui.Insets.xy(if is_narrow { 14.0 } else { 0.0 }, 0.0), style: backdrop_st }) { mut v =>
       v.key(.Escape, ui.Mods {}, .HandleEscape)
-      v.col("modal_ov", ui.Box { w: ov_w, gap: 12.0, style: ov_st }) { mut v =>
+      v.col("modal_ov", ui.Box { w: ov_w, gap: 8.0, style: ov_st }) { mut v =>
         v.describe_dialog()
         match s.modal {
             .Guide => {
@@ -2731,10 +3375,28 @@ pub fn draw_modal_overlay(s: AppState, p: Palette, mut v: ui.View<Msg>) {
                     v.text("wp_miss", "No exact UK IPA entry found for \"$wkey\".", muted)
                 }
                 let ex_cnt = phonetics.find_spoken_examples(s.corpus, wkey).exact_indices.len()
-                v.row("wp_act", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
-                    ui_btn(mut v, "wp_sl", "+ Log Slip", .Fixed(104.0), .Fixed(34.0), warm_box, warm_txt, .OpenSlipForWord(wkey.clone()))
+                v.row("wp_act", ui.Box { w: .Fill, gap: 8.0, pad: ui.Insets { left: 0.0, top: 4.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                    v.row("wp_sl", ui.Box { w: .Hug, h: .Fixed(34.0), align: .Center, justify: .Center, gap: 6.0, style: warm_box }) { mut v =>
+                        v.on_click(.OpenSlipForWord(wkey.clone()))
+                        v.canvas_static("al_ic", ui.Size { w: 14.0, h: 14.0 }) { mut c =>
+                            let st = ui.canvas.StrokeStyle { width: 1.45, ink: ui.Color.srgb(255u8, 255u8, 255u8, 1.0), caps: ui.CAP_ROUND }
+                            c.ring(ui.canvas.Pt.new(7.0, 7.0), 5.4, 0.0, 6.283185, 1.0, st)
+                            c.line(ui.canvas.Pt.new(7.0, 4.1), ui.canvas.Pt.new(7.0, 7.6), st)
+                            c.line(ui.canvas.Pt.new(7.0, 9.7), ui.canvas.Pt.new(7.0, 10.0), st)
+                        }
+                        v.text("lbl", "+ Log Slip", warm_txt)
+                    }
                     v.space()
-                    ui_btn(mut v, "wp_go", if ex_cnt > 0 { "Open in Dictionary ($ex_cnt)" } else { "Open in Dictionary" }, .Fixed(196.0), .Fixed(34.0), pri_box, pri_txt, .SelectDictWord(wkey.clone()))
+                    let go_lbl = if ex_cnt > 0 {
+                        "Open in Dictionary ($ex_cnt clip${if ex_cnt == 1 { "" } else { "s" }}) →"
+                    } else {
+                        "Open in Dictionary →"
+                    }
+                    v.row("wp_go", ui.Box { w: .Hug, h: .Fixed(34.0), align: .Center, justify: .Center, gap: 6.0, style: pri_box }) { mut v =>
+                        v.on_click(.SelectDictWord(wkey.clone()))
+                        draw_icon(mut v, "bk_ic", .Dictionary, 13.5, p.accent_ink)
+                        v.text("lbl", go_lbl, pri_txt)
+                    }
                 }
             }
             _ => {}

@@ -8,7 +8,7 @@ Package {
         Dep { name: "domain" },
         Dep { name: "phonetics", caps: [.Fs] },
         Dep { name: "storage", caps: [.Fs, .Clock, .Env, .Stdio] },
-        Dep { name: "ai", caps: [.Process, .Fs, .Clock, .Env] },
+        Dep { name: "ai", caps: [.Process, .Fs, .Clock] },
         Dep { name: "media", caps: [.Process, .Fs, .Clock], allow_ffi: true },
         Dep { name: "sync", caps: [.Process, .Fs, .Clock, .Env, .Stdio] },
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },

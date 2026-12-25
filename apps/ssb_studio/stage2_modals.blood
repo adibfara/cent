@@ -134,7 +134,6 @@ priv fn s2m_is_punct(s: str) -> bool {
 
 priv fn s2m_source_badge_colors(p: Palette, source: str) -> (ui.Color, ui.Color) {
     if source == "Saved locally" { (p.accent_soft, p.accent_primary) }
-    else if source == "From environment" { (p.grade_clean_bg, p.grade_clean_ink) }
     else if source == "Default" { (p.bg_subtle, p.ink_secondary) }
     else { (p.accent_warm_soft, p.accent_warm) }
 }
@@ -274,6 +273,17 @@ priv fn s2m_speech_tab_rich(
     }
 }
 
+priv fn s2m_slip_count(slips: [domain.LoggedSlip], word: str) -> i64 {
+    let target = word.trim()
+    if target.is_empty() { return 1 }
+    for sl in slips {
+        if sl.word_or_phrase.trim() == target {
+            return if sl.count > 0 { sl.count } else { 1 }
+        }
+    }
+    1
+}
+
 priv fn s2m_draw_slip_chip(
     mut v: ui.View<Msg>,
     key: str,
@@ -282,36 +292,33 @@ priv fn s2m_draw_slip_chip(
     p: Palette,
 ) {
     let chip_st = v.style(ui.Style {
-        bg: .Some(if selected { p.accent_warm_soft } else { p.bg_subtle })
-        hover_bg: .Some(if selected { p.accent_warm_soft } else { p.bg_hover })
-        border: .Some(if selected { p.accent_warm } else { p.border_subtle })
+        bg: .Some(if selected { p.accent_primary } else { p.bg_subtle })
+        hover_bg: .Some(if selected { p.accent_hover } else { p.bg_hover })
+        border: .Some(if selected { p.accent_primary } else { p.border_subtle })
         border_w: 1.0
         radius: 999.0
-        pad: ui.Insets.xy(6.0, 0.0)
+        pad: ui.Insets.xy(11.0, 0.0)
     })
     let chip_txt = v.style(ui.Style {
-        color: .Some(if selected { p.accent_warm } else { p.ink_secondary })
-        font: ui.Font.sized(11.0, if selected { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })
+        color: .Some(if selected { p.accent_ink } else { p.ink_secondary })
+        font: ui.Font.sized(11.5, if selected { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })
     })
     let lbl = domain.feature_meta(feat).label
-    let short_lbl = s2m_truncate(lbl, 15)
-    s2m_btn(mut v, key, short_lbl, .Fill, .Fixed(30.0), chip_st, chip_txt, .ToggleSlipFeat(feat))
+    s2m_btn(mut v, key, lbl, .Hug, .Fixed(28.0), chip_st, chip_txt, .ToggleSlipFeat(feat))
 }
 
 /// 2.3 Upgraded AI Settings modal (API key, source badge, 3 Gemini model overrides, in-flight cancel, resume hint).
 pub fn draw_stage2_ai_settings_modal(s: AppState, p: Palette, mut v: ui.View<Msg>) {
-    let cfg = ai.resolve_ai_config_with_env(s.snap.preferences, "", "", "", "")
+    let cfg = ai.resolve_ai_config(s.snap.preferences)
     let key_source = ai.api_key_source_label_for(cfg)
     let (kbg, kfg) = s2m_source_badge_colors(p, key_source)
-    let primary_src = ai.model_source_label(cfg.model_from_env, s.model_id_draft, ai.DEFAULT_GEMINI_MODEL)
-    let eval_src = ai.model_source_label(cfg.eval_model_from_env, s.eval_model_id_draft, ai.DEFAULT_GEMINI_EVALUATION_MODEL)
-    let trans_src = ai.model_source_label(cfg.transcription_model_from_env, s.transcription_model_id_draft, ai.DEFAULT_GEMINI_TRANSCRIPTION_MODEL)
+    let primary_src = ai.model_source_label(s.model_id_draft, ai.DEFAULT_GEMINI_MODEL)
+    let eval_src = ai.model_source_label(s.eval_model_id_draft, ai.DEFAULT_GEMINI_EVALUATION_MODEL)
+    let trans_src = ai.model_source_label(s.transcription_model_id_draft, ai.DEFAULT_GEMINI_TRANSCRIPTION_MODEL)
 
     let backdrop_st = v.style(s2m_backdrop_style(p))
     let ov_st = v.style(s2m_card_style(p))
-    let sub_st = v.style(subcard_style(p))
     let h2 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(18.0, ui.FACE_BOLD) })
-    let sec_lbl = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD) })
     let muted = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
     let note_st = v.style(ui.Style { color: .Some(p.accent_primary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) })
     let def_st = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.0, ui.FACE_MONO) })
@@ -320,10 +327,26 @@ pub fn draw_stage2_ai_settings_modal(s: AppState, p: Palette, mut v: ui.View<Msg
     let (tbg, tfg) = s2m_source_badge_colors(p, trans_src)
     let lbl_st = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
     let pri_box = v.style(btn_primary_style(p))
-    let pri_txt = v.style(ui.Style { color: .Some(p.accent_ink), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
+    let pri_txt = v.style(ui.Style { color: .Some(p.accent_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
     let sec_box = v.style(btn_secondary_style(p))
-    let sec_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.5, ui.FACE_MEDIUM) })
+    let sec_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) })
+    let ghost_box = v.style(btn_ghost_style(p))
+    let ghost_txt = v.style(ui.Style { color: .Some(p.ink_muted), hover_color: .Some(p.ink_primary), font: ui.Font.sized(11.5, ui.FACE_MEDIUM) })
     let inp_st = v.style(input_style(p))
+    let inp_inner_st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        color: .Some(p.ink_primary)
+        pad: ui.Insets.xy(10.0, 0.0)
+        font: ui.Font.sized(13.0, ui.FACE_REGULAR)
+    })
+    let inp_shell_st = v.style(ui.Style {
+        bg: .Some(p.bg_subtle)
+        border: .Some(p.border_strong)
+        hover_border: .Some(p.ink_muted)
+        border_w: 1.0
+        radius: 10.0
+        pad: ui.Insets.xy(4.0, 0.0)
+    })
     let warn_banner_st = v.style(ui.Style {
         bg: .Some(p.accent_warm_soft)
         border: .Some(p.accent_warm)
@@ -337,9 +360,10 @@ pub fn draw_stage2_ai_settings_modal(s: AppState, p: Palette, mut v: ui.View<Msg
 
     v.col("s2_ai_bg", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: backdrop_st }) { mut v =>
         v.key(.Escape, ui.Mods {}, .HandleEscape)
-        v.col("s2_ai_ov", ui.Box { w: .Fixed(540.0), gap: 12.0, style: ov_st }) { mut v =>
-            v.col("ai_hd_wrap", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
-                v.row("ai_hd", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, gap: 8.0 }) { mut v =>
+        v.col("s2_ai_ov", ui.Box { w: .Fixed(500.0), gap: 12.0, style: ov_st }) { mut v =>
+            v.col("ai_hd_wrap", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                v.row("ai_hd", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, gap: 8.0 }) { mut v =>
+                    icon_sparkles(mut v, "ai_ic", 16.0, p.accent_primary)
                     v.text("m_t", "AI Speech Analysis (Gemini)", h2)
                     s2m_pill(mut v, "ai_src", key_source, kbg, kfg)
                     v.space()
@@ -348,14 +372,12 @@ pub fn draw_stage2_ai_settings_modal(s: AppState, p: Palette, mut v: ui.View<Msg
                 v.text("ai_sub", "Configure your local Gemini API key and model IDs.", muted)
             }
 
-            s2m_divider(mut v, "ai_div_1", p)
-
-            // API Key input + Show/Hide toggle
-            v.col("ai_key_sec", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
-                s2m_field_label(mut v, "ai_kl", "GEMINI API KEY", if cfg.api_key.is_empty() { "Not set" } else { "Ready" }, p)
-                v.row("ai_key_row", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, gap: 8.0 }) { mut v =>
+            // API Key input with integrated Show/Hide toggle inside the bordered container
+            v.col("ai_key_sec", ui.Box { w: .Fill, gap: 5.0 }) { mut v =>
+                s2m_field_label(mut v, "ai_kl", "Gemini API Key", if cfg.api_key.is_empty() { "Not set" } else { "Ready" }, p)
+                v.row("ai_key_row", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, gap: 4.0, style: inp_shell_st }) { mut v =>
                     if s.show_api_key {
-                        v.field("m_key", "AIza...", s.api_key_draft, ui.FieldSpec { w: .Fill, h: .Fixed(38.0), style: inp_st }, { move k => Msg.SetApiKeyDraft(move k) })
+                        v.field("m_key", "AIza...", s.api_key_draft, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: inp_inner_st }, { move k => Msg.SetApiKeyDraft(move k) })
                     } else {
                         let key_len = s.api_key_draft.len()
                         let dots = ""
@@ -363,86 +385,86 @@ pub fn draw_stage2_ai_settings_modal(s: AppState, p: Palette, mut v: ui.View<Msg
                             let cap: u64 = if key_len > 30 { 30 } else { key_len }
                             for _ in 0..cap { dots.push("•") }
                         }
-                        let disp = if dots.is_empty() { "AIza... (click Show to edit)" } else { dots }
+                        let disp = if dots.is_empty() { "AIza..." } else { dots }
                         let mask_txt_st = v.style(ui.Style {
                             color: .Some(if key_len == 0 { p.ink_muted } else { p.ink_primary })
-                            font: ui.Font.sized(13.5, ui.FACE_MONO)
+                            font: ui.Font.sized(13.0, ui.FACE_MONO)
                         })
-                        v.row("m_key_mask", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, style: inp_st }) { mut v =>
+                        v.row("m_key_mask", ui.Box { w: .Fill, h: .Fixed(34.0), align: .Center, style: inp_inner_st }) { mut v =>
                             v.on_click(.ToggleShowApiKey)
                             v.text("m_key_dots", disp, mask_txt_st)
                         }
                     }
-                    s2m_btn(mut v, "m_key_tog", if s.show_api_key { "Hide" } else { "Show" }, .Fixed(68.0), .Fixed(38.0), sec_box, sec_txt, .ToggleShowApiKey)
+                    s2m_btn(mut v, "m_key_tog", if s.show_api_key { "Hide" } else { "Show" }, .Fixed(54.0), .Fixed(28.0), ghost_box, ghost_txt, .ToggleShowApiKey)
                 }
             }
 
-            // Model overrides
-            v.col("ai_models", ui.Box { w: .Fill, gap: 10.0, style: sub_st }) { mut v =>
-                v.row("ai_mh", ui.Box { w: .Fill, h: .Fixed(26.0), align: .Center, gap: 8.0 }) { mut v =>
-                    v.text("ml_hd", "MODEL OVERRIDES", sec_lbl)
+            s2m_divider(mut v, "ai_div_1", p)
+
+            // Flattened model override fields (no heavy nested container box)
+            v.col("ai_models", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
+                v.row("ai_mh", ui.Box { w: .Fill, h: .Fixed(22.0), align: .Center, gap: 8.0 }) { mut v =>
+                    v.text("ml_hd", "Model overrides", muted)
                     v.space()
-                    s2m_btn(mut v, "ai_rst_all", "Reset all defaults", .Fixed(134.0), .Fixed(26.0), sec_box, sec_txt, .ResetModelDraft(3))
+                    s2m_btn(mut v, "ai_rst_all", "Reset defaults", .Fixed(98.0), .Fixed(22.0), ghost_box, ghost_txt, .ResetModelDraft(3))
                 }
-                v.col("ai_m1", ui.Box { w: .Fill, gap: 5.0 }) { mut v =>
-                    v.row("mh", ui.Box { w: .Fill, h: .Fixed(22.0), align: .Center, gap: 8.0 }) { mut v =>
+                v.col("ai_m1", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+                    v.row("mh", ui.Box { w: .Fill, h: .Fixed(20.0), align: .Center, gap: 8.0 }) { mut v =>
                         v.text("ml", "Model ID", lbl_st)
                         s2m_pill(mut v, "msb", primary_src, pbg, pfg)
                         v.space()
                         v.text("md", ai.DEFAULT_GEMINI_MODEL, def_st)
+                        s2m_btn(mut v, "mr", "Reset", .Fixed(46.0), .Fixed(20.0), ghost_box, ghost_txt, .ResetModelDraft(0))
                     }
-                    v.row("mi", ui.Box { w: .Fill, h: .Fixed(36.0), align: .Center, gap: 8.0 }) { mut v =>
-                        v.field("mf", ai.DEFAULT_GEMINI_MODEL, s.model_id_draft, ui.FieldSpec { w: .Fill, h: .Fixed(36.0), style: inp_st }, { move m => Msg.SetModelIdDraft(move m) })
-                        s2m_btn(mut v, "mr", "Reset", .Fixed(68.0), .Fixed(36.0), sec_box, sec_txt, .ResetModelDraft(0))
-                    }
+                    v.field("mf", ai.DEFAULT_GEMINI_MODEL, s.model_id_draft, ui.FieldSpec { w: .Fill, h: .Fixed(36.0), style: inp_st }, { move m => Msg.SetModelIdDraft(move m) })
                 }
-                v.col("ai_m2", ui.Box { w: .Fill, gap: 5.0 }) { mut v =>
-                    v.row("mh", ui.Box { w: .Fill, h: .Fixed(22.0), align: .Center, gap: 8.0 }) { mut v =>
+                v.col("ai_m2", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+                    v.row("mh", ui.Box { w: .Fill, h: .Fixed(20.0), align: .Center, gap: 8.0 }) { mut v =>
                         v.text("ml", "Evaluation Model ID", lbl_st)
                         s2m_pill(mut v, "msb", eval_src, ebg, efg)
                         v.space()
                         v.text("md", ai.DEFAULT_GEMINI_EVALUATION_MODEL, def_st)
+                        s2m_btn(mut v, "mr", "Reset", .Fixed(46.0), .Fixed(20.0), ghost_box, ghost_txt, .ResetModelDraft(1))
                     }
-                    v.row("mi", ui.Box { w: .Fill, h: .Fixed(36.0), align: .Center, gap: 8.0 }) { mut v =>
-                        v.field("mf", ai.DEFAULT_GEMINI_EVALUATION_MODEL, s.eval_model_id_draft, ui.FieldSpec { w: .Fill, h: .Fixed(36.0), style: inp_st }, { move m => Msg.SetEvalModelIdDraft(move m) })
-                        s2m_btn(mut v, "mr", "Reset", .Fixed(68.0), .Fixed(36.0), sec_box, sec_txt, .ResetModelDraft(1))
-                    }
+                    v.field("mf", ai.DEFAULT_GEMINI_EVALUATION_MODEL, s.eval_model_id_draft, ui.FieldSpec { w: .Fill, h: .Fixed(36.0), style: inp_st }, { move m => Msg.SetEvalModelIdDraft(move m) })
                 }
-                v.col("ai_m3", ui.Box { w: .Fill, gap: 5.0 }) { mut v =>
-                    v.row("mh", ui.Box { w: .Fill, h: .Fixed(22.0), align: .Center, gap: 8.0 }) { mut v =>
+                v.col("ai_m3", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+                    v.row("mh", ui.Box { w: .Fill, h: .Fixed(20.0), align: .Center, gap: 8.0 }) { mut v =>
                         v.text("ml", "Transcription Model ID", lbl_st)
                         s2m_pill(mut v, "msb", trans_src, tbg, tfg)
                         v.space()
                         v.text("md", ai.DEFAULT_GEMINI_TRANSCRIPTION_MODEL, def_st)
+                        s2m_btn(mut v, "mr", "Reset", .Fixed(46.0), .Fixed(20.0), ghost_box, ghost_txt, .ResetModelDraft(2))
                     }
-                    v.row("mi", ui.Box { w: .Fill, h: .Fixed(36.0), align: .Center, gap: 8.0 }) { mut v =>
-                        v.field("mf", ai.DEFAULT_GEMINI_TRANSCRIPTION_MODEL, s.transcription_model_id_draft, ui.FieldSpec { w: .Fill, h: .Fixed(36.0), style: inp_st }, { move m => Msg.SetTranscriptionModelIdDraft(move m) })
-                        s2m_btn(mut v, "mr", "Reset", .Fixed(68.0), .Fixed(36.0), sec_box, sec_txt, .ResetModelDraft(2))
-                    }
+                    v.field("mf", ai.DEFAULT_GEMINI_TRANSCRIPTION_MODEL, s.transcription_model_id_draft, ui.FieldSpec { w: .Fill, h: .Fixed(36.0), style: inp_st }, { move m => Msg.SetTranscriptionModelIdDraft(move m) })
                 }
             }
 
             // Reserved fixed-height status slot prevents CLS across in-flight / pending / idle states.
             if s.http_job_id > 0 {
-                v.row("ai_status_slot", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, gap: 8.0, style: warn_banner_st }) { mut v =>
+                v.row("ai_status_slot", ui.Box { w: .Fill, h: .Fixed(34.0), align: .Center, gap: 8.0, style: warn_banner_st }) { mut v =>
                     v.text("ai_inf_t", "AI request in progress.", warn_txt_st)
                     v.space()
-                    s2m_btn(mut v, "ai_cancel_job", "Cancel request", .Fixed(124.0), .Fixed(26.0), warm_box, warm_txt, .CancelHttpJob)
+                    s2m_btn(mut v, "ai_cancel_job", "Cancel request", .Fixed(116.0), .Fixed(24.0), warm_box, warm_txt, .CancelHttpJob)
                 }
             } else if s.pending_ai_action > 0 {
-                v.row("ai_status_slot", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center }) { mut v =>
+                v.row("ai_status_slot", ui.Box { w: .Fill, h: .Fixed(24.0), align: .Center }) { mut v =>
                     v.text("ai_pend_t", "Save an API key to automatically resume your pending request.", note_st)
                 }
             } else {
-                v.row("ai_status_slot", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center }) { mut v =>
+                v.row("ai_status_slot", ui.Box { w: .Fill, h: .Fixed(24.0), align: .Center }) { mut v =>
                     v.text("ai_local_t", "Stored locally on this device only — never synced to Firebase.", muted)
                 }
             }
 
-            v.row("ai_foot", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, gap: 8.0 }) { mut v =>
+            v.row("ai_foot", ui.Box { w: .Fill, h: .Fixed(36.0), align: .Center, gap: 8.0 }) { mut v =>
                 v.space()
-                s2m_btn(mut v, "m_close", "Close", .Fixed(84.0), .Fixed(36.0), sec_box, sec_txt, .CloseModal)
-                s2m_btn(mut v, "m_save", "Save AI Settings", .Fixed(148.0), .Fixed(36.0), pri_box, pri_txt, .SaveAiSettings)
+                s2m_btn(mut v, "m_close", "Close", .Fixed(78.0), .Fixed(34.0), sec_box, sec_txt, .CloseModal)
+                v.row("m_save", ui.Box { w: .Fixed(158.0), h: .Fixed(34.0), align: .Center, justify: .Center, gap: 6.0, style: pri_box }) { mut v =>
+                    v.on_click(.SaveAiSettings)
+                    icon_sparkles(mut v, "sv_ic", 14.0, p.accent_ink)
+                    v.text("lbl", "Save AI Settings", pri_txt)
+                }
             }
         }
     }
@@ -450,7 +472,7 @@ pub fn draw_stage2_ai_settings_modal(s: AppState, p: Palette, mut v: ui.View<Msg
 
 /// 2.4 Upgraded Account Sync modal (11-table status, conflict resolver, email/password, Google OAuth, refresh token, AI link, JSON backup).
 pub fn draw_stage2_account_sync_modal(s: AppState, p: Palette, mut v: ui.View<Msg>) {
-    let cfg = ai.resolve_ai_config_with_env(s.snap.preferences, "", "", "", "")
+    let cfg = ai.resolve_ai_config(s.snap.preferences)
     let key_source = ai.api_key_source_label_for(cfg)
     let (kbg, kfg) = s2m_source_badge_colors(p, key_source)
     let backdrop_st = v.style(s2m_backdrop_style(p))
@@ -460,7 +482,7 @@ pub fn draw_stage2_account_sync_modal(s: AppState, p: Palette, mut v: ui.View<Ms
         border: .Some(p.border_subtle)
         border_w: 1.0
         radius: 12.0
-        pad: ui.Insets.xy(12.0, 10.0)
+        pad: ui.Insets.xy(14.0, 12.0)
         clip_children: true
     })
     let conflict_st = v.style(ui.Style {
@@ -480,35 +502,42 @@ pub fn draw_stage2_account_sync_modal(s: AppState, p: Palette, mut v: ui.View<Ms
     })
     let h2 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(18.0, ui.FACE_BOLD) })
     let sec_lbl = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD) })
-    let fl_st = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD) })
     let lbl_st = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
     let conflict_hd = v.style(ui.Style { color: .Some(p.grade_shaky_ink), font: ui.Font.sized(13.0, ui.FACE_BOLD) })
     let conflict_tx = v.style(ui.Style { color: .Some(p.grade_shaky_ink), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
     let muted = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(11.5, ui.FACE_REGULAR) })
     let body_st = v.style(ui.Style { color: .Some(p.ink_secondary), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
     let pri_box = v.style(btn_primary_style(p))
-    let pri_txt = v.style(ui.Style { color: .Some(p.accent_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+    let pri_txt = v.style(ui.Style { color: .Some(p.accent_ink), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
     let sec_box = v.style(btn_secondary_style(p))
-    let sec_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) })
+    let sec_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(11.5, ui.FACE_MEDIUM) })
     let warm_box = v.style(btn_warm_style(p))
-    let warm_txt = v.style(ui.Style { color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
-    let inp_st = v.style(input_style(p))
-    let (sbg, sfg) = s2m_sync_badge_colors(p, s.sync_status)
+    let warm_txt = v.style(ui.Style { color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)), font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD) })
+    let inp_st = v.style(ui.Style {
+        bg: .Some(p.bg_subtle)
+        border: .Some(p.border_strong)
+        hover_border: .Some(p.ink_muted)
+        pressed_border: .Some(p.focus_ring)
+        border_w: 1.0
+        color: .Some(p.ink_primary)
+        radius: 9.0
+        pad: ui.Insets.xy(10.0, 5.0)
+        font: ui.Font.sized(12.0, ui.FACE_REGULAR)
+    })
+    let (_, sfg) = s2m_sync_badge_colors(p, s.sync_status)
     let dot_st = v.style(ui.Style { bg: .Some(sfg), radius: 999.0 })
 
     v.col("s2_sy_bg", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: backdrop_st }) { mut v =>
         v.key(.Escape, ui.Mods {}, .HandleEscape)
-        v.col("s2_sy_ov", ui.Box { w: .Fixed(560.0), gap: 10.0, style: ov_st }) { mut v =>
-            // Header: title, live sync badge, table coverage, fixed close button, subtitle
-            v.col("sy_hd_wrap", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
-                v.row("sy_hd", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, gap: 8.0 }) { mut v =>
+        v.col("s2_sy_ov", ui.Box { w: .Fixed(480.0), gap: 12.0, style: ov_st }) { mut v =>
+            // Clean header without Local only / 11 tables clutter pills
+            v.col("sy_hd_wrap", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                v.row("sy_hd", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, gap: 8.0 }) { mut v =>
                     v.text("m_t", "Cloud Sync & Account", h2)
-                    s2m_pill(mut v, "sy_badge", s.sync_status.label(), sbg, sfg)
-                    s2m_pill(mut v, "sy_tbl", "11 tables", p.bg_subtle, p.ink_secondary)
                     v.space()
                     s2m_close_btn(mut v, "m_close", p, .CloseModal)
                 }
-                v.text("sy_sub", "Optional cloud backup for progress, clips, slips, recordings, and settings.", muted)
+                v.text("sy_sub", "Optional Google backup for progress, clips, slips, recordings, and settings.", muted)
             }
 
             // Conflict Resolution panel
@@ -528,10 +557,10 @@ pub fn draw_stage2_account_sync_modal(s: AppState, p: Palette, mut v: ui.View<Ms
                             }
                         }
                     }
-                    v.row("cf_btns", ui.Box { w: .Fill, h: .Fixed(34.0), align: .Center, gap: 8.0 }) { mut v =>
-                        s2m_btn(mut v, "cf_merge", "Merge", .Fill, .Fixed(34.0), pri_box, pri_txt, .ResolveSyncConflict(.Merge))
-                        s2m_btn(mut v, "cf_local", "Keep Local", .Fill, .Fixed(34.0), sec_box, sec_txt, .ResolveSyncConflict(.KeepLocal))
-                        s2m_btn(mut v, "cf_cloud", "Keep Cloud", .Fill, .Fixed(34.0), sec_box, sec_txt, .ResolveSyncConflict(.KeepCloud))
+                    v.row("cf_btns", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, gap: 8.0 }) { mut v =>
+                        s2m_btn(mut v, "cf_merge", "Merge", .Fill, .Fixed(32.0), pri_box, pri_txt, .ResolveSyncConflict(.Merge))
+                        s2m_btn(mut v, "cf_local", "Keep Local", .Fill, .Fixed(32.0), sec_box, sec_txt, .ResolveSyncConflict(.KeepLocal))
+                        s2m_btn(mut v, "cf_cloud", "Keep Cloud", .Fill, .Fixed(32.0), sec_box, sec_txt, .ResolveSyncConflict(.KeepCloud))
                     }
                 }
             }
@@ -539,104 +568,85 @@ pub fn draw_stage2_account_sync_modal(s: AppState, p: Palette, mut v: ui.View<Ms
             if !s.sync_uid.is_empty() {
                 // Signed-in view
                 let acct_disp = if s.sync_email.is_empty() { s.sync_uid.clone() } else { s.sync_email.clone() }
-                v.col("sy_signed", ui.Box { w: .Fill, gap: 10.0, style: sub_st }) { mut v =>
-                    v.row("sy_acct_r", ui.Box { w: .Fill, h: .Fixed(22.0), align: .Center, gap: 8.0 }) { mut v =>
+                v.col("sy_signed", ui.Box { w: .Fill, gap: 8.0, style: sub_st }) { mut v =>
+                    v.row("sy_acct_r", ui.Box { w: .Fill, h: .Fixed(22.0), align: .Center, gap: 6.0 }) { mut v =>
                         v.text("sy_acct_lbl", "Signed in as", muted)
                         v.text("sy_acct_em", acct_disp, lbl_st)
                         v.space()
                     }
                     v.text("sy_uid_t", "UID: ${s.sync_uid}", muted)
-                    v.row("sy_act_r", ui.Box { w: .Fill, h: .Fixed(34.0), align: .Center, gap: 8.0 }) { mut v =>
-                        s2m_btn(mut v, "sy_pull", "Sync Now", .Fixed(104.0), .Fixed(34.0), pri_box, pri_txt, .PullCloudSync)
-                        s2m_btn(mut v, "sy_push", "Push All 11 Tables", .Fixed(148.0), .Fixed(34.0), sec_box, sec_txt, .SyncNow)
+                    v.row("sy_act_r", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, gap: 8.0 }) { mut v =>
+                        s2m_btn(mut v, "sy_pull", "Sync Now", .Fixed(96.0), .Fixed(32.0), pri_box, pri_txt, .PullCloudSync)
+                        s2m_btn(mut v, "sy_push", "Push All", .Fixed(88.0), .Fixed(32.0), sec_box, sec_txt, .SyncNow)
                         v.space()
-                        s2m_btn(mut v, "sy_out", "Sign Out", .Fixed(84.0), .Fixed(34.0), sec_box, sec_txt, .SignOutSync)
+                        s2m_btn(mut v, "sy_out", "Sign Out", .Fixed(78.0), .Fixed(32.0), sec_box, sec_txt, .SignOutSync)
                     }
                 }
             } else {
-                // Local-first explanation card
+                // Single clean Local-first card + full-width teal Continue with Google button
                 v.col("sy_intro", ui.Box { w: .Fill, gap: 4.0, style: sub_st }) { mut v =>
-                    v.text("sy_in_t", "Local-first, optional cloud backup", lbl_st)
-                    v.text("sy_in_d", "Practice history, SRS intervals, clips, slips, and settings stay local. Sign in anytime to sync with Firebase.", body_st)
+                    v.row("sy_in_hd", ui.Box { w: .Fill, h: .Fixed(20.0), align: .Center, gap: 7.0 }) { mut v =>
+                        icon_cloud(mut v, "sy_ic", 15.0, p.accent_primary)
+                        v.text("sy_in_t", "Local-first, optional cloud backup", lbl_st)
+                    }
+                    v.text("sy_in_d", "Practice history, SRS intervals, clips, slips, and settings stay saved locally. Sign in with Google anytime to sync to Firebase.", body_st)
                 }
 
-                // Signed-out view: Google OAuth + Email/Password + Refresh Token
-                v.col("sy_oauth_box", ui.Box { w: .Fill, gap: 6.0, style: sub_st }) { mut v =>
-                    v.row("sy_oa_hd", ui.Box { w: .Fill, h: .Fixed(28.0), align: .Center, gap: 8.0 }) { mut v =>
-                        v.text("sy_oa_h", "GOOGLE OAUTH", sec_lbl)
-                        v.space()
-                        s2m_btn(mut v, "sy_oa_open", "Continue with Google", .Fixed(164.0), .Fixed(28.0), pri_box, pri_txt, .StartGoogleOAuth)
-                    }
-                    v.field("sy_oauth", "Paste Google redirect URL or token", s.sync_oauth_token_draft, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: inp_st }, { move t => Msg.SetSyncOAuthTokenDraft(move t) })
-                    v.row("sy_oa_act", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center }) { mut v =>
-                        v.text("sy_oa_hint", "After signing in, paste the redirect URL above.", muted)
-                        v.space()
-                        s2m_btn(mut v, "sy_oa_sub", "Complete Sign-In", .Fixed(140.0), .Fixed(30.0), sec_box, sec_txt, .SubmitGoogleOAuthToken)
-                    }
+                v.row("sy_oa_open", ui.Box { w: .Fill, h: .Fixed(40.0), align: .Center, justify: .Center, gap: 8.0, style: pri_box }) { mut v =>
+                    v.on_click(.StartGoogleOAuth)
+                    icon_cloud(mut v, "oa_ic", 16.0, p.accent_ink)
+                    v.text("lbl", "Continue with Google", pri_txt)
                 }
 
-                v.col("sy_ep_box", ui.Box { w: .Fill, gap: 6.0, style: sub_st }) { mut v =>
-                    v.text("sy_ep_h", "EMAIL & PASSWORD", sec_lbl)
-                    v.row("sy_ep_lbls", ui.Box { w: .Fill, h: .Fixed(15.0), gap: 8.0 }) { mut v =>
-                        v.row("sy_el", ui.Box { w: .Fill }) { mut v => v.text("el", "Email", fl_st) }
-                        v.row("sy_pl", ui.Box { w: .Fill }) { mut v => v.text("pl", "Password", fl_st) }
+                // Compact manual/fallback sign-in rows
+                v.col("sy_fallbacks", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                    v.row("sy_oa_row", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, gap: 6.0 }) { mut v =>
+                        v.field("sy_oauth", "Paste Google redirect URL or token", s.sync_oauth_token_draft, ui.FieldSpec { w: .Fill, h: .Fixed(30.0), style: inp_st }, { move t => Msg.SetSyncOAuthTokenDraft(move t) })
+                        s2m_btn(mut v, "sy_oa_sub", "Complete", .Fixed(80.0), .Fixed(30.0), sec_box, sec_txt, .SubmitGoogleOAuthToken)
                     }
-                    v.row("sy_ep_fields", ui.Box { w: .Fill, h: .Fixed(34.0), align: .Center, gap: 8.0 }) { mut v =>
-                        v.field("sy_em", "you@example.com", s.sync_email_draft, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: inp_st }, { move e => Msg.SetSyncEmailDraft(move e) })
-                        v.field("sy_pw", "Password", s.sync_pass_draft, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: inp_st }, { move pw => Msg.SetSyncPassDraft(move pw) })
+                    v.row("sy_ep_fields", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, gap: 6.0 }) { mut v =>
+                        v.field("sy_em", "Email", s.sync_email_draft, ui.FieldSpec { w: .Fill, h: .Fixed(30.0), style: inp_st }, { move e => Msg.SetSyncEmailDraft(move e) })
+                        v.field("sy_pw", "Password", s.sync_pass_draft, ui.FieldSpec { w: .Fill, h: .Fixed(30.0), style: inp_st }, { move pw => Msg.SetSyncPassDraft(move pw) })
+                        s2m_btn(mut v, "sy_ep", if s.sync_busy { "..." } else { "Sign In" }, .Fixed(80.0), .Fixed(30.0), sec_box, sec_txt, .SignInEmailPassword)
                     }
-                    v.row("sy_ep_act", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, gap: 8.0 }) { mut v =>
-                        s2m_btn(mut v, "sy_ep", if s.sync_busy { "Signing in..." } else { "Sign In" }, .Fixed(112.0), .Fixed(32.0), pri_box, pri_txt, .SignInEmailPassword)
-                        v.space()
-                    }
-                }
-
-                v.col("sy_rt_box", ui.Box { w: .Fill, gap: 6.0, style: sub_st }) { mut v =>
-                    v.text("sy_rt_h", "REFRESH TOKEN", sec_lbl)
-                    v.row("sy_rt_row", ui.Box { w: .Fill, h: .Fixed(34.0), align: .Center, gap: 8.0 }) { mut v =>
-                        v.field("sy_tok", "Paste Firebase refresh token", s.sync_refresh_draft, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: inp_st }, { move t => Msg.SetSyncTokenDraft(move t) })
-                        s2m_btn(mut v, "sy_conn", "Connect", .Fixed(88.0), .Fixed(34.0), sec_box, sec_txt, .ConnectFirebaseSync)
+                    v.row("sy_rt_row", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, gap: 6.0 }) { mut v =>
+                        v.field("sy_tok", "Paste Firebase refresh token", s.sync_refresh_draft, ui.FieldSpec { w: .Fill, h: .Fixed(30.0), style: inp_st }, { move t => Msg.SetSyncTokenDraft(move t) })
+                        s2m_btn(mut v, "sy_conn", "Connect", .Fixed(80.0), .Fixed(30.0), sec_box, sec_txt, .ConnectFirebaseSync)
                     }
                 }
             }
 
-            // Live sync status indicator area (fixed height to avoid CLS)
-            v.row("sy_prog_r", ui.Box { w: .Fill, h: .Fixed(26.0), align: .Center, gap: 8.0 }) { mut v =>
-                v.rect("sy_dot", ui.Box { w: .Fixed(8.0), h: .Fixed(8.0), style: dot_st })
+            // Compact live sync status & auto-sync row
+            v.row("sy_prog_r", ui.Box { w: .Fill, h: .Fixed(24.0), align: .Center, gap: 8.0 }) { mut v =>
+                v.rect("sy_dot", ui.Box { w: .Fixed(7.0), h: .Fixed(7.0), style: dot_st })
                 if s.sync_busy {
-                    v.text("sy_busy_t", "Syncing across Firestore (11 tables)...", body_st)
+                    v.text("sy_busy_t", "Syncing across Firestore...", muted)
                     v.space()
-                    s2m_btn(mut v, "sy_cancel", "Cancel", .Fixed(72.0), .Fixed(24.0), warm_box, warm_txt, .CancelHttpJob)
+                    s2m_btn(mut v, "sy_cancel", "Cancel", .Fixed(64.0), .Fixed(24.0), warm_box, warm_txt, .CancelHttpJob)
                 } else {
-                    v.text("sy_idle_t", "Status: ${s.sync_status.label()} · Firebase project accent-11ce1", muted)
+                    v.text("sy_idle_t", "${s.sync_status.label()} · accent-11ce1", muted)
                     v.space()
                 }
                 let auto_lbl = if s.sync_poller.enabled { "Auto-Sync: On" } else { "Auto-Sync: Off" }
-                s2m_btn(mut v, "sy_auto_tog", auto_lbl, .Fixed(116.0), .Fixed(24.0), sec_box, sec_txt, .ToggleAutoSync)
+                s2m_btn(mut v, "sy_auto_tog", auto_lbl, .Fixed(104.0), .Fixed(24.0), sec_box, sec_txt, .ToggleAutoSync)
             }
 
             s2m_divider(mut v, "sy_div_ai", p)
 
-            // Integrated AI Settings quick-access section
-            v.row("sy_ai_row", ui.Box { w: .Fill, h: .Fixed(56.0), align: .Center, gap: 10.0, style: sub_st }) { mut v =>
-                v.col("sy_ai_info", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                    v.row("sy_ai_hd", ui.Box { w: .Fill, h: .Fixed(20.0), align: .Center, gap: 6.0 }) { mut v =>
-                        v.text("sy_ai_t", "AI Speech Analysis (Gemini)", lbl_st)
-                        s2m_pill(mut v, "sy_ai_p", key_source, kbg, kfg)
-                    }
-                    v.text("sy_ai_d", "Configure your local Gemini API key and model overrides.", muted)
-                }
-                s2m_btn(mut v, "sy_ai_btn", "AI Settings", .Fixed(104.0), .Fixed(32.0), sec_box, sec_txt, .OpenModal(.AiSettings))
+            // Compact AI Settings & local JSON backup rows
+            v.row("sy_ai_row", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, gap: 8.0 }) { mut v =>
+                icon_sparkles(mut v, "sy_ai_ic", 14.0, p.accent_primary)
+                v.text("sy_ai_t", "AI Speech Analysis", lbl_st)
+                s2m_pill(mut v, "sy_ai_p", key_source, kbg, kfg)
+                v.space()
+                s2m_btn(mut v, "sy_ai_btn", "AI Settings", .Fixed(92.0), .Fixed(28.0), sec_box, sec_txt, .OpenModal(.AiSettings))
             }
 
-            // Local JSON backup section
-            v.row("sy_bk_row", ui.Box { w: .Fill, h: .Fixed(56.0), align: .Center, gap: 8.0, style: sub_st }) { mut v =>
-                v.col("sy_bk_info", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                    v.text("sy_bk_h", "LOCAL BACKUP (JSON)", sec_lbl)
-                    v.text("sy_bk_p", s2m_truncate(s.backup_path, 34), muted)
-                }
-                s2m_btn(mut v, "m_exp", "Export JSON", .Fixed(102.0), .Fixed(32.0), sec_box, sec_txt, .ExportBackup)
-                s2m_btn(mut v, "m_imp", "Import JSON", .Fixed(102.0), .Fixed(32.0), sec_box, sec_txt, .ImportBackup)
+            v.row("sy_bk_row", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, gap: 6.0 }) { mut v =>
+                v.text("sy_bk_h", "Local backup", muted)
+                v.space()
+                s2m_btn(mut v, "m_exp", "Export JSON", .Fixed(90.0), .Fixed(28.0), sec_box, sec_txt, .ExportBackup)
+                s2m_btn(mut v, "m_imp", "Import JSON", .Fixed(90.0), .Fixed(28.0), sec_box, sec_txt, .ImportBackup)
             }
         }
     }
@@ -647,6 +657,22 @@ pub fn draw_stage2_log_slip_modal(s: AppState, p: Palette, mut v: ui.View<Msg>) 
     let backdrop_st = v.style(s2m_backdrop_style(p))
     let ov_st = v.style(s2m_card_style(p))
     let sub_st = v.style(subcard_style(p))
+    let clip_card_st = v.style(ui.Style {
+        bg: .Some(p.bg_subtle)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 12.0
+        pad: ui.Insets.xy(14.0, 12.0)
+        clip_children: true
+    })
+    let confirm_st = v.style(ui.Style {
+        bg: .Some(p.grade_clean_bg)
+        border: .Some(p.grade_clean_border)
+        border_w: 1.0
+        radius: 10.0
+        pad: ui.Insets.xy(12.0, 10.0)
+    })
+    let confirm_txt = v.style(ui.Style { color: .Some(p.grade_clean_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
     let h2 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(18.0, ui.FACE_BOLD) })
     let sec_lbl = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD) })
     let sp_st = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
@@ -658,27 +684,56 @@ pub fn draw_stage2_log_slip_modal(s: AppState, p: Palette, mut v: ui.View<Msg>) 
     let warm_txt = v.style(ui.Style { color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
     let sec_box = v.style(btn_secondary_style(p))
     let sec_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.5, ui.FACE_MEDIUM) })
+    let play_box = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        hover_bg: .Some(p.bg_hover)
+        border: .Some(p.border_strong)
+        border_w: 1.0
+        radius: 8.0
+        pad: ui.Insets.xy(8.0, 0.0)
+    })
+    let play_txt = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) })
     let ghost_box = v.style(btn_ghost_style(p))
     let cancel_txt = v.style(ui.Style { color: .Some(p.ink_secondary), hover_color: .Some(p.ink_primary), font: ui.Font.sized(13.0, ui.FACE_MEDIUM) })
     let inp_st = v.style(input_style(p))
+    let inp_focus_st = v.style(ui.Style {
+        bg: .Some(p.bg_subtle)
+        border: .Some(p.accent_primary)
+        hover_border: .Some(p.accent_primary)
+        pressed_border: .Some(p.accent_primary)
+        border_w: 1.5
+        color: .Some(p.ink_primary)
+        radius: 10.0
+        pad: ui.Insets.xy(12.0, 8.0)
+        font: ui.Font.sized(13.5, ui.FACE_REGULAR)
+    })
 
     v.col("s2_sl_bg", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: backdrop_st }) { mut v =>
         v.key(.Escape, ui.Mods {}, .HandleEscape)
         v.col("s2_sl_ov", ui.Box { w: .Fixed(504.0), gap: 14.0, style: ov_st }) { mut v =>
             if s.slip_just_submitted {
                 // Post-submit confirmation + up to 3 matching clips
+                let slip_count = s2m_slip_count(s.snap.slips, s.slip_submitted_word)
                 v.col("sl_ok_hd_wrap", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
-                    v.row("sl_ok_hd", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, gap: 8.0 }) { mut v =>
-                        s2m_pill(mut v, "sl_ok_b", "Logged", p.grade_clean_bg, p.grade_clean_ink)
-                        v.text("m_t", "Slip logged: ${s.slip_submitted_word}", h2)
+                    v.row("sl_ok_hd", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, gap: 8.0 }) { mut v =>
+                        v.text("m_t", "Slip Queued for Drill", h2)
                         v.space()
                         s2m_close_btn(mut v, "sl_x", p, .CloseModal)
                     }
-                    v.text("sl_ok_sub", "Review matching practice clips below or log another slip.", muted)
+                    v.text("sl_ok_sub", "Prioritized in your next practice queue and Slip Buster.", muted)
+                }
+
+                // Full-width subtle green confirmation banner
+                v.row("sl_ok_banner", ui.Box { w: .Fill, h: .Fixed(40.0), align: .Center, gap: 8.0, style: confirm_st }) { mut v =>
+                    icon_check(mut v, "sl_ok_ic", 14.0, p.grade_clean_ink)
+                    v.text("sl_ok_msg", "${s.slip_submitted_word} logged (${slip_count}×) and added to the front of your next queue.", confirm_txt)
                 }
 
                 let cap: u64 = if s.slip_matching_clip_ids.len() > 3 { 3 } else { s.slip_matching_clip_ids.len() }
-                v.text("sl_mc_hd", "MATCHING CLIPS ($cap)", sec_lbl)
+                v.row("sl_mc_hd_r", ui.Box { w: .Fill, h: .Fixed(18.0), align: .Center, gap: 6.0 }) { mut v =>
+                    icon_sparkles(mut v, "sl_mc_ic", 13.0, p.accent_primary)
+                    v.text("sl_mc_hd", "MATCHING CLIPS IN YOUR LIBRARY", sec_lbl)
+                }
                 if cap == 0 {
                     v.col("sl_mc_empty", ui.Box { w: .Fill, h: .Fixed(64.0), align: .Center, justify: .Center, style: sub_st }) { mut v =>
                         v.text("sl_mc_em", "No matching clips found yet — try adding one in Clipper.", muted)
@@ -689,16 +744,20 @@ pub fn draw_stage2_log_slip_modal(s: AppState, p: Palette, mut v: ui.View<Msg>) 
                             let cid = s.slip_matching_clip_ids[i]
                             if s2m_find_clip(s.snap.clips, cid) is .Some(clip) {
                                 let sp_name = clip.speaker ?? "YouTube Clip"
-                                let excerpt = s2m_truncate(clip.transcript ?? "(No transcript)", 96)
-                                v.row_ix(i, ui.Box { w: .Fill, h: .Fixed(66.0), align: .Center, gap: 10.0, style: sub_st }) { mut v =>
-                                    v.col("mc_info", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
-                                        v.row("mc_top", ui.Box { w: .Fill, h: .Fixed(20.0), align: .Center, gap: 6.0 }) { mut v =>
-                                            v.text("mc_sp", sp_name, sp_st)
-                                            v.text("mc_tm", s2m_fmt_time_range(clip.start_sec, clip.end_sec), muted)
+                                let excerpt = s2m_truncate(clip.transcript ?? "(No transcript)", 110)
+                                v.col_ix(i, ui.Box { w: .Fill, gap: 8.0, style: clip_card_st }) { mut v =>
+                                    v.row("mc_top", ui.Box { w: .Fill, h: .Fixed(28.0), align: .Center, gap: 6.0 }) { mut v =>
+                                        v.text("mc_sp", "$sp_name (${s2m_fmt_time_range(clip.start_sec, clip.end_sec)})", sp_st)
+                                        v.space()
+                                        v.row("mc_play", ui.Box { w: .Fixed(72.0), h: .Fixed(28.0), align: .Center, justify: .Center, gap: 5.0, style: play_box }) { mut v =>
+                                            v.on_click(.StartClipById(clip.id.clone()))
+                                            icon_play(mut v, "mc_pic", 11.0, p.ink_primary)
+                                            v.text("mc_pl", "Play", play_txt)
                                         }
-                                        v.text("mc_tx", excerpt, body_st)
                                     }
-                                    s2m_btn(mut v, "mc_play", "▶ Play", .Fixed(82.0), .Fixed(32.0), pri_box, pri_txt, .StartClipById(clip.id.clone()))
+                                    v.row("mc_tx_wrap", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Start }) { mut v =>
+                                        v.text("mc_tx", "\"$excerpt\"", body_st)
+                                    }
                                 }
                             }
                         }
@@ -707,11 +766,11 @@ pub fn draw_stage2_log_slip_modal(s: AppState, p: Palette, mut v: ui.View<Msg>) 
 
                 v.row("sl_ok_foot", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, gap: 8.0 }) { mut v =>
                     v.space()
-                    s2m_btn(mut v, "sl_another", "Log another", .Fixed(116.0), .Fixed(36.0), sec_box, sec_txt, .ResetLogSlipModal)
+                    s2m_btn(mut v, "sl_another", "Log Another", .Fixed(116.0), .Fixed(36.0), sec_box, sec_txt, .ResetLogSlipModal)
                     s2m_btn(mut v, "sl_done", "Done", .Fixed(84.0), .Fixed(36.0), pri_box, pri_txt, .CloseModal)
                 }
             } else {
-                // Multi-tag Log Slip form matching 70-modal-log-slip.png
+                // Multi-tag Log Slip form matching d18-modal-log-slip.png
                 v.col("sl_hd_wrap", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
                     v.row("sl_hd", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, gap: 8.0 }) { mut v =>
                         v.text("m_t", "Log a Slip", h2)
@@ -722,29 +781,33 @@ pub fn draw_stage2_log_slip_modal(s: AppState, p: Palette, mut v: ui.View<Msg>) 
                 }
 
                 v.col("sl_w_sec", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
-                    s2m_field_label(mut v, "sl_w_lbl", "WORD OR SHORT PHRASE", "", p)
-                    v.field("sl_w", "e.g. world, actually, quite good", s.slip_word, ui.FieldSpec { w: .Fill, h: .Fixed(38.0), style: inp_st }, { move w => Msg.SetSlipWord(move w) })
+                    s2m_field_label(mut v, "sl_w_lbl", "Word or short phrase", "", p)
+                    v.field("sl_w", "e.g. world, actually, quite good", s.slip_word, ui.FieldSpec { w: .Fill, h: .Fixed(38.0), style: inp_focus_st }, { move w => Msg.SetSlipWord(move w) })
                 }
 
                 v.col("sl_feat_sec", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
-                    s2m_field_label(mut v, "sl_feat_hd", "OPTIONAL FEATURE TAGS (UP TO 2)", "${s.slip_selected_feats.len()} / 2 selected", p)
-                    // Two fixed 5-chip rows prevent wrapping and layout shift.
-                    v.row("sl_chips_1", ui.Box { w: .Fill, h: .Fixed(30.0), gap: 6.0 }) { mut v =>
+                    s2m_field_label(mut v, "sl_feat_hd", "Optional feature tags (up to 2)", "", p)
+                    // Three tidy natural-width pill rows so every label fits on 1 crisp line with zero truncation.
+                    v.row("sl_chips_1", ui.Box { w: .Fill, h: .Fixed(28.0), gap: 6.0 }) { mut v =>
                         for i in 0..5u64 {
                             let f = domain.CORE_FEATURES[i]
                             s2m_draw_slip_chip(mut v, "sfc_$i", f, s.slip_selected_feats.contains(f), p)
                         }
                     }
-                    v.row("sl_chips_2", ui.Box { w: .Fill, h: .Fixed(30.0), gap: 6.0 }) { mut v =>
-                        for i in 5..10u64 {
+                    v.row("sl_chips_2", ui.Box { w: .Fill, h: .Fixed(28.0), gap: 6.0 }) { mut v =>
+                        for i in 5..9u64 {
                             let f = domain.CORE_FEATURES[i]
                             s2m_draw_slip_chip(mut v, "sfc_$i", f, s.slip_selected_feats.contains(f), p)
                         }
                     }
+                    v.row("sl_chips_3", ui.Box { w: .Fill, h: .Fixed(28.0), gap: 6.0 }) { mut v =>
+                        let f9 = domain.CORE_FEATURES[9u64]
+                        s2m_draw_slip_chip(mut v, "sfc_9", f9, s.slip_selected_feats.contains(f9), p)
+                    }
                 }
 
                 v.col("sl_n_sec", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
-                    s2m_field_label(mut v, "sl_n_lbl", "CONTEXT NOTE (OPTIONAL)", "", p)
+                    s2m_field_label(mut v, "sl_n_lbl", "Context note (optional)", "", p)
                     v.field("sl_n", "e.g. bright /l/ when speaking quickly", s.slip_note, ui.FieldSpec { w: .Fill, h: .Fixed(38.0), style: inp_st }, { move n => Msg.SetSlipNote(move n) })
                 }
 
@@ -833,7 +896,8 @@ pub fn draw_accent_clip_preview_modal(s: AppState, p: Palette, mut v: ui.View<Ms
                     }
                 }
 
-                // Transcript header + phonetic/rhythm toggle
+                // Transcript header + phonetic/rhythm toggle + guide `?` button
+                let help_btn_st = v.style(btn_ghost_style(p))
                 v.row("acp_tx_hd", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, gap: 8.0 }) { mut v =>
                     v.text("tx_lbl", "TRANSCRIPT", sec_lbl)
                     v.space()
@@ -842,6 +906,10 @@ pub fn draw_accent_clip_preview_modal(s: AppState, p: Palette, mut v: ui.View<Ms
                         s2m_btn(mut v, "am_pl", "Plain", .Fixed(52.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Plain)), if s.speech_tab_mode is .Plain { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Plain))
                         s2m_btn(mut v, "am_cu", "Cues", .Fixed(52.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Cues)), if s.speech_tab_mode is .Cues { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Cues))
                         s2m_btn(mut v, "am_rh", "Rhythm", .Fixed(64.0), .Fixed(24.0), v.style(btn_seg_style(p, s.speech_tab_mode is .Rhythm)), if s.speech_tab_mode is .Rhythm { seg_act_txt } else { seg_idl_txt }, .SetSpeechTabMode(.Rhythm))
+                    }
+                    v.row("acp_help", ui.Box { w: .Fixed(28.0), h: .Fixed(28.0), align: .Center, justify: .Center, style: help_btn_st }) { mut v =>
+                        v.on_click(.OpenModal(.Guide))
+                        icon_help(mut v, "acp_hic", 15.0, p.ink_muted)
                     }
                 }
 

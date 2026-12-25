@@ -4,6 +4,8 @@ pub const FIREBASE_PROJECT_ID: str = "accent-11ce1"
 pub const FIREBASE_API_KEY: str = "AIzaSyAEY1oEQV4aCgUeO1pV0K_taId2XrsnbZY"
 pub const FIREBASE_AUTH_DOMAIN: str = "accent-11ce1.firebaseapp.com"
 pub const FIREBASE_SENDER_ID: str = "447655089590"
+pub const GOOGLE_OAUTH_CLIENT_ID: str = "447655089590-db8ho9iu9r7m3qoo71igonucavk1vjt5.apps.googleusercontent.com"
+pub const GOOGLE_OAUTH_REDIRECT_URI: str = "https://accent-11ce1.firebaseapp.com/__/auth/handler"
 pub const GOOGLE_OAUTH_AUTH_URL: str = "https://accounts.google.com/o/oauth2/v2/auth"
 
 /// Exact 11 Firestore `users/{uid}/tables/{tableId}` document names matching the web app.
@@ -177,7 +179,7 @@ pub fn build_google_oauth_url(redirect_uri: str, state: str) -> str {
     let enc_redirect = url_encode(redirect_uri.trim())
     let enc_state = url_encode(state.trim())
     let enc_scope = url_encode("openid email profile")
-    "$GOOGLE_OAUTH_AUTH_URL?client_id=$FIREBASE_SENDER_ID.apps.googleusercontent.com&redirect_uri=$enc_redirect&response_type=id_token%20token&scope=$enc_scope&state=$enc_state&nonce=$enc_state&prompt=select_account"
+    "$GOOGLE_OAUTH_AUTH_URL?client_id=$GOOGLE_OAUTH_CLIENT_ID&redirect_uri=$enc_redirect&response_type=id_token%20token&scope=$enc_scope&state=$enc_state&nonce=$enc_state&prompt=select_account"
 }
 
 /// Build the JSON request body for Firebase `accounts:signInWithIdp`.

@@ -312,14 +312,19 @@ test "headless runner drives real clicks, typing, dump_ui, and theme changes on 
     assert r2b.is_ok()
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
 
-    let r3 = apply_headless_step_to_scene(mut s, mut w, .Type("water"), mut tick_ns)
+    let r3a = apply_headless_step_to_scene(mut s, mut w, .Type("w"), mut tick_ns)
+    assert r3a.is_ok()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let r3 = apply_headless_step_to_scene(mut s, mut w, .Type("ater"), mut tick_ns)
     assert r3.is_ok()
     assert s.dict_query == "water"
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
 
-    let r4 = apply_headless_step_to_scene(mut s, mut w, .ClickText { nth: 0, query: "water" }, mut tick_ns)
+    let r4 = apply_headless_step_to_scene(mut s, mut w, .Key { key: ui.KeyIn.Enter, mods: ui.Mods {} }, mut tick_ns)
     assert r4.is_ok()
     assert s.dict_selected == "water"
+    assert !s.dict_show_suggest
+    assert s.open_dropdown is .None
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
 
     let r5 = apply_headless_step_to_scene(mut s, mut w, .Theme(false), mut tick_ns)

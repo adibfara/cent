@@ -2,8 +2,8 @@
 Package {
     name: "ai"
     src: "."
-    caps: [.Process, .Fs, .Clock, .Env]
-    test_caps: [.Fs, .Clock, .Env]
+    caps: [.Process, .Fs, .Clock]
+    test_caps: [.Fs, .Clock]
     deps: [Dep { name: "domain" }]
     batches: [
         Batch { name: "ai", include: ["pkg/ai/*.blood"], exclude: ["pkg/ai/*_tests.blood"] }

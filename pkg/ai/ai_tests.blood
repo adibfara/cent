@@ -96,48 +96,38 @@ test "parse delivery map response supports direct fenced json and rejects empty"
     assert blocked
 }
 
-test "ai config tracks per-field env sources labels and resets" {
+test "ai config resolves from local preferences only with labels and resets" {
     let empty_prefs = domain.UserPreferences {
         gemini_api_key: ""
         gemini_model_id: ""
         gemini_eval_model_id: ""
         gemini_transcription_model_id: ""
     }
-    let from_none = resolve_ai_config_with_env(empty_prefs, "", "", "", "")
+    let from_none = resolve_ai_config(empty_prefs)
     assert from_none.api_key == ""
-    assert !from_none.key_from_env
-    assert !from_none.model_from_env
-    assert !from_none.eval_model_from_env
-    assert !from_none.transcription_model_from_env
+    assert !has_api_key(empty_prefs)
     assert from_none.model_id == DEFAULT_GEMINI_MODEL
     assert from_none.evaluation_model_id == DEFAULT_GEMINI_EVALUATION_MODEL
     assert from_none.transcription_model_id == DEFAULT_GEMINI_TRANSCRIPTION_MODEL
     assert api_key_source_label_for(from_none) == "Not set"
-    assert model_source_label(from_none.model_from_env, empty_prefs.gemini_model_id, DEFAULT_GEMINI_MODEL) == "Default"
-
-    let from_env = resolve_ai_config_with_env(empty_prefs, "env-key", "env-model", "env-eval", "env-trans")
-    assert from_env.api_key == "env-key"
-    assert from_env.key_from_env
-    assert from_env.model_from_env
-    assert from_env.eval_model_from_env
-    assert from_env.transcription_model_from_env
-    assert api_key_source_label_for(from_env) == "From environment"
-    assert model_source_label(from_env.model_from_env, empty_prefs.gemini_model_id, DEFAULT_GEMINI_MODEL) == "From environment"
+    assert api_key_source_label(empty_prefs) == "Not set"
+    assert model_source_label(empty_prefs.gemini_model_id, DEFAULT_GEMINI_MODEL) == "Default"
 
     let prefs = domain.UserPreferences {
-        gemini_api_key: "local-key"
+        gemini_api_key: "  local-key  "
         gemini_model_id: "custom-model"
         gemini_eval_model_id: "custom-eval"
         gemini_transcription_model_id: "custom-trans"
     }
-    let from_local = resolve_ai_config_with_env(prefs, "env-key", "env-model", "env-eval", "env-trans")
+    let from_local = resolve_ai_config(prefs)
     assert from_local.api_key == "local-key"
-    assert !from_local.key_from_env
-    assert !from_local.model_from_env
-    assert !from_local.eval_model_from_env
-    assert !from_local.transcription_model_from_env
+    assert has_api_key(prefs)
+    assert from_local.model_id == "custom-model"
+    assert from_local.evaluation_model_id == "custom-eval"
+    assert from_local.transcription_model_id == "custom-trans"
     assert api_key_source_label_for(from_local) == "Saved locally"
-    assert model_source_label(from_local.model_from_env, prefs.gemini_model_id, DEFAULT_GEMINI_MODEL) == "Saved locally"
+    assert api_key_source_label(prefs) == "Saved locally"
+    assert model_source_label(prefs.gemini_model_id, DEFAULT_GEMINI_MODEL) == "Saved locally"
 
     reset_model_defaults(mut prefs)
     assert prefs.gemini_model_id == DEFAULT_GEMINI_MODEL
@@ -146,4 +136,5 @@ test "ai config tracks per-field env sources labels and resets" {
     assert is_default_model(prefs.gemini_model_id, DEFAULT_GEMINI_MODEL)
     clear_api_key(mut prefs)
     assert prefs.gemini_api_key == ""
+    assert !has_api_key(prefs)
 }

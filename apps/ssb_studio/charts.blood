@@ -183,6 +183,59 @@ priv fn ch_draw_avg_legend(
     }
 }
 
+/// Floating dark pill tooltip rendered directly above a hovered chart data point (zero CLS).
+priv fn ch_draw_floating_tip(
+    mut v: ui.View<Msg>,
+    p: Palette,
+    key: str,
+    label: str,
+    dot_x: f32,
+    dot_y: f32,
+    plot_w: f32,
+    plot_h: f32,
+) {
+    let tip_h: f32 = 22.0
+    let est_w: f32 = label.len().to_f32() * 6.8 + 16.0
+    let pill_w = if est_w < 34.0 { 34.0 } else { est_w }
+    let raw_x = dot_x - pill_w * 0.5
+    let max_x = if plot_w - pill_w - 4.0 > 4.0 { plot_w - pill_w - 4.0 } else { 4.0 }
+    let tx = if raw_x < 4.0 { 4.0 } else if raw_x > max_x { max_x } else { raw_x }
+    let above_y = dot_y - tip_h - 10.0
+    let below_y = dot_y + 10.0
+    let max_y = if plot_h - tip_h - 4.0 > 4.0 { plot_h - tip_h - 4.0 } else { 4.0 }
+    let ty = if above_y >= 4.0 {
+        above_y
+    } else if below_y <= max_y {
+        below_y
+    } else {
+        max_y
+    }
+
+    let tip_bg = if p.dark { ui.Color.srgb(0x13u8, 0x15u8, 0x18u8, 0.96) } else { ui.Color.srgb(0x1Cu8, 0x19u8, 0x17u8, 0.94) }
+    let tip_border = if p.dark { ui.Color.srgb(0x45u8, 0x49u8, 0x52u8, 0.85) } else { ui.Color.srgb(0x39u8, 0x3Du8, 0x45u8, 0.45) }
+    let tip_fg = ui.Color.srgb(0xFFu8, 0xFFu8, 0xFFu8, 1.0)
+    let pill_st = v.style(ui.Style {
+        bg: .Some(tip_bg)
+        border: .Some(tip_border)
+        border_w: 1.0
+        radius: 6.0
+        pad: ui.Insets.xy(7.0, 0.0)
+        shadow_blur: 8.0
+        shadow_dy: 2.0
+        shadow_alpha: 0.32
+    })
+    let txt_st = v.style(ui.Style {
+        color: .Some(tip_fg)
+        font: ui.Font.sized(11.0, ui.FACE_BOLD)
+    })
+    let wrap_pad = ui.Insets { left: tx, top: ty, right: 0.0, bottom: 0.0, specified: true }
+    v.row(key, ui.Box { w: .Fill, h: .Fill, pad: wrap_pad }) { mut v =>
+        v.row("pill", ui.Box { w: .Hug, h: .Fixed(tip_h), align: .Center, justify: .Center, style: pill_st }) { mut v =>
+            v.text("val", label, txt_st)
+        }
+    }
+}
+
 /// Home British Proficiency smooth line chart with 7d dashed & 30d dotted average lines,
 /// Y-axis labels (0, 50, 100), clickable point hit columns, and fixed-height tooltip readout bar.
 pub fn draw_proficiency_line_chart(
@@ -214,11 +267,9 @@ pub fn draw_proficiency_line_chart(
     })
     let hit_st = v.style(ui.Style {
         bg: .Some(ui.Color.clear())
-        hover_bg: .Some(ui.Color.with_alpha(p.accent_primary, 0.07))
     })
     let hit_sel_st = v.style(ui.Style {
-        bg: .Some(ui.Color.with_alpha(p.accent_primary, 0.10))
-        hover_bg: .Some(ui.Color.with_alpha(p.accent_primary, 0.13))
+        bg: .Some(ui.Color.clear())
     })
     let tip_bar_st = v.style(ui.Style {
         bg: .Some(p.bg_subtle)
@@ -339,19 +390,6 @@ pub fn draw_proficiency_line_chart(
                         )
                     }
 
-                    // Active point vertical crosshair
-                    if active_idx >= 0 {
-                        let ax = xs[active_idx.to_u64()]
-                        c.line(
-                            ui.canvas.Pt.new(ax, pad_y),
-                            ui.canvas.Pt.new(ax, base_y),
-                            ui.canvas.StrokeStyle {
-                                width: 1.0
-                                ink: ui.Color.with_alpha(line_col, 0.40)
-                            },
-                        )
-                    }
-
                     // Gradient area fill between consecutive scored points
                     let prev_idx: i64 = -1
                     for i in 0..n {
@@ -389,6 +427,16 @@ pub fn draw_proficiency_line_chart(
                             ch_draw_dot(mut c, xs[i], ys[i], 3.0, line_col)
                         } else {
                             ch_draw_dot(mut c, xs[i], ys[i], 2.6, line_col)
+                        }
+                    }
+                }
+
+                // Floating dark pill tooltip directly above the hovered scored point
+                if active_idx >= 0 {
+                    let ai = active_idx.to_u64()
+                    if has_pt[ai] {
+                        if summary.series[ai].score is .Some(sc) {
+                            ch_draw_floating_tip(mut v, p, "pc_ftip", "$sc", xs[ai], ys[ai], plot_w, plot_h)
                         }
                     }
                 }
@@ -464,11 +512,9 @@ pub fn draw_duration_line_chart(
     })
     let hit_st = v.style(ui.Style {
         bg: .Some(ui.Color.clear())
-        hover_bg: .Some(ui.Color.with_alpha(p.accent_warm, 0.08))
     })
     let hit_sel_st = v.style(ui.Style {
-        bg: .Some(ui.Color.with_alpha(p.accent_warm, 0.11))
-        hover_bg: .Some(ui.Color.with_alpha(p.accent_warm, 0.14))
+        bg: .Some(ui.Color.clear())
     })
     let tip_bar_st = v.style(ui.Style {
         bg: .Some(p.bg_subtle)
@@ -570,19 +616,6 @@ pub fn draw_duration_line_chart(
                         )
                     }
 
-                    // Active point crosshair
-                    if active_idx >= 0 {
-                        let ax = xs[active_idx.to_u64()]
-                        c.line(
-                            ui.canvas.Pt.new(ax, pad_y),
-                            ui.canvas.Pt.new(ax, base_y),
-                            ui.canvas.StrokeStyle {
-                                width: 1.0
-                                ink: ui.Color.with_alpha(line_col, 0.40)
-                            },
-                        )
-                    }
-
                     // Area fill
                     if n >= 2 {
                         for i in 1..n {
@@ -610,6 +643,13 @@ pub fn draw_duration_line_chart(
                             ch_draw_dot(mut c, xs[i], ys[i], 2.6, line_col)
                         }
                     }
+                }
+
+                // Floating dark pill tooltip directly above the hovered point
+                if active_idx >= 0 {
+                    let ai = active_idx.to_u64()
+                    let dur_lbl = domain.format_duration(summary.series[ai].seconds)
+                    ch_draw_floating_tip(mut v, p, "dc_ftip", dur_lbl, xs[ai], ys[ai], plot_w, plot_h)
                 }
 
                 if n > 0 {
