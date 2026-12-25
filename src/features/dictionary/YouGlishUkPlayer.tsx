@@ -176,6 +176,7 @@ export function YouGlishUkPlayer({ word }: { word: string }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const widgetRef = useRef<YGWidgetInstance | null>(null);
   const latestWordRef = useRef(word);
+  const autoPlayNextTrackRef = useRef(false);
   latestWordRef.current = word;
 
   const [status, setStatus] = useState<WidgetStatus>('loading');
@@ -194,6 +195,7 @@ export function YouGlishUkPlayer({ word }: { word: string }) {
     setTotalResults(0);
     setIsPlaying(false);
     setSpeed(1);
+    autoPlayNextTrackRef.current = false;
 
     loadYouGlishApi().then((yg) => {
       if (cancelled || !hostRef.current) return;
@@ -230,6 +232,10 @@ export function YouGlishUkPlayer({ word }: { word: string }) {
             const track = Number(ev?.trackNumber ?? 1);
             setTrackNumber(track);
             setStatus('ready');
+            if (autoPlayNextTrackRef.current) {
+              autoPlayNextTrackRef.current = false;
+              widgetRef.current?.play();
+            }
           },
           onPlayerStateChange: (ev) => {
             if (cancelled) return;
@@ -244,6 +250,7 @@ export function YouGlishUkPlayer({ word }: { word: string }) {
           },
           onError: () => {
             if (cancelled) return;
+            autoPlayNextTrackRef.current = false;
             setStatus('error');
           },
         },
@@ -274,6 +281,7 @@ export function YouGlishUkPlayer({ word }: { word: string }) {
     setTrackNumber(0);
     setTotalResults(0);
     setIsPlaying(false);
+    autoPlayNextTrackRef.current = false;
     widgetRef.current.fetch(word, 'english', 'uk');
   }, [word]);
 
@@ -386,7 +394,10 @@ export function YouGlishUkPlayer({ word }: { word: string }) {
             variant="secondary"
             aria-label="Next YouGlish clip"
             disabled={controlsDisabled || (totalResults > 0 && trackNumber >= totalResults)}
-            onClick={() => widgetRef.current?.next()}
+            onClick={() => {
+              autoPlayNextTrackRef.current = true;
+              widgetRef.current?.next();
+            }}
           >
             Next
             <SkipForward className="w-3.5 h-3.5" />

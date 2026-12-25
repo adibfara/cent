@@ -178,6 +178,29 @@ describe('Modern RP Dictionary & SSB Breakdown', () => {
     expect(screen.getByText(/No spoken clips in your videos yet/i)).toBeInTheDocument();
   });
 
+  it('5b. Debounces typed words into results, caps suggestions to 5 scrollable rows, and dismisses on outside click', async () => {
+    const user = userEvent.setup();
+    renderApp(['/dictionary']);
+
+    const searchInput = await screen.findByLabelText(/Search dictionary/i);
+    await user.type(searchInput, 'world');
+
+    // The result is shown after the debounce without selecting a suggestion.
+    const worldHeading = await screen.findByRole('heading', { name: /^world$/i });
+    expect(worldHeading).toBeInTheDocument();
+
+    const listbox = screen.getByRole('listbox', { name: /Dictionary suggestions/i });
+    expect(listbox).toHaveClass('max-h-[202px]');
+    expect(listbox).toHaveClass('overflow-y-auto');
+
+    // Clicking the page in general (not just an option) dismisses the suggestions.
+    await user.click(worldHeading);
+    expect(
+      screen.queryByRole('listbox', { name: /Dictionary suggestions/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^world$/i })).toBeInTheDocument();
+  });
+
   it('6. Transcribes full sentences to IPA including punctuation, contractions, and hyphenated compounds', () => {
     const index = buildDictionaryIndex(SAMPLE_EN_UK);
     const ipa = transcribeTextToIpa(index, "You've got tall-fast jumps, ok!");
@@ -356,24 +379,28 @@ describe('Modern RP Dictionary & SSB Breakdown', () => {
 
     expect(prevBtn).toBeDisabled();
     expect(nextBtn).toBeEnabled();
+    expect(spies.play).not.toHaveBeenCalled();
 
     await user.click(nextBtn);
+    expect(spies.next).toHaveBeenCalledTimes(1);
+
+    // Moving to the next clip starts playing it automatically.
+    act(() => {
+      captured.opts?.events?.onVideoChange?.({ trackNumber: 2 });
+    });
+    expect(await screen.findByText('2 / 12')).toBeInTheDocument();
+    expect(spies.play).toHaveBeenCalledTimes(1);
+
     await user.click(repeatBtn);
     await user.click(rewindBtn);
     await user.click(playBtn);
     await user.click(slowBtn);
 
-    expect(spies.next).toHaveBeenCalledTimes(1);
     expect(spies.replay).toHaveBeenCalledTimes(1);
     expect(spies.move).toHaveBeenCalledWith(-5);
-    expect(spies.play).toHaveBeenCalledTimes(1);
+    expect(spies.play).toHaveBeenCalledTimes(2);
     expect(spies.setSpeed).toHaveBeenCalledWith(0.75);
 
-    act(() => {
-      captured.opts?.events?.onVideoChange?.({ trackNumber: 2 });
-    });
-
-    expect(await screen.findByText('2 / 12')).toBeInTheDocument();
     expect(prevBtn).toBeEnabled();
     await user.click(prevBtn);
     expect(spies.previous).toHaveBeenCalledTimes(1);

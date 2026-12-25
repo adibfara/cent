@@ -42,6 +42,7 @@ import { YouGlishUkPlayer } from './YouGlishUkPlayer';
 
 const SPEED_OPTIONS = [0.75, 0.85, 1.0] as const;
 const INITIAL_EXAMPLES_LIMIT = 5;
+const SEARCH_DEBOUNCE_MS = 300;
 
 function formatTimestamp(sec: number): string {
   const whole = Math.max(0, Math.floor(sec));
@@ -72,6 +73,7 @@ export function DictionaryView({
   const [query, setQuery] = useState(initialWord);
   const [selectedWord, setSelectedWord] = useState(normalizeWordKey(initialWord));
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
 
   const [speakerFilter, setSpeakerFilter] = useState('');
   const [showInflections, setShowInflections] = useState(false);
@@ -126,6 +128,39 @@ export function DictionaryView({
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 12);
   }, [corpus.counts]);
+
+  // After the user pauses typing, show the matching word's result immediately
+  // while keeping the suggestion list open until they pick one or click away.
+  useEffect(() => {
+    if (!index || loading || !showSuggestions) return;
+    const normalized = normalizeWordKey(query);
+    if (!normalized) return;
+
+    const timer = window.setTimeout(() => {
+      const resolved = lookupWord(index, normalized)
+        ? normalized
+        : suggestions[0]?.word ?? normalized;
+      if (resolved === selectedWord) return;
+      setSelectedWord(resolved);
+      setSpeakerFilter('');
+      setShowAllExamples(false);
+      setActiveExampleId(null);
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [index, loading, query, showSuggestions, suggestions, selectedWord]);
+
+  // Clicking anywhere outside the search box dismisses the suggestion list.
+  useEffect(() => {
+    if (!showSuggestions) return;
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && searchBoxRef.current?.contains(target)) return;
+      setShowSuggestions(false);
+    };
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
+  }, [showSuggestions]);
 
   const selectedEntry: DictionaryEntry | null = useMemo(() => {
     if (!index || !selectedWord) return null;
@@ -270,7 +305,7 @@ export function DictionaryView({
       )}
 
       {/* Search & Autocomplete */}
-      <div className="relative">
+      <div ref={searchBoxRef} className="relative">
         <form onSubmit={handleSearchSubmit} className="relative">
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" />
           <input
@@ -278,6 +313,9 @@ export function DictionaryView({
             aria-label="Search dictionary"
             value={query}
             onFocus={() => setShowSuggestions(true)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setShowSuggestions(false);
+            }}
             onChange={(e) => {
               setQuery(e.target.value);
               setShowSuggestions(true);
@@ -300,7 +338,7 @@ export function DictionaryView({
           <div
             role="listbox"
             aria-label="Dictionary suggestions"
-            className="absolute z-20 mt-1.5 w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-md)] overflow-hidden divide-y divide-[var(--border-subtle)]"
+            className="absolute z-20 mt-1.5 w-full max-h-[202px] overflow-y-auto overscroll-contain rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-md)] divide-y divide-[var(--border-subtle)]"
           >
             {suggestions.map((s) => (
               <button
@@ -309,10 +347,10 @@ export function DictionaryView({
                 role="option"
                 aria-selected={s.word === selectedWord}
                 onClick={() => selectWord(s.word)}
-                className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+                className="w-full h-10 flex items-center justify-between gap-3 px-4 text-left hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
               >
                 <div className="flex items-baseline gap-2.5 min-w-0">
-                  <span className="text-sm font-semibold text-[var(--ink-primary)]">
+                  <span className="text-sm font-semibold text-[var(--ink-primary)] truncate">
                     {s.word}
                   </span>
                   <span className="mono-phonetic text-xs text-[var(--ink-muted)] truncate">
