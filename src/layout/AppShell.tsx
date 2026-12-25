@@ -66,9 +66,15 @@ export function AppShell({
         <div className="mx-auto max-w-[1180px] px-4 sm:px-6 h-[58px] flex items-center justify-between gap-3 sm:gap-4">
           <Link
             to="/"
-            className="flex items-center leading-tight shrink-0 rounded-lg text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink-primary)]"
+            className="flex items-center gap-2 leading-tight shrink-0 rounded-lg text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink-primary)]"
           >
-            Cent - Accent Trainer
+            <img
+              src={`${import.meta.env.BASE_URL}icon-192.png`}
+              alt=""
+              aria-hidden="true"
+              className="w-7 h-7 shrink-0 rounded-[7px] object-cover"
+            />
+            <span>Cent - Accent Trainer</span>
           </Link>
 
           <nav className="hidden md:flex items-center gap-1" aria-label="Primary">
