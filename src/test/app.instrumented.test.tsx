@@ -79,7 +79,8 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     await user.click(loopBtn);
     expect(screen.getByRole('button', { name: /Loop: On/i })).toBeInTheDocument();
     expect(window.localStorage.getItem(LOOP_STORAGE_KEY)).toBe('true');
-    expect(screen.getByText(/Single-Feature Lens · Pre-fortis Clipping/i)).toBeInTheDocument();
+    expect(screen.getByText(/Pre-fortis Clipping/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Single-Feature Lens/i)).not.toBeInTheDocument();
 
     // Video is the first tab and default mode; Rhythm is back as the fourth tab
     const modeGroup = screen.getByRole('group', { name: /Speech Tab display mode/i });
@@ -129,7 +130,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
     // Close dialog and confirm we are still on the exact same session card
     await user.click(within(dialog).getByRole('button', { name: /Close modal/i }));
-    expect(screen.getByText(/Single-Feature Lens · Pre-fortis Clipping/i)).toBeInTheDocument();
+    expect(screen.getByText(/Pre-fortis Clipping/i)).toBeInTheDocument();
 
     // Inline Edit text saves locally by clip.id
     await user.click(screen.getByRole('button', { name: /Edit text/i }));

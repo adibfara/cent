@@ -525,7 +525,7 @@ export function ClipPracticeCard({
                 aria-hidden="true"
               />
               <span className="truncate">
-                Single-Feature Lens · {activeMeta?.label ?? activeFeat}
+                {activeMeta?.label ?? activeFeat}
               </span>
             </span>
 
