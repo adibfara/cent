@@ -578,17 +578,7 @@ pub fn draw_header(s: AppState, p: Palette, mut v: ui.View<Msg>) {
     } else {
         "$slip_n"
     }
-    let brand_lbl = if is_wide {
-        "Cent - Accent Trainer"
-    } else if is_mid {
-        "Cent Trainer"
-    } else if is_compact {
-        "Cent"
-    } else if vw >= 520.0 {
-        "Cent"
-    } else {
-        "C"
-    }
+    let brand_lbl = "Cent"
     let home_lbl = if is_narrow { "" } else { "Home" }
     let dict_lbl = if is_narrow { "" } else if is_wide || is_mid { "Dictionary" } else { "Dict" }
     let free_lbl = if is_narrow { "" } else { "Speak" }
@@ -650,23 +640,25 @@ pub fn draw_header(s: AppState, p: Palette, mut v: ui.View<Msg>) {
     v.row("header", ui.Box { w: .Fill, h: .Fixed(58.0), align: .Center, justify: .Center, style: bar_st }) { mut v =>
         v.row("header_in", ui.Box { w: .Fill, max_w: 1180.0, h: .Fixed(58.0), align: .Center, gap: hdr_gap }) { mut v =>
             v.row("brand_b", ui.Box { w: .Hug, h: .Fixed(34.0), align: .Center, gap: 8.0 }) { mut v =>
-                v.describe(0u8, "Cent - Accent Trainer Home")
+                v.describe(0u8, "Cent Home")
                 v.on_click(.Nav(.Home))
                 draw_union_jack_badge(mut v, if is_narrow { 16.0 } else { 18.0 })
                 v.text("brand", brand_lbl, brand_st)
             }
             v.space()
-            v.row("nav_grp", ui.Box { w: .Hug, h: .Fixed(34.0), align: .Center, gap: nav_gap }) { mut v =>
-                let h_act = s.route is .Home
-                let d_act = s.route is .Dictionary
-                let f_act = s.route is .FreeSpeech
-                let l_act = s.route is .Library
-                hdr_nav_btn(mut v, p, "n_home", .Home, ic_size, home_lbl, h_act, s.focus_idx == 0, .Fixed(w_home), nav_fs, "Home", .Nav(.Home))
-                hdr_nav_btn(mut v, p, "n_dict", .Dictionary, ic_size, dict_lbl, d_act, s.focus_idx == 1, .Fixed(w_dict), nav_fs, "Dictionary", .Nav(.Dictionary))
-                hdr_nav_btn(mut v, p, "n_free", .FreeSpeech, ic_size, free_lbl, f_act, s.focus_idx == 2, .Fixed(w_free), nav_fs, "Free Speech", .Nav(.FreeSpeech))
-                hdr_nav_btn(mut v, p, "n_lib", .Library, ic_size, lib_lbl, l_act, s.focus_idx == 3, .Fixed(w_lib), nav_fs, "Library & Progress", .Nav(.Library))
+            if !is_narrow {
+                v.row("nav_grp", ui.Box { w: .Hug, h: .Fixed(34.0), align: .Center, gap: nav_gap }) { mut v =>
+                    let h_act = s.route is .Home
+                    let d_act = s.route is .Dictionary
+                    let f_act = s.route is .FreeSpeech
+                    let l_act = s.route is .Library
+                    hdr_nav_btn(mut v, p, "n_home", .Home, ic_size, home_lbl, h_act, s.focus_idx == 0, .Fixed(w_home), nav_fs, "Home", .Nav(.Home))
+                    hdr_nav_btn(mut v, p, "n_dict", .Dictionary, ic_size, dict_lbl, d_act, s.focus_idx == 1, .Fixed(w_dict), nav_fs, "Dictionary", .Nav(.Dictionary))
+                    hdr_nav_btn(mut v, p, "n_free", .FreeSpeech, ic_size, free_lbl, f_act, s.focus_idx == 2, .Fixed(w_free), nav_fs, "Free Speech", .Nav(.FreeSpeech))
+                    hdr_nav_btn(mut v, p, "n_lib", .Library, ic_size, lib_lbl, l_act, s.focus_idx == 3, .Fixed(w_lib), nav_fs, "Library & Progress", .Nav(.Library))
+                }
+                v.space()
             }
-            v.space()
             v.row("tb_grp", ui.Box { w: .Hug, h: .Fixed(34.0), align: .Center, gap: tb_gap }) { mut v =>
                 let sync_signed_in = !s.sync_uid.is_empty()
                 let sync_ic_col = if sync_signed_in { p.accent_primary } else { p.ink_primary }
@@ -909,15 +901,8 @@ pub fn draw_home(s: AppState, p: Palette, mut v: ui.View<Msg>) {
     let div_st = v.style(ui.Style { bg: .Some(p.border_subtle) })
 
     let streak = domain.compute_streak_from_activities(s.snap.daily_activity, s.today_key)
-    let vis_clips = visible_clip_count(s)
     let q_slips = queued_slip_count(s)
     let avg_ai = average_best_score(s)
-    let analyzed_n = analyzed_clip_count(s)
-    let ai_pill_lbl = if analyzed_n > 0 {
-        "Avg AI: ${domain.format_score(avg_ai)} · $analyzed_n analyzed"
-    } else {
-        "Avg AI: ${domain.format_score(avg_ai)}"
-    }
     let dur = domain.compute_duration_analytics(s.snap.daily_activity, s.snap.rating_events, s.today_key)
     let prof = domain.compute_proficiency_analytics(s.snap.clip_analyses, s.today_key)
     let active_dur_summary = if s.duration_by_card { dur.card } else { dur.daily }
@@ -967,16 +952,26 @@ pub fn draw_home(s: AppState, p: Palette, mut v: ui.View<Msg>) {
                 v.col("h_top_card", ui.Box { w: .Fill, gap: 10.0, style: card }) { mut v =>
                     v.row("h_top_pills", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
                         ui_pill(mut v, "st_pill", "${streak}d streak", p.accent_warm_soft, p.accent_warm)
-                        ui_pill(mut v, "ai_pill", ai_pill_lbl, p.accent_soft, p.accent_primary)
+                        match avg_ai {
+                            .Some(sc) => {
+                                let (ai_bg, ai_fg) = score_colors(p, sc)
+                                ui_pill(mut v, "ai_pill", "${sc}%", ai_bg, ai_fg)
+                            }
+                            .None => ui_pill(mut v, "ai_pill", "—", p.bg_subtle, p.ink_muted)
+                        }
                     }
-                    v.text("cnt_meta", "$vis_clips clips · $q_slips queued slips", muted)
                     draw_heatmap_28_from_activity(mut v, p, s.snap.daily_activity, s.today_key, false)
                 }
             } else {
                 v.row("h_top_card", ui.Box { w: .Fill, align: .Center, gap: 10.0, style: card }) { mut v =>
                     ui_pill(mut v, "st_pill", "${streak}d streak", p.accent_warm_soft, p.accent_warm)
-                    ui_pill(mut v, "ai_pill", ai_pill_lbl, p.accent_soft, p.accent_primary)
-                    v.text("cnt_meta", "$vis_clips clips · $q_slips queued slips", muted)
+                    match avg_ai {
+                        .Some(sc) => {
+                            let (ai_bg, ai_fg) = score_colors(p, sc)
+                            ui_pill(mut v, "ai_pill", "${sc}%", ai_bg, ai_fg)
+                        }
+                        .None => ui_pill(mut v, "ai_pill", "—", p.bg_subtle, p.ink_muted)
+                    }
                     v.space()
                     draw_heatmap_28_from_activity(mut v, p, s.snap.daily_activity, s.today_key, false)
                 }
@@ -1268,7 +1263,10 @@ pub fn draw_session(s: AppState, p: Palette, mut v: ui.View<Msg>) {
     let g_clean = v.style(ui.Style { hover_bg: .Some(ui.Color.with_alpha(p.grade_clean_ink, if p.dark { 0.24 } else { 0.16 })), hover_opacity: .Some(1.0), ..g_clean_base })
     let g_clean_t = v.style(ui.Style { color: .Some(p.grade_clean_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
 
-    v.col("sess_outer", ui.Box { w: .Fill, align: .Center, pad: ui.Insets.xy(if v.width() < 720.0 { 12.0 } else { 20.0 }, 20.0) }) { mut v =>
+    let is_outer_narrow = v.width() < 720.0
+    let sess_pad_x: f32 = if is_outer_narrow { 12.0 } else { 20.0 }
+    let sess_pad_y: f32 = if is_outer_narrow && (s.session_step is .Cards) { 12.0 } else { 20.0 }
+    v.col("sess_outer", ui.Box { w: .Fill, align: .Center, pad: ui.Insets.xy(sess_pad_x, sess_pad_y) }) { mut v =>
       let is_narrow = v.width() < 720.0
       v.col("sess_wrap", ui.Box { w: .Fill, max_w: 1120.0, gap: 14.0 }) { mut v =>
         if (s.session_mode is .Standard) && !(s.session_step is .Summary) {
@@ -1276,31 +1274,10 @@ pub fn draw_session(s: AppState, p: Palette, mut v: ui.View<Msg>) {
         }
         match s.session_step {
             .Cards => {
-                // Header Row matching SessionRunnerScreen.tsx (responsive on narrow)
-                if is_narrow {
-                    v.col("s_head", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
-                        v.row("s_head_top", ui.Box { w: .Fill, h: .Fixed(36.0), align: .Center, gap: 8.0 }) { mut v =>
-                            v.text("s_title", "Practice Card", h1)
-                            v.describe_heading()
-                            v.text("s_cnt", "${s.card_index + 1} / ${s.queue.len()}", muted)
-                            v.space()
-                            v.row("b_menu", ui.Box { w: .Fixed(30.0), h: .Fixed(30.0), align: .Center, justify: .Center, style: ghost_box }) { mut v =>
-                                v.describe(0u8, "Card menu")
-                                v.on_click(.ToggleDropdown(.CardMenu))
-                                v.text("lbl", "⋮", ghost_txt)
-                            }
-                        }
-                        v.row("grade_grp", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, style: grade_grp_st }) { mut v =>
-                            ui_btn(mut v, "r_slip", "Slipped", .Fill, .Fixed(30.0), g_slipped, g_slipped_t, .RateCurrent(.Slipped))
-                            v.rect("gd1", ui.Box { w: .Fixed(1.0), h: .Fill, style: vdiv_st })
-                            ui_btn(mut v, "r_shaky", "Shaky", .Fill, .Fixed(30.0), g_shaky, g_shaky_t, .RateCurrent(.Shaky))
-                            v.rect("gd2", ui.Box { w: .Fixed(1.0), h: .Fill, style: vdiv_st })
-                            ui_btn(mut v, "r_clean", "Clean", .Fill, .Fixed(30.0), g_clean, g_clean_t, .RateCurrent(.Clean))
-                        }
-                    }
-                } else {
+                // Header Row matching SessionRunnerScreen.tsx (narrow renders sticky above scroll_sess)
+                if !is_narrow {
                     v.row("s_head", ui.Box { w: .Fill, h: .Fixed(44.0), align: .Center, gap: 10.0 }) { mut v =>
-                        v.text("s_title", "Practice Card", h1)
+                        v.text("s_title", "Practice", h1)
                         v.describe_heading()
                         v.text("s_cnt", "${s.card_index + 1} / ${s.queue.len()}", muted)
                         v.row("b_menu", ui.Box { w: .Fixed(30.0), h: .Fixed(30.0), align: .Center, justify: .Center, style: ghost_box }) { mut v =>
@@ -3405,8 +3382,115 @@ pub fn draw_modal_overlay(s: AppState, p: Palette, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn mobile_nav_btn(
+    mut v: ui.View<Msg>,
+    p: Palette,
+    key: str,
+    icon: Icon,
+    label: str,
+    active: bool,
+    focused: bool,
+    a11y_label: str,
+    move msg: Msg,
+) {
+    let base = ui.Style {
+        bg: .Some(if active { p.accent_soft } else { ui.Color.clear() })
+        hover_bg: .Some(if active { p.accent_soft } else { p.bg_hover })
+        border: .Some(ui.Color.clear())
+        border_w: 1.5
+        radius: 10.0
+        pad: ui.Insets.xy(2.0, 0.0)
+    }
+    let box_st = v.style(apply_focus_ring(base, p, focused))
+    let ic_ink = if active { p.accent_primary } else { p.ink_secondary }
+    let txt_st = v.style(ui.Style {
+        color: .Some(if active { p.accent_primary } else { p.ink_secondary })
+        hover_color: .Some(if active { p.accent_primary } else { p.ink_primary })
+        inherit_hover: true
+        font: ui.Font.sized(10.5, if active { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })
+    })
+    v.col(key, ui.Box { w: .Fill, h: .Fixed(46.0), align: .Center, justify: .Center, gap: 3.0, style: box_st }) { mut v =>
+        v.describe(0u8, a11y_label)
+        v.on_click(move msg)
+        draw_icon(mut v, "ic", icon, 16.0, ic_ink)
+        v.text("lbl", label, txt_st)
+    }
+}
+
+priv fn draw_mobile_bottom_nav(s: AppState, p: Palette, mut v: ui.View<Msg>) {
+    let bar_st = v.style(ui.Style {
+        bg: .Some(p.bg_canvas)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        pad: ui.Insets.xy(6.0, 0.0)
+        clip_children: true
+    })
+    v.row("mobile_nav", ui.Box { w: .Fill, h: .Fixed(56.0), align: .Center, style: bar_st }) { mut v =>
+        v.row("nav_grp", ui.Box { w: .Fill, h: .Fixed(56.0), align: .Center, gap: 4.0 }) { mut v =>
+            mobile_nav_btn(mut v, p, "n_home", .Home, "Home", s.route is .Home, s.focus_idx == 0, "Home", .Nav(.Home))
+            mobile_nav_btn(mut v, p, "n_dict", .Dictionary, "Dictionary", s.route is .Dictionary, s.focus_idx == 1, "Dictionary", .Nav(.Dictionary))
+            mobile_nav_btn(mut v, p, "n_free", .FreeSpeech, "Speak", s.route is .FreeSpeech, s.focus_idx == 2, "Free Speech", .Nav(.FreeSpeech))
+            mobile_nav_btn(mut v, p, "n_lib", .Library, "Library", s.route is .Library, s.focus_idx == 3, "Library & Progress", .Nav(.Library))
+        }
+    }
+}
+
+priv fn draw_mobile_practice_toolbar(s: AppState, p: Palette, mut v: ui.View<Msg>) {
+    let sticky_st = v.style(ui.Style {
+        bg: .Some(p.bg_canvas)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        pad: ui.Insets.xy(12.0, 8.0)
+    })
+    let h1 = v.style(ui.Style { color: .Some(p.ink_primary), font: ui.Font.sized(22.0, ui.FACE_BOLD) })
+    let muted = v.style(ui.Style { color: .Some(p.ink_muted), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
+    let ghost_box = v.style(btn_ghost_style(p))
+    let ghost_txt = v.style(ui.Style { color: .Some(p.ink_muted), hover_color: .Some(p.ink_primary), font: ui.Font.sized(14.0, ui.FACE_BOLD) })
+    let vdiv_st = v.style(ui.Style { bg: .Some(p.border_subtle) })
+    let grade_grp_st = v.style(ui.Style {
+        bg: .Some(p.bg_surface)
+        border: .Some(p.border_subtle)
+        border_w: 1.0
+        radius: 999.0
+        clip_children: true
+    })
+    let g_slipped_base = btn_grade_pill_style(p.grade_slipped_bg, p.grade_slipped_ink, 999.0, 0.0)
+    let g_slipped = v.style(ui.Style { hover_bg: .Some(ui.Color.with_alpha(p.grade_slipped_ink, if p.dark { 0.24 } else { 0.16 })), hover_opacity: .Some(1.0), ..g_slipped_base })
+    let g_slipped_t = v.style(ui.Style { color: .Some(p.grade_slipped_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+    let g_shaky_base = btn_grade_pill_style(p.grade_shaky_bg, p.grade_shaky_ink, 0.0, 0.0)
+    let g_shaky = v.style(ui.Style { hover_bg: .Some(ui.Color.with_alpha(p.grade_shaky_ink, if p.dark { 0.24 } else { 0.16 })), hover_opacity: .Some(1.0), ..g_shaky_base })
+    let g_shaky_t = v.style(ui.Style { color: .Some(p.grade_shaky_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+    let g_clean_base = btn_grade_pill_style(p.grade_clean_bg, p.grade_clean_ink, 0.0, 999.0)
+    let g_clean = v.style(ui.Style { hover_bg: .Some(ui.Color.with_alpha(p.grade_clean_ink, if p.dark { 0.24 } else { 0.16 })), hover_opacity: .Some(1.0), ..g_clean_base })
+    let g_clean_t = v.style(ui.Style { color: .Some(p.grade_clean_ink), font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD) })
+
+    v.col("s_head_sticky", ui.Box { w: .Fill, style: sticky_st }) { mut v =>
+        v.col("s_head", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+            v.row("s_head_top", ui.Box { w: .Fill, h: .Fixed(34.0), align: .Center, gap: 8.0 }) { mut v =>
+                v.text("s_title", "Practice", h1)
+                v.describe_heading()
+                v.text("s_cnt", "${s.card_index + 1} / ${s.queue.len()}", muted)
+                v.space()
+                v.row("b_menu", ui.Box { w: .Fixed(30.0), h: .Fixed(30.0), align: .Center, justify: .Center, style: ghost_box }) { mut v =>
+                    v.describe(0u8, "Card menu")
+                    v.on_click(.ToggleDropdown(.CardMenu))
+                    v.text("lbl", "⋮", ghost_txt)
+                }
+            }
+            v.row("grade_grp", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, style: grade_grp_st }) { mut v =>
+                ui_btn(mut v, "r_slip", "Slipped", .Fill, .Fixed(30.0), g_slipped, g_slipped_t, .RateCurrent(.Slipped))
+                v.rect("gd1", ui.Box { w: .Fixed(1.0), h: .Fill, style: vdiv_st })
+                ui_btn(mut v, "r_shaky", "Shaky", .Fill, .Fixed(30.0), g_shaky, g_shaky_t, .RateCurrent(.Shaky))
+                v.rect("gd2", ui.Box { w: .Fixed(1.0), h: .Fill, style: vdiv_st })
+                ui_btn(mut v, "r_clean", "Clean", .Fill, .Fixed(30.0), g_clean, g_clean_t, .RateCurrent(.Clean))
+            }
+        }
+    }
+}
+
 pub fn draw(s: AppState, mut v: ui.View<Msg>) {
     let p = palette(s.dark_mode)
+    let is_narrow = v.width() < 720.0
     let root_st = v.style(ui.Style { bg: .Some(p.bg_canvas) })
     let sc_st = v.style(scroll_style(p))
     let foot_st = v.style(ui.Style { bg: .Some(p.bg_surface), border: .Some(p.border_subtle), border_w: 1.0, pad: ui.Insets.xy(18.0, 0.0) })
@@ -3425,6 +3509,9 @@ pub fn draw(s: AppState, mut v: ui.View<Msg>) {
                     }
                 }
                 .Session => {
+                    if is_narrow && (s.session_step is .Cards) {
+                        draw_mobile_practice_toolbar(s, p, mut v)
+                    }
                     v.scroll("scroll_sess", ui.Box { w: .Fill, h: .Fill, style: sc_st }) { mut v =>
                         draw_session(s, p, mut v)
                     }
@@ -3450,10 +3537,14 @@ pub fn draw(s: AppState, mut v: ui.View<Msg>) {
                     }
                 }
             }
-            v.row("footer_slot", ui.Box { w: .Fill, h: .Fixed(26.0), align: .Center, style: foot_st }) { mut v =>
-                v.text("f_status", s.status_msg, foot_txt)
-                v.space()
-                v.text("f_counts", "${visible_clip_count(s)} clips · ${s.dict.words.len()} words · ${s.sync_status.label()}", foot_txt)
+            if is_narrow {
+                draw_mobile_bottom_nav(s, p, mut v)
+            } else {
+                v.row("footer_slot", ui.Box { w: .Fill, h: .Fixed(26.0), align: .Center, style: foot_st }) { mut v =>
+                    v.text("f_status", s.status_msg, foot_txt)
+                    v.space()
+                    v.text("f_counts", "${visible_clip_count(s)} clips · ${s.dict.words.len()} words · ${s.sync_status.label()}", foot_txt)
+                }
             }
         }
         draw_modal_overlay(s, p, mut v)

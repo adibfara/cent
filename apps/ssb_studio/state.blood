@@ -434,7 +434,7 @@ pub fn average_best_score(s: AppState) -> Option<i64> {
     .Some(domain.round_f64_to_i64(sum.to_f64() / count.to_f64()))
 }
 
-pub fn analyzed_clip_count(s: AppState) -> u64 {
+priv fn analyzed_clip_count(s: AppState) -> u64 {
     let count: u64 = 0
     for b in s.snap.clip_best_scores {
         if !is_clip_hidden_in_snap(s.snap, b.clip_id) {

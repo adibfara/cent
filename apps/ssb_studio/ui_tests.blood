@@ -776,14 +776,10 @@ test "Stage 3 narrow 390x820 viewport keeps header controls in bounds and stacks
     let dump = format_ui_dump(w)
     assert dump.contains("Slip")
 
-    let header_in = ui.Id.root().child("root_stack").child("shell").child("header").child("header_in")
-    let nav_grp = header_in.child("nav_grp")
+    let shell = ui.Id.root().child("root_stack").child("shell")
+    let header_in = shell.child("header").child("header_in")
     let tb_grp = header_in.child("tb_grp")
-    let hdr_ids: [ui.Id; 9] = [
-        nav_grp.child("n_home"),
-        nav_grp.child("n_dict"),
-        nav_grp.child("n_free"),
-        nav_grp.child("n_lib"),
+    let hdr_ids: [ui.Id; 5] = [
         tb_grp.child("n_clip"),
         tb_grp.child("b_sync"),
         tb_grp.child("b_ai"),
@@ -797,6 +793,24 @@ test "Stage 3 narrow 390x820 viewport keeps header controls in bounds and stacks
         assert r.y >= 0.0
         assert r.y + r.h <= 58.0 + 0.5
     }
+
+    let mobile_nav = shell.child("mobile_nav").child("nav_grp")
+    let nav_ids: [ui.Id; 4] = [
+        mobile_nav.child("n_home"),
+        mobile_nav.child("n_dict"),
+        mobile_nav.child("n_free"),
+        mobile_nav.child("n_lib"),
+    ]
+    for nid in nav_ids {
+        let .Some(r) = w.rect_of(nid) else { assert false; return }
+        assert r.x >= 0.0
+        assert r.x + r.w <= 390.0 + 0.5
+        assert r.y >= 820.0 - 56.5
+        assert r.y + r.h <= 820.5
+    }
+
+    // Verify top header nav_grp is absent on narrow viewport
+    assert w.rect_of(header_in.child("nav_grp")).is_none()
 
     // Smoke check Session and Free Speech stacked layout at 390x820
     apply_msg(mut s, .StartClipById("c1"))
@@ -829,6 +843,60 @@ test "Stage 3 narrow 390x820 viewport keeps header controls in bounds and stacks
     let .Some(flr) = w.rect_of(fs_left) else { assert false; return }
     assert flr.x >= 0.0
     assert flr.x + flr.w <= 390.0 + 0.5
+}
+
+test "brand title is Cent, home top panel shows percentage only, and mobile practice toolbar stays sticky" {
+    let clips: Vec<domain.VideoClip> = [
+        domain.VideoClip {
+            id: "c1"
+            video_url: "https://www.youtube.com/watch?v=0m60QbT85Tc"
+            speaker: .Some("Mark")
+            transcript: .Some("We could move a game into a different medium.")
+            primary_feat: .DarkL
+            srs: domain.create_initial_srs(0)
+        }
+    ]
+    let dict = phonetics.build_dictionary_index("water\t/wˈɔːtə/\n", "{}")
+    let s = make_initial_state(move clips, move dict, phonetics.build_corpus_index([]), "data")
+    s.snap.clip_best_scores.push(domain.ClipBestScoreRecord { clip_id: "c1", best_score: 80 })
+
+    // Desktop home check: brand is "Cent", score pill is "80%", no "queued slips" or "Avg AI:"
+    let w_desk = ui.Scene.open<Msg>(256, 1160.0, 820.0)
+    let sh = ui.FakeShell {}
+    w_desk.prefer(.Instant)
+    let _ = w_desk.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let home_dump = format_ui_dump(w_desk)
+    assert home_dump.contains("Cent")
+    assert !home_dump.contains("Cent - Accent Trainer")
+    assert home_dump.contains("80%")
+    assert !home_dump.contains("queued slips")
+    assert !home_dump.contains("Avg AI:")
+
+    // Desktop practice check: title is "Practice", not "Practice Card"
+    apply_msg(mut s, .StartClipById("c1"))
+    w_desk.invalidate()
+    let _ = w_desk.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let sess_dump = format_ui_dump(w_desk)
+    assert sess_dump.contains("Practice")
+    assert !sess_dump.contains("Practice Card")
+
+    // Mobile 390x820 practice check: sticky toolbar stays pinned above scroll_sess when scrolled
+    let w_mob = ui.Scene.open<Msg>(256, 390.0, 820.0)
+    w_mob.prefer(.Instant)
+    let _ = w_mob.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let mob_dump = format_ui_dump(w_mob)
+    assert mob_dump.contains("Practice")
+    assert !mob_dump.contains("Practice Card")
+
+    let shell = ui.Id.root().child("root_stack").child("shell")
+    let sticky_id = shell.child("s_head_sticky")
+    let scroll_id = shell.child("scroll_sess")
+    let .Some(sr0) = w_mob.rect_of(sticky_id) else { assert false; return }
+    assert sr0.y >= 57.0 && sr0.y <= 59.0
+    assert w_mob.eph.scroll_by(scroll_id, 100.0, 400.0, 0u64)
+    let _ = w_mob.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let .Some(sr1) = w_mob.rect_of(sticky_id) else { assert false; return }
+    assert sr1.y == sr0.y
 }
 
 test "Stage 3 dictionary YouGlish yg_slot renders at exact path when word is selected" {
