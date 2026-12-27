@@ -55,7 +55,6 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
     expect(await screen.findByText(/Daily Practice/i)).toBeInTheDocument();
     expect(screen.getByText(/0d streak/i)).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(`${transcriptCount} clips`))).toBeInTheDocument();
     expect(screen.getByLabelText(/Recent 28-day consistency heatmap/i)).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /5m Express/i })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /10m Standard/i })).toBeInTheDocument();
@@ -330,7 +329,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     // Feature Progress clicking a feature launches Focused 5-Card Sprint
     await user.click(screen.getByRole('button', { name: /Feature Progress/i }));
     await user.click(await screen.findByRole('button', { name: /Dark L \(ɫ\)/i }));
-    expect(await screen.findByText('Practice Card')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Practice' })).toBeInTheDocument();
   });
 
   it('9. Gracefully ignores orphaned clipSrs and hiddenClips for non-existent clip IDs', async () => {
@@ -401,7 +400,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
     // Slip Buster is a dedicated 1-click button independent of feature/speaker dropdowns
     await user.click(screen.getByRole('button', { name: /Slip Buster \(0\)/i }));
-    expect(await screen.findByText('Practice Card')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Practice' })).toBeInTheDocument();
   });
 
   it('13. Session progress bar fills proportionally per card and shows stage labels in Standard mode', async () => {
@@ -422,7 +421,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
     const banner = await screen.findByRole('banner');
     expect(document.querySelector('aside')).toBeNull();
-    expect(within(banner).getByRole('link', { name: /Cent - Accent Trainer/i })).toHaveAttribute('href', '/');
+    expect(within(banner).getByRole('link', { name: /^Cent$/i })).toHaveAttribute('href', '/');
 
     const primaryNav = within(banner).getByRole('navigation', { name: 'Primary' });
     expect(within(primaryNav).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
@@ -487,7 +486,7 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
 
     await user.click(await screen.findByRole('button', { name: /Practice now/i }));
 
-    expect(await screen.findByRole('heading', { name: 'Practice Card' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Practice' })).toBeInTheDocument();
     expect(screen.queryByText('Drills')).not.toBeInTheDocument();
   });
 
@@ -511,8 +510,8 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     const slips = await db.loggedSlips.toArray();
     expect(slips).toHaveLength(1);
     expect(slips[0].count).toBe(2);
-    expect(await screen.findByText(/2 queued slips/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Slip Buster \(2\)/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Slip Buster \(2\)/i })).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByText(/^2 slips$/i)).toBeInTheDocument();
   });
 
   it('17. ClipPracticeCard uses icon-only mic button without Replay beside recording, and Live panel plays today recording', async () => {

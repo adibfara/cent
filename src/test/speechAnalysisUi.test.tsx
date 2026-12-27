@@ -411,7 +411,9 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
     );
 
     // Best scores are 80 and 90 -> avg 85 across 2 analyzed clips
-    expect(await screen.findByText('Avg 85/100 · 2 analyzed')).toBeInTheDocument();
+    const avgScore = await screen.findByText('85%');
+    expect(avgScore).toBeInTheDocument();
+    expect(avgScore.closest('div')).toHaveClass('text-[var(--rate-clean)]');
   });
 
   it('shows AI-analyzed cards with trend graph in Library Accents tab and opens single-card practice popup', async () => {
@@ -452,7 +454,7 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
 
     // Open single-card practice popup
     await user.click(screen.getByRole('button', { name: /^Practice$/i }));
-    const dialog = await screen.findByRole('dialog', { name: /Practice Card/i });
+    const dialog = await screen.findByRole('dialog', { name: /^Practice$/i });
     expect(dialog).toBeInTheDocument();
     expect(await within(dialog).findByRole('button', { name: /^Clean$/i })).toBeInTheDocument();
   });

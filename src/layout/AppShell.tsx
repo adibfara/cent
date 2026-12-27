@@ -1,5 +1,5 @@
-import React from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import React, { useEffect, useRef } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
   Home,
   BookA,
@@ -45,6 +45,14 @@ export function AppShell({
 }: AppShellProps) {
   const { preference, cycleTheme } = useTheme();
   const { user, syncState } = useAuth();
+  const { pathname } = useLocation();
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0;
+    }
+  }, [pathname]);
 
   const ThemeIcon = preference === 'dark' ? Moon : Sun;
 
@@ -60,10 +68,10 @@ export function AppShell({
             : 'bg-[var(--ink-muted)]';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+    <div className="app-shell-viewport md:min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
       {/* Quiet top toolbar */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-nav)] backdrop-blur-[12px]">
-        <div className="mx-auto max-w-[1180px] px-4 sm:px-6 h-[58px] flex items-center justify-between gap-3 sm:gap-4">
+      <header className="shrink-0 sticky top-0 max-md:static z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-nav)] backdrop-blur-[12px]">
+        <div className="mx-auto max-w-[1180px] px-3 sm:px-6 h-[58px] flex items-center justify-between gap-2 sm:gap-4">
           <Link
             to="/"
             className="flex items-center gap-2 leading-tight shrink-0 rounded-lg text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink-primary)]"
@@ -74,7 +82,7 @@ export function AppShell({
               aria-hidden="true"
               className="w-7 h-7 shrink-0 rounded-[7px] object-cover"
             />
-            <span>Cent - Accent Trainer</span>
+            <span>Cent</span>
           </Link>
 
           <nav className="hidden md:flex items-center gap-1" aria-label="Primary">
@@ -107,12 +115,12 @@ export function AppShell({
             ))}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Link
               to="/clipper"
               title="Quick Clipper"
               aria-label="Quick Clipper"
-              className="w-[34px] h-[34px] inline-flex items-center justify-center rounded-[8px] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+              className="w-8 h-8 sm:w-[34px] sm:h-[34px] inline-flex items-center justify-center rounded-[8px] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
             >
               <Scissors className="w-4 h-4" />
             </Link>
@@ -124,7 +132,7 @@ export function AppShell({
               className={
                 user
                   ? 'relative inline-flex items-center justify-center rounded-full cursor-pointer'
-                  : 'w-[34px] h-[34px] inline-flex items-center justify-center rounded-[8px] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer'
+                  : 'w-8 h-8 sm:w-[34px] sm:h-[34px] inline-flex items-center justify-center rounded-[8px] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer'
               }
             >
               {user?.photoURL ? (
@@ -160,7 +168,7 @@ export function AppShell({
               onClick={cycleTheme}
               title={`Theme: ${preference}`}
               aria-label={`Toggle theme (${preference})`}
-              className="w-[34px] h-[34px] inline-flex items-center justify-center rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+              className="w-8 h-8 sm:w-[34px] sm:h-[34px] inline-flex items-center justify-center rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
             >
               <ThemeIcon className="w-4 h-4" />
             </button>
@@ -168,7 +176,7 @@ export function AppShell({
               type="button"
               onClick={onOpenLogSlip}
               aria-label="+ Log Slip"
-              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border-strong)] bg-transparent px-[11px] py-[6px] text-[13px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] whitespace-nowrap transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border-strong)] bg-transparent px-2 sm:px-[11px] py-[6px] text-[13px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] whitespace-nowrap transition-colors cursor-pointer"
             >
               <Plus className="w-[13px] h-[13px] shrink-0" aria-hidden="true" />
               <span>Log Slip</span>
@@ -183,14 +191,17 @@ export function AppShell({
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 pb-28 md:pb-12">
+      <main
+        ref={mainRef}
+        className="flex-1 min-h-0 max-md:overflow-y-auto max-md:overflow-x-hidden max-md:overscroll-y-contain pb-6 md:pb-12"
+      >
         <div className="mx-auto max-w-[1140px] px-4 sm:px-6 pt-5">{children}</div>
       </main>
 
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-nav)] backdrop-blur-[12px] pb-safe"
+        className="md:hidden shrink-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-nav)] backdrop-blur-[12px] pb-safe"
       >
         <div className="grid grid-cols-4">
           {NAV_ITEMS.map(({ to, mobileLabel, icon: Icon, end }) => (

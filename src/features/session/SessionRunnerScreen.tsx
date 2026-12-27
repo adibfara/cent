@@ -455,7 +455,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
 
   const stepTitle =
     currentStep === 'cards'
-      ? 'Practice Card'
+      ? 'Practice'
       : currentStep === 'live'
         ? '60-Second Live Transfer'
         : currentStep === 'audit'
@@ -476,10 +476,10 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
       )}
 
       {/* Title row: section title + counter + menu left, compact rating pills right */}
-      <div className="sticky top-[58px] z-20 -mx-4 sm:-mx-6 mb-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 sm:px-6 py-2">
-        <section className="flex flex-wrap items-center justify-between gap-4">
+      <div className="sticky top-0 md:top-[58px] z-20 -mx-4 sm:-mx-6 mb-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 sm:px-6 py-2">
+        <section className="flex flex-nowrap items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.025em] leading-tight text-[var(--ink-primary)]">
+          <h1 className="text-lg sm:text-2xl font-bold tracking-[-0.025em] leading-tight text-[var(--ink-primary)] truncate">
             {stepTitle}
           </h1>
 
@@ -555,7 +555,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
 
         {currentStep === 'cards' && currentCard && (
           <div
-            className="inline-flex items-stretch divide-x divide-[var(--border-subtle)] overflow-hidden rounded-full border border-[var(--border-subtle)]"
+            className="inline-flex shrink-0 items-stretch divide-x divide-[var(--border-subtle)] overflow-hidden rounded-full border border-[var(--border-subtle)]"
             role="group"
             aria-label="Grade this practice take"
           >
@@ -564,7 +564,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
                 key={rating}
                 type="button"
                 onClick={() => void handleRateCard(rating)}
-                className={`h-8 px-[13px] text-[12.5px] font-semibold inline-flex items-center justify-center leading-none whitespace-nowrap transition-colors hover:brightness-95 cursor-pointer ${GRADE_BUTTON_CLASSES[rating]}`}
+                className={`h-8 px-2.5 sm:px-[13px] text-[12px] sm:text-[12.5px] font-semibold inline-flex items-center justify-center leading-none whitespace-nowrap transition-colors hover:brightness-95 cursor-pointer ${GRADE_BUTTON_CLASSES[rating]}`}
               >
                 {rating === 'clean' ? 'Clean' : rating === 'shaky' ? 'Shaky' : 'Slipped'}
               </button>

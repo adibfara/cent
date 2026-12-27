@@ -27,6 +27,7 @@ import { playReadySound } from '../../shared/audio/playReadySound';
 import { Button } from '../../shared/ui/Button';
 import { AiSettingsModal } from '../ai/AiSettingsModal';
 import {
+  getScorePillClasses,
   ScoreDelta,
   ScoreTrendSparkline,
 } from '../speech-analysis/ScoreTrendChart';
@@ -89,19 +90,6 @@ function formatAnalysisTimestamp(ts: number): string {
   } catch {
     return '';
   }
-}
-
-function getScorePillClasses(score: number): string {
-  if (score > 90) {
-    return 'bg-[var(--rate-excellent-soft)] text-[var(--rate-excellent)]';
-  }
-  if (score >= 80) {
-    return 'bg-[var(--rate-clean-soft)] text-[var(--rate-clean)]';
-  }
-  if (score >= 60) {
-    return 'bg-[var(--rate-shaky-soft)] text-[var(--rate-shaky)]';
-  }
-  return 'bg-[var(--rate-slipped-soft)] text-[var(--rate-slipped)]';
 }
 
 export function SpeechAnalysisPanel({

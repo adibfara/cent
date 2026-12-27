@@ -100,6 +100,19 @@ export function getScoreBadgeClasses(score: number): string {
   return 'bg-[var(--rate-slipped-soft)] text-[var(--rate-slipped)] border-[var(--rate-slipped)]/25';
 }
 
+export function getScorePillClasses(score: number): string {
+  if (score > 90) {
+    return 'bg-[var(--rate-excellent-soft)] text-[var(--rate-excellent)]';
+  }
+  if (score >= 80) {
+    return 'bg-[var(--rate-clean-soft)] text-[var(--rate-clean)]';
+  }
+  if (score >= 60) {
+    return 'bg-[var(--rate-shaky-soft)] text-[var(--rate-shaky)]';
+  }
+  return 'bg-[var(--rate-slipped-soft)] text-[var(--rate-slipped)]';
+}
+
 export function ScoreDelta({ delta, className = '' }: { delta: number; className?: string }) {
   if (delta === 0) return null;
   const colorClass = delta > 0 ? 'text-[var(--rate-clean)]' : 'text-[var(--rate-slipped)]';

@@ -518,8 +518,8 @@ export function ClipPracticeCard({
         {/* RIGHT COLUMN: hero transcript + linguistics + tip + lens */}
         <div className="p-[18px] sm:px-[30px] sm:pt-[22px] sm:pb-[26px] flex flex-col gap-5 min-w-0">
           {/* Transcript header: lens left, tabs + actions right on one line */}
-          <div className="flex flex-nowrap items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-1.5 min-w-0 text-[12px] font-medium text-[var(--accent-primary)] bg-[var(--accent-soft)] px-2.5 py-1 rounded-full leading-tight whitespace-nowrap">
+          <div className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-3">
+            <span className="inline-flex items-center gap-1.5 min-w-0 text-[11px] sm:text-[12px] font-medium text-[var(--accent-primary)] bg-[var(--accent-soft)] px-2 sm:px-2.5 py-1 rounded-full leading-tight whitespace-nowrap">
               <span
                 className="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] shrink-0"
                 aria-hidden="true"
@@ -529,7 +529,7 @@ export function ClipPracticeCard({
               </span>
             </span>
 
-            <div className="flex flex-nowrap items-center gap-2 shrink-0">
+            <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2 shrink-0">
               {hasTranscript && !isEditingText && (
                 <div
                   role="group"
@@ -544,7 +544,7 @@ export function ClipPracticeCard({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setTabMode(m.id)}
-                        className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer ${
+                        className={`px-1.5 sm:px-2.5 py-1 rounded-[6px] text-[11px] sm:text-[12px] font-medium transition-colors cursor-pointer ${
                           active
                             ? 'bg-[var(--bg-active-pill)] text-[var(--ink-primary)] shadow-[var(--shadow-sm)]'
                             : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'

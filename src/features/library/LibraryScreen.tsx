@@ -267,7 +267,7 @@ function AccentsTab({ groups }: { groups: AccentCardGroup[] }) {
       <Modal
         open={Boolean(practiceClip)}
         onClose={() => setPracticeClipId(null)}
-        title="Practice Card"
+        title="Practice"
         subtitle={
           practiceClip
             ? [practiceClip.speaker, practiceClip.chapter].filter(Boolean).join(' · ')

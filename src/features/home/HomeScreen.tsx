@@ -20,6 +20,7 @@ import type { SessionMode } from '../../core/types/progress';
 import { CORE_FEATURES, FEATURE_META, type FeatureTag } from '../../core/types/taxonomy';
 import { Button } from '../../shared/ui/Button';
 import { Card } from '../../shared/ui/Card';
+import { getScorePillClasses } from '../speech-analysis/ScoreTrendChart';
 import { BritishProficiencyPanel } from './BritishProficiencyPanel';
 import { PracticeDurationPanel } from './PracticeDurationPanel';
 
@@ -119,7 +120,11 @@ export function HomeScreen() {
             <span>{streak}d streak</span>
           </div>
           <div
-            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-bold text-[var(--accent-primary)] tabular-nums"
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold tabular-nums ${
+              avgBest.average !== null
+                ? getScorePillClasses(avgBest.average)
+                : 'bg-[var(--bg-subtle)] text-[var(--ink-muted)]'
+            }`}
             title={
               avgBest.average !== null
                 ? `Average of your best AI speech scores across ${avgBest.attemptedCount} analyzed clip${avgBest.attemptedCount === 1 ? '' : 's'}`
@@ -127,14 +132,7 @@ export function HomeScreen() {
             }
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              {avgBest.average !== null
-                ? `Avg ${avgBest.average}/100 · ${avgBest.attemptedCount} analyzed`
-                : 'AI Avg —'}
-            </span>
-          </div>
-          <div className="text-xs text-[var(--ink-muted)]">
-            {visibleClips.length} clips · {queuedSlipsCount} queued slip{queuedSlipsCount === 1 ? '' : 's'}
+            <span>{avgBest.average !== null ? `${avgBest.average}%` : '—'}</span>
           </div>
         </div>
 
