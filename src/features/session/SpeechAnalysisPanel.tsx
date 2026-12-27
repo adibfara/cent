@@ -23,7 +23,11 @@ import { db } from '../../core/db/database';
 import type { DictionaryIndex } from '../../core/dictionary/dictionaryService';
 import type { ClipAnalysisRecord, ClipRubricScores, VideoClip } from '../../core/types/entities';
 import type { RecordedTake } from '../../shared/audio/useAudioRecorder';
-import { playReadySound } from '../../shared/audio/playReadySound';
+import {
+  playReadySound,
+  playSuccessSound,
+  SUCCESS_SOUND_MIN_SCORE,
+} from '../../shared/audio/playReadySound';
 import { Button } from '../../shared/ui/Button';
 import { AiSettingsModal } from '../ai/AiSettingsModal';
 import {
@@ -207,7 +211,11 @@ export function SpeechAnalysisPanel({
       if (abortRef.current !== controller) return;
       setAnalyzedTakeUrl(lastTake.url);
       setHistoryIndex(0);
-      playReadySound();
+      if (result.overallScore >= SUCCESS_SOUND_MIN_SCORE) {
+        playSuccessSound();
+      } else {
+        playReadySound();
+      }
     } catch (err) {
       if (abortRef.current !== controller) return;
       if (err instanceof GeminiAnalysisError && err.code === 'ABORTED') {

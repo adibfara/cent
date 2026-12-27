@@ -390,6 +390,102 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
     expect(screen.getByText('2 / 2')).toBeInTheDocument();
   });
 
+  it('plays success.mp3 instead of ready.mp3 when a card evaluation scores >= 90', async () => {
+    const user = userEvent.setup();
+    const playSpy = vi.mocked(HTMLMediaElement.prototype.play);
+    playSpy.mockClear();
+    window.localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, 'AIzaHighScoreKey');
+
+    const clip = makeClip('high-score-clip');
+    const take = {
+      blob: new Blob(['mock-audio'], { type: 'audio/webm' }),
+      mimeType: 'audio/webm;codecs=opus',
+      durationSec: 4,
+      url: 'blob:take-high-score',
+    };
+
+    const fetchMock = vi
+      .fn()
+      // Pass 1: Reference Delivery Map
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        annotatedTranscript: 'We could move a game | into a different medium.',
+                        functionWords: [],
+                        linkingBoundaries: [],
+                        notableFeatures: [],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+            usageMetadata: { promptTokenCount: 300 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      // Pass 2: Hybrid Evaluation -> 30 + 30 + 15 + 15 = 90
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        audit: { speechValid: true, notes: [] },
+                        scores: {
+                          vowels: 5,
+                          consonantsAndNonRhoticity: 5,
+                          rhythmStressLinking: 3,
+                          intonation: 5,
+                        },
+                        verdict: 'Natural Modern RP delivery.',
+                        nailed: 'Clean vowels and non-rhoticity',
+                        tips: [],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+            usageMetadata: { promptTokenCount: 700 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <SpeechAnalysisPanel
+        clip={clip}
+        lastTake={take}
+        isRecording={false}
+        elapsedSec={4}
+        dictIndex={null}
+        onStartRecording={vi.fn()}
+        onStopRecording={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /AI Analyze/i }));
+
+    expect(await screen.findByText('Natural Modern RP delivery.')).toBeInTheDocument();
+    expect(screen.getByText('90')).toBeInTheDocument();
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    const playedAudio = playSpy.mock.instances[0] as unknown as HTMLAudioElement;
+    expect(playedAudio.src).toContain('success.mp3');
+    expect(playedAudio.src).not.toContain('ready.mp3');
+  });
+
   it('displays the average of best scores (attempted visible clips only) on HomeScreen', async () => {
     const visibleSample = getTranscriptClips().slice(0, 2);
     expect(visibleSample).toHaveLength(2);
