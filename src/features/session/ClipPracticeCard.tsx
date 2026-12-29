@@ -36,7 +36,11 @@ import {
 import { useLoopPreference } from '../../shared/media/useLoopPreference';
 import { SpeechTabText } from '../../shared/notation/SpeechTabText';
 import { SpeechTabGuideButton } from '../../shared/notation/SpeechTabGuideButton';
-import { SpeechAnalysisPanel } from './SpeechAnalysisPanel';
+import {
+  SpeechAnalysisRecorder,
+  SpeechAnalysisResults,
+  useSpeechAnalysis,
+} from './SpeechAnalysisPanel';
 import { VideoDeliveryMapView } from './VideoDeliveryMapView';
 import { Button } from '../../shared/ui/Button';
 import { TagChip } from '../../shared/ui/Primitives';
@@ -121,6 +125,11 @@ export function ClipPracticeCard({
   const playerRef = useRef<UnifiedClipPlayerHandle | null>(null);
   const videoMapAbortRef = useRef<AbortController | null>(null);
   const recorder = useAudioRecorder();
+  const speechAnalysis = useSpeechAnalysis({
+    clip,
+    lastTake: recorder.lastTake,
+    isRecording: recorder.isRecording,
+  });
 
   const cachedRefRecord = useLiveQuery(
     () => db.clipReferenceMaps.get([clip.id, REFERENCE_MAP_PROMPT_VERSION]),
@@ -394,9 +403,13 @@ export function ClipPracticeCard({
 
   return (
     <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-[var(--shadow-md)] overflow-hidden">
-      <div className="grid grid-cols-1 lg:grid-cols-[42%_58%] items-stretch">
-        {/* LEFT COLUMN: source meta, video, transport, recorder, evaluation */}
-        <div className="p-[18px] sm:px-6 sm:pt-[22px] sm:pb-6 lg:border-r border-[var(--border-subtle)] max-lg:border-b flex flex-col gap-[15px] min-w-0">
+      <div className="grid grid-cols-1 lg:grid-cols-[42%_58%] lg:grid-rows-[auto_1fr] items-stretch">
+        {/* TOP-LEFT (mobile 1st, desktop left-top): source meta, video, transport, recorder */}
+        <div
+          className={`p-[18px] sm:px-6 sm:pt-[22px] sm:pb-6 ${
+            speechAnalysis.hasResults ? 'lg:pb-0' : ''
+          } max-lg:border-b border-[var(--border-subtle)] flex flex-col gap-[15px] min-w-0 lg:col-start-1 lg:row-start-1`}
+        >
           {fromSlip && (
             <div className="flex items-center gap-[7px] text-[12.5px] text-[var(--ink-secondary)] min-w-0 overflow-hidden">
               <TagChip
@@ -491,13 +504,12 @@ export function ClipPracticeCard({
             </button>
           </div>
 
-          {/* Unified recorder strip + Evaluation & AI feedback */}
-          <SpeechAnalysisPanel
-            clip={clip}
+          {/* Unified recorder strip */}
+          <SpeechAnalysisRecorder
+            analysis={speechAnalysis}
             lastTake={recorder.lastTake}
             isRecording={recorder.isRecording}
             elapsedSec={recorder.elapsedSec}
-            dictIndex={dictIndex}
             onStartRecording={() => void recorder.startRecording()}
             onStopRecording={() => void recorder.stopRecording()}
             embedded
@@ -515,8 +527,8 @@ export function ClipPracticeCard({
           />
         </div>
 
-        {/* RIGHT COLUMN: hero transcript + linguistics + tip + lens */}
-        <div className="p-[18px] sm:px-[30px] sm:pt-[22px] sm:pb-[26px] flex flex-col gap-5 min-w-0">
+        {/* RIGHT COLUMN (mobile 2nd, desktop right): hero transcript + linguistics + tip + lens */}
+        <div className="p-[18px] sm:px-[30px] sm:pt-[22px] sm:pb-[26px] lg:border-l border-[var(--border-subtle)] flex flex-col gap-5 min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2">
           {/* Transcript header: lens left, tabs + actions right on one line */}
           <div className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-3">
             <span className="inline-flex items-center gap-1.5 min-w-0 text-[11px] sm:text-[12px] font-medium text-[var(--accent-primary)] bg-[var(--accent-soft)] px-2 sm:px-2.5 py-1 rounded-full leading-tight whitespace-nowrap">
@@ -600,9 +612,28 @@ export function ClipPracticeCard({
             </div>
           )}
         </div>
+
+        {/* BOTTOM-LEFT (mobile 3rd after transcription, desktop left-bottom below recorder): AI score & evaluation */}
+        {speechAnalysis.hasResults && (
+          <div className="p-[18px] sm:px-6 lg:pt-[15px] lg:pb-6 max-lg:border-t border-[var(--border-subtle)] flex flex-col gap-[15px] min-w-0 lg:col-start-1 lg:row-start-2">
+            <SpeechAnalysisResults
+              analysis={speechAnalysis}
+              lastTake={recorder.lastTake}
+              isRecording={recorder.isRecording}
+              flushTopOnMobile
+            />
+          </div>
+        )}
       </div>
 
       <WordQuickPopover word={lookupWord} onClose={() => setLookupWord(null)} />
+
+      <AiSettingsModal
+        open={speechAnalysis.settingsOpen}
+        onClose={speechAnalysis.closeSettings}
+        onSaved={speechAnalysis.handleSettingsSaved}
+        reason={speechAnalysis.settingsReason}
+      />
 
       <AiSettingsModal
         open={videoSettingsOpen}

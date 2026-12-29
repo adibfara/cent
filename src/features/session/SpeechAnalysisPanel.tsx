@@ -96,16 +96,15 @@ function formatAnalysisTimestamp(ts: number): string {
   }
 }
 
-export function SpeechAnalysisPanel({
+export function useSpeechAnalysis({
   clip,
   lastTake,
   isRecording,
-  elapsedSec,
-  onStartRecording,
-  onStopRecording,
-  embedded = false,
-  recorderHeader,
-}: SpeechAnalysisPanelProps) {
+}: {
+  clip: VideoClip;
+  lastTake: RecordedTake | null;
+  isRecording: boolean;
+}) {
   const queryData =
     useLiveQuery(
       async () => {
@@ -247,6 +246,18 @@ export function SpeechAnalysisPanel({
     }
   };
 
+  const openSettings = (reason: string | null) => {
+    setSettingsReason(reason);
+    setPendingAnalyzeAfterSave(true);
+    setSettingsOpen(true);
+  };
+
+  const closeSettings = () => {
+    setSettingsOpen(false);
+    setPendingAnalyzeAfterSave(false);
+    setSettingsReason(null);
+  };
+
   const canAnalyze = Boolean(lastTake) && !isRecording && !analyzing;
   const alreadyAnalyzedThisTake = Boolean(lastTake && analyzedTakeUrl === lastTake.url);
   const current = analyses[historyIndex] ?? null;
@@ -260,6 +271,56 @@ export function SpeechAnalysisPanel({
       : null;
   const hasNewer = historyIndex > 0;
   const hasOlder = historyIndex < analyses.length - 1;
+  const hasResults = Boolean(current || (errorMessage && !analyzing));
+
+  return {
+    analyses,
+    current,
+    currentRubric,
+    previousRubric,
+    overallDelta,
+    bestScore,
+    historyIndex,
+    setHistoryIndex,
+    hasNewer,
+    hasOlder,
+    analyzing,
+    errorMessage,
+    canAnalyze,
+    alreadyAnalyzedThisTake,
+    hasResults,
+    runAnalysis,
+    cancelInFlight,
+    settingsOpen,
+    settingsReason,
+    openSettings,
+    closeSettings,
+    handleSettingsSaved,
+  };
+}
+
+export type SpeechAnalysisState = ReturnType<typeof useSpeechAnalysis>;
+
+export function SpeechAnalysisRecorder({
+  analysis,
+  lastTake,
+  isRecording,
+  elapsedSec,
+  onStartRecording,
+  onStopRecording,
+  embedded = false,
+  recorderHeader,
+}: {
+  analysis: SpeechAnalysisState;
+  lastTake: RecordedTake | null;
+  isRecording: boolean;
+  elapsedSec: number;
+  onStartRecording: () => void;
+  onStopRecording: () => void;
+  embedded?: boolean;
+  recorderHeader?: ReactNode;
+}) {
+  const { analyzing, canAnalyze, alreadyAnalyzedThisTake, cancelInFlight, runAnalysis } = analysis;
 
   const analyzeButton = analyzing ? (
     <button
@@ -316,19 +377,52 @@ export function SpeechAnalysisPanel({
     </div>
   );
 
+  if (embedded) {
+    return (
+      <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 flex flex-col gap-2.5">
+        {recorderHeader}
+        {recordAndAnalyzeRow}
+      </div>
+    );
+  }
+
+  return recordAndAnalyzeRow;
+}
+
+export function SpeechAnalysisResults({
+  analysis,
+  lastTake,
+  isRecording,
+  flushTopOnMobile = false,
+}: {
+  analysis: SpeechAnalysisState;
+  lastTake: RecordedTake | null;
+  isRecording: boolean;
+  flushTopOnMobile?: boolean;
+}) {
+  const {
+    analyses,
+    current,
+    currentRubric,
+    previousRubric,
+    overallDelta,
+    bestScore,
+    historyIndex,
+    setHistoryIndex,
+    hasNewer,
+    hasOlder,
+    analyzing,
+    errorMessage,
+    runAnalysis,
+    openSettings,
+  } = analysis;
+
+  const showError = Boolean(errorMessage && !analyzing);
+
   return (
     <>
-      {embedded ? (
-        <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 flex flex-col gap-2.5">
-          {recorderHeader}
-          {recordAndAnalyzeRow}
-        </div>
-      ) : (
-        recordAndAnalyzeRow
-      )}
-
       {/* Inline error state */}
-      {errorMessage && !analyzing && (
+      {showError && (
         <div
           role="alert"
           className="rounded-[10px] border border-[var(--grade-slipped-border)] bg-[var(--grade-slipped-bg)] px-3 py-2 space-y-1.5"
@@ -351,11 +445,7 @@ export function SpeechAnalysisPanel({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => {
-                setSettingsReason(errorMessage);
-                setPendingAnalyzeAfterSave(true);
-                setSettingsOpen(true);
-              }}
+              onClick={() => openSettings(errorMessage)}
               className="px-2 py-1 text-[11px]"
             >
               <Settings2 className="w-3 h-3" /> API Key &amp; Model
@@ -368,7 +458,9 @@ export function SpeechAnalysisPanel({
       {current && (
         <div
           aria-label="AI Speech Analysis"
-          className="border-t border-[var(--border-subtle)] pt-[14px] flex flex-col gap-3"
+          className={`border-t border-[var(--border-subtle)] pt-[14px] ${
+            flushTopOnMobile && !showError ? 'max-lg:border-t-0 max-lg:pt-0' : ''
+          } flex flex-col gap-3`}
         >
           {/* Header: Score + Best + Date + Left/Right History Pager */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -528,16 +620,46 @@ export function SpeechAnalysisPanel({
           )}
         </div>
       )}
+    </>
+  );
+}
+
+export function SpeechAnalysisPanel({
+  clip,
+  lastTake,
+  isRecording,
+  elapsedSec,
+  onStartRecording,
+  onStopRecording,
+  embedded = false,
+  recorderHeader,
+}: SpeechAnalysisPanelProps) {
+  const analysis = useSpeechAnalysis({ clip, lastTake, isRecording });
+
+  return (
+    <>
+      <SpeechAnalysisRecorder
+        analysis={analysis}
+        lastTake={lastTake}
+        isRecording={isRecording}
+        elapsedSec={elapsedSec}
+        onStartRecording={onStartRecording}
+        onStopRecording={onStopRecording}
+        embedded={embedded}
+        recorderHeader={recorderHeader}
+      />
+
+      <SpeechAnalysisResults
+        analysis={analysis}
+        lastTake={lastTake}
+        isRecording={isRecording}
+      />
 
       <AiSettingsModal
-        open={settingsOpen}
-        onClose={() => {
-          setSettingsOpen(false);
-          setPendingAnalyzeAfterSave(false);
-          setSettingsReason(null);
-        }}
-        onSaved={handleSettingsSaved}
-        reason={settingsReason}
+        open={analysis.settingsOpen}
+        onClose={analysis.closeSettings}
+        onSaved={analysis.handleSettingsSaved}
+        reason={analysis.settingsReason}
       />
     </>
   );

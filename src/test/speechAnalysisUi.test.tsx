@@ -629,4 +629,31 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
     await user.click(screen.getByRole('button', { name: /Analyze video delivery/i }));
     await waitFor(() => expect(geminiCalls()).toHaveLength(2));
   });
+
+  it('orders the AI Speech Analysis score area after the transcription tabs section in mobile DOM flow', async () => {
+    const clip = makeClip('mobile-order-clip');
+    await saveClipAnalysis(
+      makeAnalysis({
+        id: 'mobile-order-1',
+        clipId: clip.id,
+        overallScore: 84,
+        verdict: 'Clear Modern RP rhythm.',
+        createdAt: 2000,
+      }),
+    );
+
+    render(<ClipPracticeCard clip={clip} onRate={vi.fn()} />);
+
+    const tabsGroup = screen.getByRole('group', { name: /Speech Tab display mode/i });
+    const scoreSection = await screen.findByLabelText('AI Speech Analysis');
+
+    // In DOM order (and therefore mobile single-column stacking), score area follows transcription tabs
+    expect(
+      tabsGroup.compareDocumentPosition(scoreSection) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Desktop lg grid placement still keeps score under left column and transcription in right column
+    const scoreContainer = scoreSection.parentElement;
+    expect(scoreContainer).toHaveClass('lg:col-start-1', 'lg:row-start-2');
+  });
 });
