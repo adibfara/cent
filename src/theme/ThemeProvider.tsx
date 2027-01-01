@@ -37,6 +37,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', resolved);
+    const themeColor = resolved === 'dark' ? '#131416' : '#f5f4f0';
+    const metaTags = document.querySelectorAll('meta[name="theme-color"]');
+    if (metaTags.length > 0) {
+      metaTags.forEach((meta) => {
+        meta.setAttribute('content', themeColor);
+      });
+    } else {
+      const meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      meta.content = themeColor;
+      document.head.appendChild(meta);
+    }
   }, [resolved]);
 
   const setPreference = (pref: ThemePreference) => {

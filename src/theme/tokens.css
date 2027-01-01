@@ -48,6 +48,7 @@
   /* Waveform */
   --wave-played: #1b6b5c;
   --wave-unplayed: rgba(28, 25, 23, 0.16);
+  --wave-hover: rgba(27, 107, 92, 0.34);
 
   /* Speech Tab (Layer 1 live sight-reading) */
   --st-stress-bg: var(--accent-strong-soft);
@@ -133,6 +134,7 @@
   /* Waveform */
   --wave-played: #3a9d88;
   --wave-unplayed: rgba(255, 255, 255, 0.16);
+  --wave-hover: rgba(58, 157, 136, 0.38);
 
   /* Speech Tab (Layer 1 live sight-reading) */
   --st-stress-bg: var(--accent-strong-soft);
