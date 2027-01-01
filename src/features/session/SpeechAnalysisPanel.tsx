@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Mic,
@@ -12,16 +13,28 @@ import {
   Square,
   X,
 } from 'lucide-react';
-import { getAiConfig, hasAiApiKey } from '../../core/ai/aiConfig';
+import { getAiConfig, hasAiApiKey, subscribeAiConfig } from '../../core/ai/aiConfig';
 import {
   analyzeRecordingWithGemini,
   GeminiAnalysisError,
 } from '../../core/ai/geminiSpeechAnalyzer';
+import {
+  analyzeRecordingWithLocalApi,
+  LocalAnalysisError,
+} from '../../core/ai/localSpeechAnalyzer';
 import { CLIP_RUBRIC_WEIGHTS, normalizeClipRubric } from '../../core/ai/speechRubric';
 import { saveClipAnalysis } from '../../core/db/actions';
 import { db } from '../../core/db/database';
 import type { DictionaryIndex } from '../../core/dictionary/dictionaryService';
-import type { ClipAnalysisRecord, ClipRubricScores, VideoClip } from '../../core/types/entities';
+import type {
+  ClipAnalysisRecord,
+  ClipRubricScores,
+  LocalHintItem,
+  LocalSubscores,
+  LocalWordScore,
+  VideoClip,
+} from '../../core/types/entities';
+import { FEATURE_META, type FeatureTag } from '../../core/types/taxonomy';
 import type { RecordedTake } from '../../shared/audio/useAudioRecorder';
 import {
   playReadySound,
@@ -83,6 +96,134 @@ const RUBRIC_ITEMS: ReadonlyArray<{
   },
 ];
 
+const LOCAL_SUBSCORE_ITEMS: ReadonlyArray<{
+  key: keyof LocalSubscores;
+  label: string;
+  fullLabel: string;
+  weight: number;
+}> = [
+  { key: 'phonemeAccuracy', label: 'Phonemes', fullLabel: 'Phoneme accuracy', weight: 40 },
+  { key: 'featureChecks', label: 'RP Features', fullLabel: 'Modern RP feature checks', weight: 30 },
+  { key: 'prosodyRhythm', label: 'Prosody', fullLabel: 'Prosody & rhythm', weight: 20 },
+  { key: 'completeness', label: 'Complete', fullLabel: 'Completeness', weight: 10 },
+];
+
+function getFeatureLabel(feature: string): string {
+  return FEATURE_META[feature as FeatureTag]?.label ?? feature;
+}
+
+function getGatekeeperReasonLabel(reason: string | null): string {
+  if (reason === 'silence_or_no_speech') return 'Silence detected';
+  if (reason === 'wrong_line_or_unintelligible') return 'Wrong line spoken';
+  if (reason === 'skipped_words') return 'Words skipped';
+  return 'Score capped';
+}
+
+type ScoreTier = 'clean' | 'shaky' | 'slipped';
+
+function getScoreTier(score: number): ScoreTier {
+  if (score >= 80) return 'clean';
+  if (score >= 60) return 'shaky';
+  return 'slipped';
+}
+
+function getFeatureTier(feat: { passed: boolean; score: number }): ScoreTier {
+  if (feat.passed && feat.score >= 80) return 'clean';
+  if (feat.score >= 60) return 'shaky';
+  return 'slipped';
+}
+
+function isFeatureImportant(feat: { passed: boolean; score: number }): boolean {
+  return !feat.passed || feat.score < 80;
+}
+
+function isWordImportant(word: { score: number }): boolean {
+  return word.score < 80;
+}
+
+function getTierDotClass(tier: ScoreTier): string {
+  if (tier === 'clean') return 'bg-[var(--rate-clean)]';
+  if (tier === 'shaky') return 'bg-[var(--rate-shaky)]';
+  return 'bg-[var(--rate-slipped)]';
+}
+
+function getTierTextClass(tier: ScoreTier): string {
+  if (tier === 'clean') return 'text-[var(--rate-clean)]';
+  if (tier === 'shaky') return 'text-[var(--rate-shaky)]';
+  return 'text-[var(--rate-slipped)]';
+}
+
+function getWordAlignmentReason(word: LocalWordScore, hints: LocalHintItem[]): string {
+  const lowerWord = word.word.toLowerCase();
+  const matchingHint = hints.find((h) => h.word.toLowerCase() === lowerWord);
+  if (matchingHint) return matchingHint.message;
+
+  const weakPhonemes = word.phonemes
+    .filter((p) => !p.whitelisted && p.gopScore < 75)
+    .sort((a, b) => a.gopScore - b.gopScore);
+  if (weakPhonemes.length > 0) {
+    const p = weakPhonemes[0];
+    if (p.topAlternative) {
+      return `/${p.phoneme}/ sounded closer to /${p.topAlternative}/ (${Math.round(p.gopScore)}/100)`;
+    }
+    return `Weak /${p.phoneme}/ (${Math.round(p.gopScore)}/100)`;
+  }
+
+  if (!word.decodedIpa) {
+    return 'Word unclear or skipped in recording.';
+  }
+  if (word.score < 80) {
+    return 'Slight phoneme drift from target Modern RP.';
+  }
+  if (word.phonemes.some((p) => p.whitelisted)) {
+    return 'Matched target RP cleanly (glottal T accepted).';
+  }
+  return 'Matched target RP cleanly.';
+}
+
+const TIER_SORT_RANK: Record<ScoreTier, number> = {
+  slipped: 0,
+  shaky: 1,
+  clean: 2,
+};
+
+function CollapsibleReveal({
+  open,
+  children,
+}: {
+  open: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      aria-hidden={!open}
+      className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+        open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+      }`}
+    >
+      <div className="overflow-hidden">
+        <div
+          className={`flex flex-col gap-1.5 transition-transform duration-200 ease-out ${
+            open ? 'translate-y-0' : '-translate-y-1'
+          }`}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function formatDebugValue(value: unknown, suffix = ''): string {
+  if (value === undefined || value === null || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'number') {
+    const rounded = Number.isInteger(value) ? String(value) : value.toFixed(2);
+    return `${rounded}${suffix}`;
+  }
+  return `${String(value)}${suffix}`;
+}
+
 function formatAnalysisTimestamp(ts: number): string {
   try {
     return new Date(ts).toLocaleString(undefined, {
@@ -131,6 +272,9 @@ export function useSpeechAnalysis({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsReason, setSettingsReason] = useState<string | null>(null);
   const [pendingAnalyzeAfterSave, setPendingAnalyzeAfterSave] = useState(false);
+  const [useLocalScorer, setUseLocalScorer] = useState(() => getAiConfig().useLocalScorer);
+
+  useEffect(() => subscribeAiConfig((c) => setUseLocalScorer(c.useLocalScorer)), []);
 
   const abortRef = useRef<AbortController | null>(null);
 
@@ -180,7 +324,7 @@ export function useSpeechAnalysis({
     if (!lastTake || isRecording) return;
 
     const config = getAiConfig();
-    if (!config.apiKey) {
+    if (!config.useLocalScorer && !config.apiKey) {
       setSettingsReason('Enter your Gemini API key to analyze recordings.');
       setPendingAnalyzeAfterSave(true);
       setSettingsOpen(true);
@@ -194,15 +338,23 @@ export function useSpeechAnalysis({
     setErrorMessage(null);
 
     try {
-      const result = await analyzeRecordingWithGemini({
-        clip,
-        audioBlob: lastTake.blob,
-        audioMimeType: lastTake.mimeType,
-        apiKey: config.apiKey,
-        modelId: config.modelId,
-        evaluationModelId: config.evaluationModelId,
-        signal: controller.signal,
-      });
+      const result = config.useLocalScorer
+        ? await analyzeRecordingWithLocalApi({
+            clip,
+            audioBlob: lastTake.blob,
+            audioMimeType: lastTake.mimeType,
+            baseUrl: config.localScorerUrl,
+            signal: controller.signal,
+          })
+        : await analyzeRecordingWithGemini({
+            clip,
+            audioBlob: lastTake.blob,
+            audioMimeType: lastTake.mimeType,
+            apiKey: config.apiKey,
+            modelId: config.modelId,
+            evaluationModelId: config.evaluationModelId,
+            signal: controller.signal,
+          });
 
       if (abortRef.current !== controller) return;
 
@@ -217,6 +369,9 @@ export function useSpeechAnalysis({
       }
     } catch (err) {
       if (abortRef.current !== controller) return;
+      if (err instanceof LocalAnalysisError && err.code === 'ABORTED') {
+        return;
+      }
       if (err instanceof GeminiAnalysisError && err.code === 'ABORTED') {
         return;
       }
@@ -238,7 +393,8 @@ export function useSpeechAnalysis({
   }, [lastTake, isRecording, clip, cancelInFlight]);
 
   const handleSettingsSaved = () => {
-    const shouldRetry = pendingAnalyzeAfterSave && hasAiApiKey() && Boolean(lastTake) && !isRecording;
+    const canRunNow = getAiConfig().useLocalScorer || hasAiApiKey();
+    const shouldRetry = pendingAnalyzeAfterSave && canRunNow && Boolean(lastTake) && !isRecording;
     setPendingAnalyzeAfterSave(false);
     setSettingsReason(null);
     if (shouldRetry) {
@@ -276,6 +432,7 @@ export function useSpeechAnalysis({
   return {
     analyses,
     current,
+    previous,
     currentRubric,
     previousRubric,
     overallDelta,
@@ -289,6 +446,7 @@ export function useSpeechAnalysis({
     canAnalyze,
     alreadyAnalyzedThisTake,
     hasResults,
+    useLocalScorer,
     runAnalysis,
     cancelInFlight,
     settingsOpen,
@@ -403,6 +561,7 @@ export function SpeechAnalysisResults({
   const {
     analyses,
     current,
+    previous,
     currentRubric,
     previousRubric,
     overallDelta,
@@ -413,11 +572,134 @@ export function SpeechAnalysisResults({
     hasOlder,
     analyzing,
     errorMessage,
+    useLocalScorer,
     runAnalysis,
     openSettings,
   } = analysis;
 
   const showError = Boolean(errorMessage && !analyzing);
+  const localDetails = current?.localDetails ?? null;
+  const previousLocalSubscores = previous?.localDetails?.subscores ?? null;
+  const sortedLocalFeatures = localDetails
+    ? [...localDetails.features].sort((a, b) => {
+        const tierDiff = TIER_SORT_RANK[getFeatureTier(a)] - TIER_SORT_RANK[getFeatureTier(b)];
+        if (tierDiff !== 0) return tierDiff;
+        if (a.isPrimary !== b.isPrimary) return Number(b.isPrimary) - Number(a.isPrimary);
+        return a.score - b.score;
+      })
+    : [];
+
+  const [featuresExpanded, setFeaturesExpanded] = useState(false);
+  const [wordsExpanded, setWordsExpanded] = useState(false);
+
+  useEffect(() => {
+    setFeaturesExpanded(false);
+    setWordsExpanded(false);
+  }, [current?.id]);
+
+  const importantFeatures = sortedLocalFeatures.filter(isFeatureImportant);
+  const cleanFeatures = sortedLocalFeatures.filter((f) => !isFeatureImportant(f));
+  const hiddenGreenFeaturesCount = cleanFeatures.length;
+
+  const sortedWords = localDetails
+    ? [...localDetails.words].sort((a, b) => {
+        const tierDiff = TIER_SORT_RANK[getScoreTier(a.score)] - TIER_SORT_RANK[getScoreTier(b.score)];
+        if (tierDiff !== 0) return tierDiff;
+        if (a.score !== b.score) return a.score - b.score;
+        return a.index - b.index;
+      })
+    : [];
+  const importantWords = sortedWords.filter(isWordImportant);
+  const cleanWords = sortedWords.filter((w) => !isWordImportant(w));
+  const hiddenGreenWordsCount = cleanWords.length;
+
+  const renderFeatureCard = (feat: (typeof sortedLocalFeatures)[number]) => {
+    const tier = getFeatureTier(feat);
+    return (
+      <div
+        key={feat.feature}
+        className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-2 flex flex-col gap-1.5"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className={`w-2 h-2 rounded-full shrink-0 ${getTierDotClass(tier)}`} />
+            <span className="text-[12px] font-semibold text-[var(--ink-primary)] truncate">
+              {getFeatureLabel(feat.feature)}
+            </span>
+            {feat.isPrimary && (
+              <span className="text-[9.5px] font-semibold uppercase tracking-[0.04em] px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--ink-secondary)] shrink-0">
+                Primary
+              </span>
+            )}
+          </div>
+          <span
+            className={`text-[12px] font-semibold tabular-nums shrink-0 ${getTierTextClass(tier)}`}
+          >
+            {Math.round(feat.score)}/100
+          </span>
+        </div>
+        {feat.checks.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {feat.checks.map((chk, idx) => (
+              <span
+                key={`${chk.word}-${chk.wordIndex}-${idx}`}
+                className={`inline-flex items-center gap-1 rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] text-[var(--ink-secondary)] tabular-nums ${
+                  chk.isTriggerWord ? 'underline decoration-dotted' : ''
+                }`}
+              >
+                <span className="font-medium text-[var(--ink-primary)]">{chk.word}</span>
+                <span className="text-[var(--ink-muted)]">·</span>
+                <span>{Math.round(chk.score)}</span>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderWordCard = (w: (typeof sortedWords)[number]) => {
+    const tier = getScoreTier(w.score);
+    const reason = getWordAlignmentReason(w, localDetails?.hints ?? []);
+    return (
+      <div
+        key={`${w.index}-${w.word}`}
+        className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-2 flex flex-col gap-1"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+            <span className={`w-2 h-2 rounded-full shrink-0 ${getTierDotClass(tier)}`} />
+            <span
+              className={`text-[12.5px] font-semibold text-[var(--ink-primary)] ${
+                w.isTriggerWord ? 'underline decoration-dotted underline-offset-2' : ''
+              }`}
+            >
+              {w.word}
+            </span>
+            {w.features.map((f) => (
+              <span
+                key={f}
+                className="text-[9.5px] font-medium px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--ink-muted)] shrink-0"
+              >
+                {getFeatureLabel(f)}
+              </span>
+            ))}
+          </div>
+          <span
+            className={`text-[12px] font-semibold tabular-nums shrink-0 ${getTierTextClass(tier)}`}
+          >
+            {Math.round(w.score)}/100
+          </span>
+        </div>
+        <div className="flex flex-col gap-0.5 pl-3.5 text-[11px] leading-[1.4] text-[var(--ink-secondary)]">
+          <span className="font-mono text-[10.5px] text-[var(--ink-muted)]">
+            Expected /{w.expectedIpa}/ · Heard {w.decodedIpa ? `/${w.decodedIpa}/` : '(unclear)'}
+          </span>
+          <span>{reason}</span>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -448,7 +730,7 @@ export function SpeechAnalysisResults({
               onClick={() => openSettings(errorMessage)}
               className="px-2 py-1 text-[11px]"
             >
-              <Settings2 className="w-3 h-3" /> API Key &amp; Model
+              <Settings2 className="w-3 h-3" /> {useLocalScorer ? 'Scoring Settings' : 'API Key & Model'}
             </Button>
           </div>
         </div>
@@ -483,9 +765,16 @@ export function SpeechAnalysisResults({
                     )}
                   </div>
                 )}
-                <span className="text-[11px] text-[var(--ink-muted)] truncate">
-                  {formatAnalysisTimestamp(current.createdAt)}
-                </span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-[11px] text-[var(--ink-muted)] truncate">
+                    {formatAnalysisTimestamp(current.createdAt)}
+                  </span>
+                  {localDetails && (
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--ink-secondary)] shrink-0">
+                      Local RP
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -536,87 +825,327 @@ export function SpeechAnalysisResults({
             </div>
           )}
 
-          {/* Compact 4-axis weighted rubric strip (0–5 per criterion) */}
-          {currentRubric && (
-            <div className="grid grid-cols-4 gap-[10px] py-0.5">
-              {RUBRIC_ITEMS.map(({ key, label, fullLabel, weight }) => {
-                const val = currentRubric[key];
-                const delta = previousRubric ? val - previousRubric[key] : null;
-                const pct = Math.max(0, Math.min(100, (val / 5) * 100));
-                return (
-                  <div
-                    key={key}
-                    title={`${fullLabel} (${weight}%)`}
-                    className="flex flex-col gap-[3px] min-w-0"
-                  >
-                    <div className="flex items-baseline justify-between gap-1">
-                      <span className="text-[11px] font-medium text-[var(--ink-muted)]">
-                        {label}
-                      </span>
-                      {delta !== null && <ScoreDelta delta={delta} />}
-                    </div>
-                    <div className="flex items-baseline gap-1 min-w-0">
-                      <span className="text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums">
-                        {val}/5
-                      </span>
-                      <span className="text-[10px] font-normal text-[var(--ink-muted)]">
-                        {weight}%
-                      </span>
-                    </div>
-                    <div className="h-[3px] w-full rounded-full bg-[var(--border-subtle)] overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          val < 5 ? 'bg-[var(--accent-strong)]' : 'bg-[var(--accent-primary)]'
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Concise word-level tips (major before minor, all confidence levels) */}
-          {current.tips.length > 0 && (
-            <ul className="flex flex-col border-t border-[var(--border-subtle)]">
-              {current.tips.map((tip, idx) => (
-                <li
-                  key={`${tip.word}-${idx}`}
-                  className="py-[10px] border-b border-[var(--border-subtle)] last:border-b-0 last:pb-0.5 text-[12px] leading-[1.5] text-[var(--ink-secondary)]"
+          {/* Local Modern RP Breakdown vs Historical Gemini Rubric */}
+          {localDetails ? (
+            <>
+              {/* Gatekeeper cap banner */}
+              {localDetails.gatekeeper.capped && (
+                <div
+                  role="status"
+                  className="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--grade-slipped-border)] bg-[var(--grade-slipped-bg)] px-[11px] py-2 text-[12px] text-[var(--rate-slipped)]"
                 >
-                  <div className="flex items-baseline flex-wrap gap-1.5 mb-0.5">
-                    {tip.severity === 'major' && (
-                      <span className="inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.05em] leading-[1.2] bg-[var(--sev-major-bg)] text-[var(--sev-major-text)]">
-                        Major
-                      </span>
-                    )}
-                    {tip.severity === 'minor' && (
-                      <span className="inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.05em] leading-[1.2] bg-[var(--sev-minor-bg)] text-[var(--sev-minor-text)]">
-                        Minor
-                      </span>
-                    )}
-                    <strong className="text-[var(--ink-primary)] font-semibold text-[12.5px]">
-                      {tip.word}
-                    </strong>
-                    {tip.speakerDid || tip.youDid ? (
-                      <span>
-                        —{' '}
-                        {tip.speakerDid && <span>Video: {tip.speakerDid}</span>}
-                        {tip.speakerDid && tip.youDid && <span> · </span>}
-                        {tip.youDid && <span>You: {tip.youDid}</span>}
-                      </span>
-                    ) : null}
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span className="font-semibold">
+                      Capped at {localDetails.gatekeeper.capValue ?? current.overallScore}/100
+                    </span>
+                    <span className="text-[var(--ink-secondary)] truncate">
+                      · {getGatekeeperReasonLabel(localDetails.gatekeeper.reason)}
+                    </span>
                   </div>
-                  {tip.fix && (
-                    <div className="mt-[3px] text-[var(--ink-secondary)]">
-                      <strong className="font-medium text-[var(--ink-primary)]">Fix:</strong>{' '}
-                      {tip.fix}
+                  <span className="text-[11px] font-medium tabular-nums shrink-0 text-[var(--ink-secondary)]">
+                    {Math.round(localDetails.gatekeeper.wordCoverage * 100)}% coverage
+                  </span>
+                </div>
+              )}
+
+              {/* 4-axis local subscores strip */}
+              <div className="grid grid-cols-4 gap-[10px] py-0.5">
+                {LOCAL_SUBSCORE_ITEMS.map(({ key, label, fullLabel, weight }) => {
+                  const val = Math.round(localDetails.subscores[key]);
+                  const prevVal = previousLocalSubscores
+                    ? Math.round(previousLocalSubscores[key])
+                    : null;
+                  const delta = prevVal !== null ? val - prevVal : null;
+                  const pct = Math.max(0, Math.min(100, val));
+                  return (
+                    <div
+                      key={key}
+                      title={`${fullLabel} (${weight}%)`}
+                      className="flex flex-col gap-[3px] min-w-0"
+                    >
+                      <div className="flex items-baseline justify-between gap-1">
+                        <span className="text-[11px] font-medium text-[var(--ink-muted)] truncate">
+                          {label}
+                        </span>
+                        {delta !== null && <ScoreDelta delta={delta} />}
+                      </div>
+                      <div className="flex items-baseline gap-1 min-w-0">
+                        <span className="text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums">
+                          {val}/100
+                        </span>
+                        <span className="text-[10px] font-normal text-[var(--ink-muted)]">
+                          {weight}%
+                        </span>
+                      </div>
+                      <div className="h-[3px] w-full rounded-full bg-[var(--border-subtle)] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            val < 80 ? 'bg-[var(--accent-strong)]' : 'bg-[var(--accent-primary)]'
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Modern RP Feature Checks (ordered red → yellow → green; green glides open) */}
+              {sortedLocalFeatures.length > 0 && (
+                <div className="flex flex-col gap-1.5 border-t border-[var(--border-subtle)] pt-2.5">
+                  <div className="flex items-center justify-between gap-2 min-h-[22px]">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ink-muted)] truncate">
+                        Modern RP Features
+                      </span>
+                      <span className="text-[10.5px] font-medium text-[var(--ink-muted)] tabular-nums shrink-0">
+                        {importantFeatures.length > 0
+                          ? `${importantFeatures.length} to review`
+                          : `All ${sortedLocalFeatures.length} clean`}
+                      </span>
+                    </div>
+                    {hiddenGreenFeaturesCount > 0 && (
+                      <button
+                        type="button"
+                        aria-expanded={featuresExpanded}
+                        onClick={() => setFeaturesExpanded((prev) => !prev)}
+                        className="h-[22px] inline-flex items-center gap-1 rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-[10.5px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] transition-colors shrink-0 tabular-nums cursor-pointer"
+                      >
+                        <span>
+                          {featuresExpanded
+                            ? 'Collapse'
+                            : `Show all (${sortedLocalFeatures.length})`}
+                        </span>
+                        <ChevronDown
+                          className={`w-3 h-3 transition-transform duration-200 ease-out ${
+                            featuresExpanded ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    )}
+                  </div>
+                  {importantFeatures.length > 0 && (
+                    <div className="flex flex-col gap-1.5">
+                      {importantFeatures.map(renderFeatureCard)}
                     </div>
                   )}
-                </li>
-              ))}
-            </ul>
+                  {cleanFeatures.length > 0 && (
+                    <CollapsibleReveal open={featuresExpanded}>
+                      {cleanFeatures.map(renderFeatureCard)}
+                    </CollapsibleReveal>
+                  )}
+                </div>
+              )}
+
+              {/* Per-word alignment list (ordered red → yellow → green; green glides open) */}
+              {sortedWords.length > 0 && (
+                <div className="flex flex-col gap-1.5 border-t border-[var(--border-subtle)] pt-2.5">
+                  <div className="flex items-center justify-between gap-2 min-h-[22px]">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ink-muted)] truncate">
+                        Word Alignment
+                      </span>
+                      <span className="text-[10.5px] font-medium text-[var(--ink-muted)] tabular-nums shrink-0">
+                        {importantWords.length > 0
+                          ? `${importantWords.length} to review`
+                          : `All ${sortedWords.length} clean`}
+                      </span>
+                    </div>
+                    {hiddenGreenWordsCount > 0 && (
+                      <button
+                        type="button"
+                        aria-expanded={wordsExpanded}
+                        onClick={() => setWordsExpanded((prev) => !prev)}
+                        className="h-[22px] inline-flex items-center gap-1 rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-[10.5px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] transition-colors shrink-0 tabular-nums cursor-pointer"
+                      >
+                        <span>
+                          {wordsExpanded ? 'Collapse' : `Show all (${sortedWords.length})`}
+                        </span>
+                        <ChevronDown
+                          className={`w-3 h-3 transition-transform duration-200 ease-out ${
+                            wordsExpanded ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    )}
+                  </div>
+                  {importantWords.length > 0 && (
+                    <div className="flex flex-col gap-1.5">
+                      {importantWords.map(renderWordCard)}
+                    </div>
+                  )}
+                  {cleanWords.length > 0 && (
+                    <CollapsibleReveal open={wordsExpanded}>
+                      {cleanWords.map(renderWordCard)}
+                    </CollapsibleReveal>
+                  )}
+                </div>
+              )}
+
+              {/* Deterministic hints */}
+              {localDetails.hints.length > 0 && (
+                <ul className="flex flex-col border-t border-[var(--border-subtle)]">
+                  {localDetails.hints.map((hint, idx) => (
+                    <li
+                      key={`${hint.feature}-${hint.word}-${idx}`}
+                      className="py-[10px] border-b border-[var(--border-subtle)] last:border-b-0 last:pb-0.5 text-[12px] leading-[1.5] text-[var(--ink-secondary)]"
+                    >
+                      <div className="flex items-baseline flex-wrap gap-1.5 mb-0.5">
+                        {hint.severity === 'major' && (
+                          <span className="inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.05em] leading-[1.2] bg-[var(--sev-major-bg)] text-[var(--sev-major-text)]">
+                            Major
+                          </span>
+                        )}
+                        {hint.severity === 'minor' && (
+                          <span className="inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.05em] leading-[1.2] bg-[var(--sev-minor-bg)] text-[var(--sev-minor-text)]">
+                            Minor
+                          </span>
+                        )}
+                        <strong className="text-[var(--ink-primary)] font-semibold text-[12.5px]">
+                          {hint.word}
+                        </strong>
+                        <span className="text-[var(--ink-muted)] text-[11px]">
+                          {getFeatureLabel(hint.feature)}
+                        </span>
+                      </div>
+                      <div className="mt-[2px] text-[var(--ink-secondary)]">{hint.message}</div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {/* Collapsible Debug Metrics */}
+              <details className="border-t border-[var(--border-subtle)] pt-2 text-[11px] text-[var(--ink-muted)]">
+                <summary className="cursor-pointer select-none font-medium text-[var(--ink-muted)] hover:text-[var(--ink-secondary)] transition-colors">
+                  Debug metrics
+                </summary>
+                <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5 tabular-nums">
+                  <span>Device</span>
+                  <span className="text-[var(--ink-secondary)]">
+                    {formatDebugValue(localDetails.debug.device)}
+                  </span>
+                  <span>Total time</span>
+                  <span className="text-[var(--ink-secondary)]">
+                    {formatDebugValue(localDetails.debug.totalMs, ' ms')}
+                  </span>
+                  <span>Ref cache hit</span>
+                  <span className="text-[var(--ink-secondary)]">
+                    {formatDebugValue(localDetails.debug.refCacheHit)}
+                  </span>
+                  <span>VAD voiced duration</span>
+                  <span className="text-[var(--ink-secondary)]">
+                    {formatDebugValue(localDetails.debug.vadVoicedSec, ' s')}
+                  </span>
+                  <span>Raw GOP / Ref GOP</span>
+                  <span className="text-[var(--ink-secondary)]">
+                    {formatDebugValue(localDetails.debug.rawGop)} /{' '}
+                    {formatDebugValue(localDetails.debug.refGop)}
+                  </span>
+                  <span>F0 DTW / Corr</span>
+                  <span className="text-[var(--ink-secondary)]">
+                    {formatDebugValue(localDetails.debug.f0Dtw)} /{' '}
+                    {formatDebugValue(localDetails.debug.f0Corr)}
+                  </span>
+                  <span>Completeness coverage</span>
+                  <span className="text-[var(--ink-secondary)]">
+                    {Math.round(localDetails.gatekeeper.wordCoverage * 100)}% words ·{' '}
+                    {Math.round(localDetails.gatekeeper.phonemeCoverage * 100)}% phonemes
+                  </span>
+                  <span className="col-span-2 mt-1 pt-1 border-t border-[var(--border-subtle)] break-words">
+                    <span className="font-medium">Decoded IPA: </span>
+                    <span className="font-mono text-[10.5px] text-[var(--ink-secondary)]">
+                      {formatDebugValue(localDetails.debug.decodedIpa)}
+                    </span>
+                  </span>
+                </div>
+              </details>
+            </>
+          ) : (
+            <>
+              {/* Compact 4-axis weighted rubric strip (0–5 per criterion) */}
+              {currentRubric && (
+                <div className="grid grid-cols-4 gap-[10px] py-0.5">
+                  {RUBRIC_ITEMS.map(({ key, label, fullLabel, weight }) => {
+                    const val = currentRubric[key];
+                    const delta = previousRubric ? val - previousRubric[key] : null;
+                    const pct = Math.max(0, Math.min(100, (val / 5) * 100));
+                    return (
+                      <div
+                        key={key}
+                        title={`${fullLabel} (${weight}%)`}
+                        className="flex flex-col gap-[3px] min-w-0"
+                      >
+                        <div className="flex items-baseline justify-between gap-1">
+                          <span className="text-[11px] font-medium text-[var(--ink-muted)]">
+                            {label}
+                          </span>
+                          {delta !== null && <ScoreDelta delta={delta} />}
+                        </div>
+                        <div className="flex items-baseline gap-1 min-w-0">
+                          <span className="text-[12.5px] font-semibold text-[var(--ink-primary)] tabular-nums">
+                            {val}/5
+                          </span>
+                          <span className="text-[10px] font-normal text-[var(--ink-muted)]">
+                            {weight}%
+                          </span>
+                        </div>
+                        <div className="h-[3px] w-full rounded-full bg-[var(--border-subtle)] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              val < 5 ? 'bg-[var(--accent-strong)]' : 'bg-[var(--accent-primary)]'
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Concise word-level tips (major before minor, all confidence levels) */}
+              {current.tips.length > 0 && (
+                <ul className="flex flex-col border-t border-[var(--border-subtle)]">
+                  {current.tips.map((tip, idx) => (
+                    <li
+                      key={`${tip.word}-${idx}`}
+                      className="py-[10px] border-b border-[var(--border-subtle)] last:border-b-0 last:pb-0.5 text-[12px] leading-[1.5] text-[var(--ink-secondary)]"
+                    >
+                      <div className="flex items-baseline flex-wrap gap-1.5 mb-0.5">
+                        {tip.severity === 'major' && (
+                          <span className="inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.05em] leading-[1.2] bg-[var(--sev-major-bg)] text-[var(--sev-major-text)]">
+                            Major
+                          </span>
+                        )}
+                        {tip.severity === 'minor' && (
+                          <span className="inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.05em] leading-[1.2] bg-[var(--sev-minor-bg)] text-[var(--sev-minor-text)]">
+                            Minor
+                          </span>
+                        )}
+                        <strong className="text-[var(--ink-primary)] font-semibold text-[12.5px]">
+                          {tip.word}
+                        </strong>
+                        {tip.speakerDid || tip.youDid ? (
+                          <span>
+                            —{' '}
+                            {tip.speakerDid && <span>Video: {tip.speakerDid}</span>}
+                            {tip.speakerDid && tip.youDid && <span> · </span>}
+                            {tip.youDid && <span>You: {tip.youDid}</span>}
+                          </span>
+                        ) : null}
+                      </div>
+                      {tip.fix && (
+                        <div className="mt-[3px] text-[var(--ink-secondary)]">
+                          <strong className="font-medium text-[var(--ink-primary)]">Fix:</strong>{' '}
+                          {tip.fix}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
         </div>
       )}

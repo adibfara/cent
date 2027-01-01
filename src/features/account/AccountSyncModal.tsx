@@ -264,10 +264,10 @@ export function AccountSyncModal({ open, onClose }: AccountSyncModalProps) {
             <Sparkles className="w-4 h-4 text-[var(--accent-primary)]" />
             <div>
               <h3 className="text-sm font-bold text-[var(--ink-primary)]">
-                AI Speech Analysis (Gemini)
+                Speech Analysis &amp; Models
               </h3>
               <p className="text-[11px] text-[var(--ink-muted)]">
-                Configure your local Gemini API key and model ID
+                Choose local Modern RP scoring or configure Gemini API models
               </p>
             </div>
           </div>

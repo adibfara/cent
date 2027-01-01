@@ -166,6 +166,81 @@ export interface ClipReferenceMapRecord {
   updatedAt: number;
 }
 
+export interface LocalSubscores {
+  phonemeAccuracy: number;
+  featureChecks: number;
+  prosodyRhythm: number;
+  completeness: number;
+}
+
+export interface LocalGatekeeperInfo {
+  capped: boolean;
+  capValue: number | null;
+  reason: string | null;
+  rawOverallScore: number;
+  phonemeCoverage: number;
+  wordCoverage: number;
+}
+
+export interface LocalPhonemeScore {
+  phoneme: string;
+  startSec: number;
+  endSec: number;
+  gopScore: number;
+  margin: number;
+  topAlternative?: string | null;
+  whitelisted?: boolean;
+}
+
+export interface LocalWordScore {
+  word: string;
+  index: number;
+  score: number;
+  gopScore: number;
+  startSec: number;
+  endSec: number;
+  expectedIpa: string;
+  decodedIpa: string;
+  features: string[];
+  isTriggerWord: boolean;
+  phonemes: LocalPhonemeScore[];
+}
+
+export interface LocalFeatureWordCheck {
+  word: string;
+  wordIndex: number;
+  score: number;
+  passed: boolean;
+  isTriggerWord: boolean;
+  method: string;
+  metrics: Record<string, unknown>;
+}
+
+export interface LocalFeatureScore {
+  feature: string;
+  score: number;
+  weight: number;
+  isPrimary: boolean;
+  passed: boolean;
+  checks: LocalFeatureWordCheck[];
+}
+
+export interface LocalHintItem {
+  feature: string;
+  word: string;
+  severity: 'major' | 'minor';
+  message: string;
+}
+
+export interface LocalSpeechAnalysisDetails {
+  subscores: LocalSubscores;
+  gatekeeper: LocalGatekeeperInfo;
+  words: LocalWordScore[];
+  features: LocalFeatureScore[];
+  hints: LocalHintItem[];
+  debug: Record<string, unknown>;
+}
+
 export interface ClipAnalysisRecord {
   id: string;
   clipId: string;
@@ -176,6 +251,7 @@ export interface ClipAnalysisRecord {
   verdict: string;
   nailed?: string | null;
   tips: SpeechAnalysisTip[];
+  localDetails?: LocalSpeechAnalysisDetails;
   createdAt: number;
 }
 

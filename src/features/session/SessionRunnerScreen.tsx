@@ -86,6 +86,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
   const onlySlips = searchParams.get('slipBuster') === '1';
   const targetClipId = searchParams.get('clipId') || undefined;
   const singleCard = searchParams.get('count') === '1';
+  const isSingleCardSprint = mode === 'sprint' && singleCard && !onlySlips && !targetClipId;
 
   const progress =
     useLiveQuery(() => db.userProgress.get('singleton'), []) ?? DEFAULT_USER_PROGRESS;
@@ -94,11 +95,14 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
   const allRecordings = useLiveQuery(() => db.recordings.toArray(), []) ?? [];
 
   const steps: SessionStep[] = useMemo(() => {
+    if (isSingleCardSprint) {
+      return ['cards'];
+    }
     if (mode === 'express' || mode === 'sprint') {
       return ['cards', 'summary'];
     }
     return ['cards', 'live', 'audit', 'summary'];
-  }, [mode]);
+  }, [mode, isSingleCardSprint]);
 
   const requestedStep = searchParams.get('step');
   const currentStep: SessionStep =
@@ -123,6 +127,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
   const recordedCardSecondsRef = useRef<number>(0);
   const ratingInFlightRef = useRef(false);
   const [queue, setQueue] = useState<ClipQueueItem[] | null>(null);
+  const [cardTurn, setCardTurn] = useState(0);
   const [justRecordedId, setJustRecordedId] = useState<string | null>(null);
   const [cardMenuOpen, setCardMenuOpen] = useState(false);
   const cardMenuRef = useRef<HTMLDivElement | null>(null);
@@ -225,7 +230,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
   useEffect(() => {
     cardStartRef.current = Date.now();
     setCardMenuOpen(false);
-  }, [currentCard?.clip.id, cardIndex]);
+  }, [currentCard?.clip.id, cardIndex, cardTurn]);
 
   useEffect(() => {
     if (!cardMenuOpen) return;
@@ -336,6 +341,60 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
     setSearchParams(nextParams, { replace: true });
   };
 
+  const handleNextRandomCard = (options?: {
+    excludeClipIds?: string[];
+    allowFallbackToCurrent?: boolean;
+    masteredSlipId?: string;
+  }): boolean => {
+    const excludeSet = new Set(
+      options?.excludeClipIds ?? (currentCard ? [currentCard.clip.id] : []),
+    );
+    const allowFallback = options?.allowFallbackToCurrent ?? true;
+    const slips = options?.masteredSlipId
+      ? (allSlipsRaw ?? []).filter((s) => s.id !== options.masteredSlipId)
+      : (allSlipsRaw ?? []);
+
+    const filteredPool =
+      excludeSet.size > 0
+        ? visibleClips.filter((c) => !excludeSet.has(c.id))
+        : visibleClips;
+
+    let built = buildClipQueue({
+      clips: filteredPool,
+      slips,
+      limit: 1,
+      filterFeat,
+      filterSpeaker,
+      onlySlips: false,
+      randomize: true,
+      dailyRoutine: false,
+    });
+
+    if (built.length === 0 && allowFallback && excludeSet.size > 0) {
+      built = buildClipQueue({
+        clips: visibleClips,
+        slips,
+        limit: 1,
+        filterFeat,
+        filterSpeaker,
+        onlySlips: false,
+        randomize: true,
+        dailyRoutine: false,
+      });
+    }
+
+    if (built.length === 0) return false;
+    setQueue(built);
+    setCardTurn((n) => n + 1);
+    cardStartRef.current = Date.now();
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('step', 'cards');
+    nextParams.set('card', '1');
+    nextParams.set('q', built.map((item) => item.clip.id).join(','));
+    setSearchParams(nextParams, { replace: true });
+    return true;
+  };
+
   const handleRateCard = async (rating: Rating) => {
     if (!currentCard || ratingInFlightRef.current) return;
     ratingInFlightRef.current = true;
@@ -351,6 +410,21 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
         durationSec: cardSec,
       });
       recordedCardSecondsRef.current += cardSec;
+
+      if (isSingleCardSprint) {
+        const elapsedSec = Math.max(1, Math.round((Date.now() - sessionStartRef.current) / 1000));
+        const remainingSec = Math.max(0, elapsedSec - recordedCardSecondsRef.current);
+        await completePracticeInDb('sprint', remainingSec);
+        const now = Date.now();
+        sessionStartRef.current = now;
+        cardStartRef.current = now;
+        recordedCardSecondsRef.current = 0;
+        setSessionStartedAt(now);
+        const masteredSlipId =
+          currentCard.fromSlip && rating === 'clean' ? currentCard.fromSlip.id : undefined;
+        handleNextRandomCard({ masteredSlipId });
+        return;
+      }
 
       if (queue && cardIndex + 1 < queue.length) {
         const nextParams = new URLSearchParams(searchParams);
@@ -369,6 +443,16 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
     ratingInFlightRef.current = true;
     try {
       await hideClip(clipId);
+      if (isSingleCardSprint) {
+        const loaded = handleNextRandomCard({
+          excludeClipIds: [clipId],
+          allowFallbackToCurrent: false,
+        });
+        if (!loaded) {
+          setQueue([]);
+        }
+        return;
+      }
       const nextQueue = queue.filter((item) => item.clip.id !== clipId);
       setQueue(nextQueue);
       if (nextQueue.length === 0 || cardIndex >= nextQueue.length) {
@@ -377,43 +461,6 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
     } finally {
       ratingInFlightRef.current = false;
     }
-  };
-
-  const isSingleCardSprint = mode === 'sprint' && singleCard && !onlySlips && !targetClipId;
-
-  const handleNextRandomCard = () => {
-    const excludeId = currentCard?.clip.id;
-    const pool =
-      excludeId && visibleClips.length > 1
-        ? visibleClips.filter((c) => c.id !== excludeId)
-        : visibleClips;
-    const built = buildClipQueue({
-      clips: pool,
-      slips: allSlipsRaw ?? [],
-      limit: 1,
-      filterFeat,
-      filterSpeaker,
-      onlySlips: false,
-      randomize: true,
-      dailyRoutine: false,
-    });
-    if (built.length === 0) return;
-    setQueue(built);
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.set('step', 'cards');
-    nextParams.set('card', '1');
-    nextParams.set('q', built.map((item) => item.clip.id).join(','));
-    setSearchParams(nextParams, { replace: true });
-  };
-
-  const handleNextSprintCard = () => {
-    setCompletionInfo(null);
-    const now = Date.now();
-    sessionStartRef.current = now;
-    cardStartRef.current = now;
-    recordedCardSecondsRef.current = 0;
-    setSessionStartedAt(now);
-    handleNextRandomCard();
   };
 
   const handleUpdateTranscript = async (clip: VideoClip, transcript: string) => {
@@ -643,7 +690,7 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
           </Card>
         ) : currentCard ? (
           <ClipPracticeCard
-            key={currentCard.clip.id}
+            key={`${currentCard.clip.id}-${cardTurn}`}
             clip={currentCard.clip}
             fromSlip={currentCard.fromSlip}
             onRate={handleRateCard}
@@ -659,8 +706,11 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
               <Button variant="secondary" onClick={() => navigate('/clipper')}>
                 Open Quick Clipper
               </Button>
-              <Button variant="primary" onClick={advanceStep}>
-                Continue
+              <Button
+                variant="primary"
+                onClick={isSingleCardSprint ? () => navigate('/') : advanceStep}
+              >
+                {isSingleCardSprint ? 'Back to Home' : 'Continue'}
               </Button>
             </div>
           </Card>
@@ -712,25 +762,12 @@ export function SessionRunnerScreen({ onFlagSlipWithWord }: SessionRunnerScreenP
             <span>{completionInfo?.streakCount ?? progress.streakCount}d streak</span>
           </div>
           <div className="flex flex-wrap justify-center gap-2 pt-2">
-            {isSingleCardSprint ? (
-              <>
-                <Button variant="secondary" size="lg" onClick={() => navigate('/')}>
-                  Home
-                </Button>
-                <Button variant="primary" size="lg" onClick={handleNextSprintCard}>
-                  Next
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button variant="primary" size="lg" onClick={() => navigate('/')}>
-                  Back to Home
-                </Button>
-                <Button variant="secondary" size="lg" onClick={() => navigate('/library')}>
-                  Open Library
-                </Button>
-              </>
-            )}
+            <Button variant="primary" size="lg" onClick={() => navigate('/')}>
+              Back to Home
+            </Button>
+            <Button variant="secondary" size="lg" onClick={() => navigate('/library')}>
+              Open Library
+            </Button>
           </div>
         </Card>
       )}

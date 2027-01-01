@@ -1,0 +1,79 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8000,
+    "corsOrigins": [
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+      "http://localhost:5173",
+      "http://127.0.0.1:5173"
+    ]
+  },
+  "model": {
+    "wav2vec2ModelId": "facebook/wav2vec2-lv-60-espeak-cv-ft",
+    "preferCuda": true,
+    "sampleRate": 16000
+  },
+  "audio": {
+    "referencePaddingSec": 0.5,
+    "vadFrameMs": 20,
+    "vadHopMs": 10,
+    "vadEnergyDbBelowPeak": 28.0,
+    "vadMinRms": 0.008,
+    "vadPadMs": 80,
+    "minSpeechDurationSec": 0.25
+  },
+  "weights": {
+    "phonemeAccuracy": 0.40,
+    "featureChecks": 0.30,
+    "prosodyRhythm": 0.20,
+    "completeness": 0.10
+  },
+  "featureWeights": {
+    "primaryFeatMultiplier": 2.0,
+    "triggerWordMultiplier": 1.5,
+    "defaultMultiplier": 1.0
+  },
+  "gop": {
+    "marginCenter": 0.5,
+    "marginScale": 1.35,
+    "refRelativeBoost": false,
+    "glottalTWhitelistPhonemes": ["ʔ", "t"]
+  },
+  "featureThresholds": {
+    "gooseFrontMinBarkF2Delta": -0.45,
+    "gooseFrontTargetBarkF2": 11.2,
+    "darkLMaxBarkF2MinusF1": 4.8,
+    "darkLMaxVocalizeWProb": 0.40,
+    "clippingMaxRatioDelta": 0.08,
+    "clippingMaxVowelWordRatio": 0.52,
+    "weakFormMaxDurationRatio": 1.25,
+    "weakFormMaxIntensityDeltaDb": 1.0,
+    "weakFormMaxSchwaBarkDist": 1.5,
+    "nonRhoticMaxRProb": 0.30,
+    "nonRhoticMaxF3DipHz": 260.0,
+    "failHintThreshold": 75.0
+  },
+  "prosody": {
+    "f0Weight": 0.55,
+    "rhythmWeight": 0.45,
+    "f0DtwMaxCost": 3.0,
+    "rhythmMaxMae": 0.055
+  },
+  "completeness": {
+    "silenceRmsThreshold": 0.006,
+    "silenceMinVoicedSec": 0.20,
+    "silenceCap": 10.0,
+    "wrongLinePhonemeSimThreshold": 0.32,
+    "wrongLineCap": 12.0,
+    "partialSkipThreshold": 0.75,
+    "partialSkipMinCap": 25.0,
+    "partialSkipMaxCap": 85.0
+  },
+  "paths": {
+    "mp3Dir": "resources/transcripts/mp3s",
+    "enUkDict": "scripts/data/en_UK.txt",
+    "customIpaDict": "scripts/data/custom-ipa.json",
+    "refCacheDir": "backend/.cache/references"
+  }
+}

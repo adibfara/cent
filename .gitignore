@@ -21,3 +21,21 @@ Thumbs.db
 .env
 .env.local
 .env.*.local
+
+# Local pronunciation scoring backend caches & venv
+backend/.venv/
+backend/.cache/
+backend/.tmp/
+backend/**/__pycache__/
+backend/*.pyc
+backend/.pytest_cache/
+
+# Local MP3s (keep app audio assets in public/)
+*.mp3
+!public/*.mp3
+
+# Local build/cache/scratch directories
+.blood/
+.vite/
+target/
+tmp/

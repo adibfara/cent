@@ -1,9 +1,12 @@
 export const GEMINI_API_KEY_STORAGE_KEY = 'ssb-studio:gemini-api-key';
 export const GEMINI_MODEL_ID_STORAGE_KEY = 'ssb-studio:gemini-model-id';
 export const GEMINI_EVALUATION_MODEL_ID_STORAGE_KEY = 'ssb-studio:gemini-evaluation-model-id';
+export const LOCAL_SCORER_ENABLED_STORAGE_KEY = 'ssb-studio:local-scorer-enabled';
+export const LOCAL_SCORER_URL_STORAGE_KEY = 'ssb-studio:local-scorer-url';
 export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest';
 export const DEFAULT_GEMINI_EVALUATION_MODEL = 'gemini-helium';
 export const DEFAULT_GEMINI_TRANSCRIPTION_MODEL = 'gemini-flash-lite-latest';
+export const DEFAULT_LOCAL_SCORER_URL = 'http://127.0.0.1:8000';
 
 export interface AiConfig {
   apiKey: string;
@@ -12,6 +15,9 @@ export interface AiConfig {
   keySource: 'local' | 'env' | 'none';
   modelSource: 'local' | 'env' | 'default';
   evaluationModelSource: 'local' | 'env' | 'default';
+  useLocalScorer: boolean;
+  localScorerUrl: string;
+  localScorerUrlSource: 'local' | 'env' | 'default';
 }
 
 type AiConfigListener = (config: AiConfig) => void;
@@ -50,7 +56,8 @@ function readEnv(
     | 'VITE_GEMINI_API_KEY'
     | 'VITE_GEMINI_MODEL'
     | 'VITE_GEMINI_EVALUATION_MODEL'
-    | 'VITE_GEMINI_TRANSCRIPTION_MODEL',
+    | 'VITE_GEMINI_TRANSCRIPTION_MODEL'
+    | 'VITE_LOCAL_SCORER_URL',
 ): string {
   const val = import.meta.env?.[key];
   return typeof val === 'string' ? val.trim() : '';
@@ -82,6 +89,16 @@ export function getAiConfig(): AiConfig {
       ? 'env'
       : 'default';
 
+  const useLocalScorer = safeGetItem(LOCAL_SCORER_ENABLED_STORAGE_KEY) === 'true';
+  const storedLocalUrl = safeGetItem(LOCAL_SCORER_URL_STORAGE_KEY)?.trim() ?? '';
+  const envLocalUrl = readEnv('VITE_LOCAL_SCORER_URL');
+  const localScorerUrl = storedLocalUrl || envLocalUrl || DEFAULT_LOCAL_SCORER_URL;
+  const localScorerUrlSource: AiConfig['localScorerUrlSource'] = storedLocalUrl
+    ? 'local'
+    : envLocalUrl
+      ? 'env'
+      : 'default';
+
   return {
     apiKey,
     modelId,
@@ -89,6 +106,9 @@ export function getAiConfig(): AiConfig {
     keySource,
     modelSource,
     evaluationModelSource,
+    useLocalScorer,
+    localScorerUrl,
+    localScorerUrlSource,
   };
 }
 
@@ -115,6 +135,8 @@ export function setAiConfig(update: {
   apiKey?: string;
   modelId?: string;
   evaluationModelId?: string;
+  useLocalScorer?: boolean;
+  localScorerUrl?: string;
 }): AiConfig {
   if (update.apiKey !== undefined) {
     const trimmed = update.apiKey.trim();
@@ -140,6 +162,23 @@ export function setAiConfig(update: {
       safeSetItem(GEMINI_EVALUATION_MODEL_ID_STORAGE_KEY, trimmed);
     } else {
       safeRemoveItem(GEMINI_EVALUATION_MODEL_ID_STORAGE_KEY);
+    }
+  }
+
+  if (update.useLocalScorer !== undefined) {
+    if (update.useLocalScorer) {
+      safeSetItem(LOCAL_SCORER_ENABLED_STORAGE_KEY, 'true');
+    } else {
+      safeRemoveItem(LOCAL_SCORER_ENABLED_STORAGE_KEY);
+    }
+  }
+
+  if (update.localScorerUrl !== undefined) {
+    const trimmed = update.localScorerUrl.trim().replace(/\/+$/, '');
+    if (trimmed && trimmed !== DEFAULT_LOCAL_SCORER_URL) {
+      safeSetItem(LOCAL_SCORER_URL_STORAGE_KEY, trimmed);
+    } else {
+      safeRemoveItem(LOCAL_SCORER_URL_STORAGE_KEY);
     }
   }
 

@@ -8,7 +8,10 @@ import {
   GEMINI_API_KEY_STORAGE_KEY,
   GEMINI_EVALUATION_MODEL_ID_STORAGE_KEY,
   GEMINI_MODEL_ID_STORAGE_KEY,
+  LOCAL_SCORER_ENABLED_STORAGE_KEY,
+  LOCAL_SCORER_URL_STORAGE_KEY,
   getAiConfig,
+  setAiConfig,
 } from '../core/ai/aiConfig';
 import { AuthContext, type AuthContextValue } from '../core/auth/AuthProvider';
 import { computeAverageBestScore, saveClipAnalysis } from '../core/db/actions';
@@ -160,7 +163,7 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
       </AuthContext.Provider>,
     );
 
-    expect(screen.getByText(/AI Speech Analysis \(Gemini\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Speech Analysis & Models/i)).toBeInTheDocument();
     const keyInput = screen.getByLabelText(/Gemini API Key/i);
     const modelInput = screen.getByLabelText(/^Model ID$/i);
     const evaluationModelInput = screen.getByLabelText(/Evaluation Model ID/i);
@@ -655,5 +658,209 @@ describe('Speech Analysis Persistence, Profile Settings, History Pager & Home Av
     // Desktop lg grid placement still keeps score under left column and transcription in right column
     const scoreContainer = scoreSection.parentElement;
     expect(scoreContainer).toHaveClass('lg:col-start-1', 'lg:row-start-2');
+  });
+
+  it('persists Enable local model only toggle and Local Scorer URL in AccountSyncModal', async () => {
+    const user = userEvent.setup();
+    render(
+      <AuthContext.Provider value={makeAuthStub()}>
+        <AccountSyncModal open={true} onClose={vi.fn()} />
+      </AuthContext.Provider>,
+    );
+
+    const toggle = screen.getByRole('switch', { name: /Enable local model only/i });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+    const urlInput = screen.getByLabelText(/Local Scorer URL/i);
+    await user.clear(urlInput);
+    await user.type(urlInput, 'http://127.0.0.1:9001');
+    await user.click(screen.getByRole('button', { name: /Save AI Settings/i }));
+
+    expect(window.localStorage.getItem(LOCAL_SCORER_ENABLED_STORAGE_KEY)).toBe('true');
+    expect(window.localStorage.getItem(LOCAL_SCORER_URL_STORAGE_KEY)).toBe('http://127.0.0.1:9001');
+    expect(getAiConfig().useLocalScorer).toBe(true);
+    expect(getAiConfig().localScorerUrl).toBe('http://127.0.0.1:9001');
+  });
+
+  it('uses the local Modern RP scoring API when useLocalScorer is true with no Gemini API key', async () => {
+    const user = userEvent.setup();
+    setAiConfig({ useLocalScorer: true, localScorerUrl: 'http://127.0.0.1:8000', apiKey: '' });
+
+    const clip = makeClip('local-rp-clip');
+    const take = {
+      blob: new Blob(['mock-local-audio'], { type: 'audio/webm' }),
+      mimeType: 'audio/webm;codecs=opus',
+      durationSec: 4,
+      url: 'blob:local-take-1',
+    };
+
+    const localResponse = {
+      overallScore: 82,
+      subscores: {
+        phonemeAccuracy: 84,
+        featureChecks: 76,
+        prosodyRhythm: 85,
+        completeness: 92,
+      },
+      gatekeeper: {
+        capped: false,
+        capValue: null,
+        reason: null,
+        rawOverallScore: 82,
+        phonemeCoverage: 0.94,
+        wordCoverage: 1.0,
+      },
+      words: [
+        {
+          word: 'move',
+          index: 2,
+          score: 88,
+          gopScore: -1.1,
+          startSec: 0.4,
+          endSec: 0.8,
+          expectedIpa: 'mʉːv',
+          decodedIpa: 'mʉːv',
+          features: ['goose-front'],
+          isTriggerWord: false,
+          phonemes: [],
+        },
+        {
+          word: 'game',
+          index: 4,
+          score: 65,
+          gopScore: -2.4,
+          startSec: 1.0,
+          endSec: 1.4,
+          expectedIpa: 'ɡeɪm',
+          decodedIpa: 'ɡem',
+          features: ['dark-l'],
+          isTriggerWord: true,
+          phonemes: [],
+        },
+      ],
+      features: [
+        {
+          feature: 'dark-l',
+          score: 76,
+          weight: 1,
+          isPrimary: true,
+          passed: false,
+          checks: [
+            {
+              word: 'game',
+              wordIndex: 4,
+              score: 65,
+              passed: false,
+              isTriggerWord: true,
+              method: 'gop',
+              metrics: {},
+            },
+          ],
+        },
+        {
+          feature: 'goose-front',
+          score: 90,
+          weight: 0.5,
+          isPrimary: false,
+          passed: true,
+          checks: [
+            {
+              word: 'move',
+              wordIndex: 2,
+              score: 88,
+              passed: true,
+              isTriggerWord: false,
+              method: 'gop',
+              metrics: {},
+            },
+          ],
+        },
+      ],
+      hints: [
+        {
+          feature: 'dark-l',
+          word: 'game',
+          severity: 'minor',
+          message: 'Retract the tongue dorsum on the coda /l/.',
+        },
+      ],
+      debug: {
+        device: 'cuda',
+        totalMs: 412,
+        refCacheHit: true,
+        vadVoicedSec: 3.1,
+        rawGop: -1.5,
+        refGop: -1.2,
+        f0Dtw: 0.18,
+        f0Corr: 0.86,
+        decodedIpa: 'mʉːv ɡem',
+      },
+    };
+
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify(localResponse), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <SpeechAnalysisPanel
+        clip={clip}
+        lastTake={take}
+        isRecording={false}
+        elapsedSec={4}
+        dictIndex={null}
+        onStartRecording={vi.fn()}
+        onStopRecording={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /AI Analyze/i }));
+
+    // Must NOT open Gemini API key modal
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Must call POST http://127.0.0.1:8000/score ONCE with FormData(audio, clip)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://127.0.0.1:8000/score');
+    expect(init.method).toBe('POST');
+    expect(init.body).toBeInstanceOf(FormData);
+    const body = init.body as FormData;
+    expect(body.get('audio')).toBeTruthy();
+    expect(typeof body.get('clip')).toBe('string');
+
+    // Renders local score, 4 subscores, collapsible feature checks & word alignment
+    expect(await screen.findByText('82')).toBeInTheDocument();
+    expect(screen.getByText('Local RP')).toBeInTheDocument();
+    expect(screen.getByText('Phonemes')).toBeInTheDocument();
+    expect(screen.getByText('RP Features')).toBeInTheDocument();
+    expect(screen.getByText('Prosody')).toBeInTheDocument();
+    expect(screen.getByText('Complete')).toBeInTheDocument();
+
+    // Collapsed by default: yellow/red items stay visible, green-only items are inside aria-hidden collapsible container
+    expect(screen.getAllByText(/Dark L/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('game').length).toBeGreaterThanOrEqual(1);
+    const hiddenCleanReason = screen.getByText('Matched target RP cleanly.');
+    expect(hiddenCleanReason.closest('[aria-hidden="true"]')).not.toBeNull();
+
+    // Expand both collapsible sections to reveal green items
+    const showAllButtons = screen.getAllByRole('button', { name: /Show all \(2\)/i });
+    expect(showAllButtons).toHaveLength(2);
+    await user.click(showAllButtons[0]);
+    await user.click(showAllButtons[1]);
+
+    expect(screen.getAllByText('move').length).toBeGreaterThanOrEqual(1);
+    expect(hiddenCleanReason.closest('[aria-hidden="true"]')).toBeNull();
+
+    expect(screen.getAllByText('Retract the tongue dorsum on the coda /l/.').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Debug metrics')).toBeInTheDocument();
+
+    // Result is persisted to IndexedDB
+    expect(await db.clipAnalyses.count()).toBe(1);
   });
 });

@@ -658,4 +658,45 @@ describe('Transcript-Driven Modern RP Trainer — Instrumented Flows', () => {
     await user.click(screen.getByRole('button', { name: /Card actions/i }));
     expect(screen.getByRole('menuitem', { name: /^Next$/i })).toBeInTheDocument();
   });
+
+  it('22. Focused 1-Card Sprint advances straight to the next random card on rating without showing the finish screen', async () => {
+    const user = userEvent.setup();
+    renderApp(['/session?mode=sprint&count=1']);
+
+    expect(await screen.findByText(/1 \/ 1/)).toBeInTheDocument();
+    await screen.findByText(/Click any word for IPA & examples/i);
+    const getClipText = () =>
+      screen.getByText(/Click any word for IPA & examples/i).parentElement?.previousElementSibling
+        ?.textContent;
+    const firstTranscript = getClipText();
+
+    await user.click(screen.getByRole('button', { name: /^Clean$/i }));
+
+    await waitFor(() => {
+      const secondTranscript = getClipText();
+      expect(secondTranscript).toBeTruthy();
+      expect(secondTranscript).not.toBe(firstTranscript);
+    });
+    expect(screen.queryByText(/Focused Sprint Complete/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Practice Complete/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/1 \/ 1/)).toBeInTheDocument();
+
+    const secondTranscript = getClipText();
+    await user.click(screen.getByRole('button', { name: /^Shaky$/i }));
+
+    await waitFor(() => {
+      const thirdTranscript = getClipText();
+      expect(thirdTranscript).toBeTruthy();
+      expect(thirdTranscript).not.toBe(secondTranscript);
+    });
+    expect(screen.queryByText(/Focused Sprint Complete/i)).not.toBeInTheDocument();
+
+    const events = await db.ratingEvents.toArray();
+    expect(events).toHaveLength(2);
+    expect(events.map((e) => e.rating)).toEqual(['clean', 'shaky']);
+
+    const today = toLocalDateKey();
+    const activity = await db.dailyActivity.get(today);
+    expect(activity?.sprintsCompleted).toBe(2);
+  });
 });
